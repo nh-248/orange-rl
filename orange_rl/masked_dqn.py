@@ -1,7 +1,71 @@
+from typing import NamedTuple
+
 import numpy as np
 import torch
 import torch.nn.functional as F
 from stable_baselines3 import DQN
+from stable_baselines3.common.buffers import ReplayBuffer
+
+
+class SMDPReplayBufferSamples(NamedTuple):
+    observations: torch.Tensor
+    actions: torch.Tensor
+    next_observations: torch.Tensor
+    dones: torch.Tensor
+    rewards: torch.Tensor
+    discounts: torch.Tensor    # per-transition gamma^(dt/T0); NaN -> use model.gamma
+    next_masks: torch.Tensor   # legal actions in the NEXT state (bool)
+
+
+class SMDPMaskedReplayBuffer(ReplayBuffer):
+    """ReplayBuffer that ALSO stores, per transition, (a) the SMDP time discount
+    info["discount"] and (b) the next state's action mask info["action_mask"].
+
+    (a) lets the TD target use gamma^(dt/T0) for temporally-extended options instead
+        of one flat gamma per decision (Sutton, Precup & Singh 1999).
+    (b) lets the Double-DQN target take its argmax over LEGAL next actions only.
+        Without it, the online net can select an empty/picked/deferred slot whose
+        Q-value was never trained (illegal actions are never taken) and bootstrap
+        from it -- a likely source of the peak-then-regress training curves.
+
+    Back-compatible: an env that provides neither key gets discount=NaN (-> flat
+    model.gamma) and an all-True mask (-> original unmasked target)."""
+
+    def __init__(self, buffer_size, observation_space, action_space, *args, **kwargs):
+        super().__init__(buffer_size, observation_space, action_space, *args, **kwargs)
+        self.n_actions = int(action_space.n)
+        self.discounts = np.full((self.buffer_size, self.n_envs), np.nan, dtype=np.float32)
+        self.next_masks = np.ones((self.buffer_size, self.n_envs, self.n_actions), dtype=bool)
+
+    def add(self, obs, next_obs, action, reward, done, infos):
+        # record at the CURRENT self.pos, before super().add() advances it
+        self.discounts[self.pos] = np.array(
+            [info.get("discount", np.nan) for info in infos], dtype=np.float32)
+        self.next_masks[self.pos] = np.array(
+            [np.asarray(info.get("action_mask", np.ones(self.n_actions, dtype=bool)),
+                        dtype=bool) for info in infos])
+        super().add(obs, next_obs, action, reward, done, infos)
+
+    def _get_samples(self, batch_inds, env=None):
+        # Mirrors SB3 2.3.0 ReplayBuffer._get_samples, plus discounts/next_masks
+        # gathered with the SAME env_indices.
+        env_indices = np.random.randint(0, high=self.n_envs, size=(len(batch_inds),))
+        if self.optimize_memory_usage:
+            next_obs = self._normalize_obs(
+                self.observations[(batch_inds + 1) % self.buffer_size, env_indices, :], env)
+        else:
+            next_obs = self._normalize_obs(self.next_observations[batch_inds, env_indices, :], env)
+        data = (
+            self._normalize_obs(self.observations[batch_inds, env_indices, :], env),
+            self.actions[batch_inds, env_indices, :],
+            next_obs,
+            (self.dones[batch_inds, env_indices]
+             * (1 - self.timeouts[batch_inds, env_indices])).reshape(-1, 1),
+            self._normalize_reward(self.rewards[batch_inds, env_indices].reshape(-1, 1), env),
+            self.discounts[batch_inds, env_indices].reshape(-1, 1),
+            self.next_masks[batch_inds, env_indices, :],
+        )
+        return SMDPReplayBufferSamples(*tuple(map(self.to_torch, data)))
 
 
 class MaskedDQN(DQN):
@@ -15,9 +79,10 @@ class MaskedDQN(DQN):
       max-operator overestimation bias. SB3's stock DQN is single-DQN; this
       override is what makes it genuinely Double DQN.
 
-    NOTE: the Double-DQN target does not mask illegal actions in the NEXT state
-    (the replay buffer stores no masks) -- same as SB3's single-DQN target. That
-    is a further refinement (store masks in the buffer) if it proves to matter.
+    With SMDPMaskedReplayBuffer (replay_buffer_class=...), the target additionally
+    (a) masks illegal NEXT-state actions in the argmax and (b) uses the per-transition
+    SMDP discount gamma^(dt/T0). With SB3's default ReplayBuffer it falls back to the
+    original unmasked, flat-gamma target (e.g. for the already-trained low level).
     """
 
     def _sample_action(self, learning_starts, action_noise=None, n_envs=1):
@@ -74,13 +139,27 @@ class MaskedDQN(DQN):
 
             with torch.no_grad():
                 # DOUBLE DQN: online net SELECTS the next action, target net EVALUATES it
-                next_actions = self.q_net(
-                    replay_data.next_observations).argmax(dim=1, keepdim=True)
+                next_q_online = self.q_net(replay_data.next_observations)
+                next_masks = getattr(replay_data, "next_masks", None)
+                if next_masks is not None:
+                    # MASKED target: select only among LEGAL next actions
+                    next_masks = next_masks.bool()
+                    next_q_online = next_q_online.masked_fill(~next_masks, -1e9)
+                next_actions = next_q_online.argmax(dim=1, keepdim=True)
                 next_q_values = self.q_net_target(
                     replay_data.next_observations).gather(1, next_actions)
-                # 1-step TD target
+                if next_masks is not None:
+                    # no legal next action (episode over) -> bootstrap value 0
+                    next_q_values = next_q_values * next_masks.any(dim=1, keepdim=True)
+                # SMDP discount: gamma^(dt/T0) per transition when the env provides it
+                discounts = getattr(replay_data, "discounts", None)
+                if discounts is None:
+                    gamma = self.gamma
+                else:
+                    gamma = torch.where(torch.isnan(discounts),
+                                        torch.full_like(discounts, self.gamma), discounts)
                 target_q_values = replay_data.rewards + \
-                    (1 - replay_data.dones) * self.gamma * next_q_values
+                    (1 - replay_data.dones) * gamma * next_q_values
 
             # current Q(s,a) for the actions actually taken
             current_q_values = self.q_net(replay_data.observations)

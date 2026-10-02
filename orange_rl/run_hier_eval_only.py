@@ -35,7 +35,9 @@ def _show(tag, r):
           f"front-180 {100*r['front_clearance']:.1f}%  "
           f"reachable {100*r['reachable_clearance']:.1f}%  "
           f"defer-return {r['defer_return_mean']:.2f}  "
-          f"opt_len {r['option_len_mean']:.2f}")
+          f"options/ep {r['option_len_mean']:.2f}  "
+          f"time/ep {r.get('ep_time_mean', 0.0):.0f}s  "
+          f"picks/min {r.get('picks_per_min', 0.0):.2f}")
 
 
 def main():

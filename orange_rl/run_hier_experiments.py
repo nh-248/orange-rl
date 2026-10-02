@@ -34,7 +34,8 @@ from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.callbacks import BaseCallback, CallbackList
 
 from orange_rl.cluster_full_tree_hier_env import ClusterFullTreeHierEnv
-from orange_rl.masked_dqn import MaskedDQN, SequencerDDQN
+from orange_rl.masked_dqn import MaskedDQN, SequencerDDQN, SMDPMaskedReplayBuffer
+from orange_rl.set_policy import SetDQNPolicy
 
 SMOKE = '--smoke' in sys.argv
 
@@ -66,9 +67,21 @@ HYPERPARAMS = dict(
     target_update_interval=500,
     train_freq=4,
     gradient_steps=4,
-    policy_kwargs=dict(net_arch=[128, 128]),
+    # 2026-10-02 learner fixes: SMDP time discount + masked next-state target
+    # (SMDPMaskedReplayBuffer) and a shared per-fruit Deep Sets Q-network
+    # (SetDQNPolicy; slot layout filled in from the env in make_policy_kwargs).
+    replay_buffer_class=SMDPMaskedReplayBuffer,
     verbose=0,
 )
+SET_HIDDEN = 128
+
+
+def make_policy_kwargs(env):
+    """Slot layout for SetDQNPolicy, read from the env so obs/network can't drift."""
+    u = env.unwrapped
+    return dict(n_slots=u.N_MAX_FRUIT, slot_features=u.HL_FEATURES,
+                alive_index=u.HL_FEATURES - 1,   # alive flag is the LAST slot feature
+                net_arch=[SET_HIDDEN])
 
 if SMOKE:
     SEEDS = [0]
@@ -141,7 +154,8 @@ def evaluate(env, n_episodes, chooser):
     """chooser(env, obs, mask) -> action. Returns size-normalized metrics on the
     fixed held-out trees."""
     clear, reach_clear, defers, opt_lens, front_clear = [], [], [], [], []
-    taus = []            # option durations (low-level steps per high-level option) -> gamma^tau
+    taus = []            # option lengths (low-level steps per high-level option)
+    ep_times, ppm = [], []   # modelled episode seconds, picks per minute (SMDP time model)
     fully = 0
     for ep in range(n_episodes):
         obs, _ = env.reset(seed=EVAL_SEED_BASE + ep)
@@ -161,6 +175,9 @@ def evaluate(env, n_episodes, chooser):
             steps += 1
             done = term or trunc
         picked = sum(1 for o in u.oranges if o["picked"])
+        t_ep = float(getattr(u, "_ep_time", 0.0))      # modelled real-robot seconds
+        ep_times.append(t_ep)
+        ppm.append(60.0 * picked / t_ep if t_ep > 0 else 0.0)
         picked_reach = sum(1 for o in u.oranges
                            if o["picked"] and o.get("reachable_from_home", False))
         # defer-and-return: fruit that were deferred/skipped at some point AND picked
@@ -187,6 +204,8 @@ def evaluate(env, n_episodes, chooser):
         tau_std=float(np.std(taus)) if taus else 0.0,
         tau_min=int(np.min(taus)) if taus else 1,
         tau_max=int(np.max(taus)) if taus else 1,
+        ep_time_mean=float(np.mean(ep_times)) if ep_times else 0.0,
+        picks_per_min=float(np.mean(ppm)) if ppm else 0.0,
     )
 
 
@@ -304,8 +323,11 @@ def main():
                             tb_log_name=f'seed{seed}', callback=cb)
         else:
             print(f'===== TRAIN seed={seed} (fresh) =====')
-            model = SequencerDDQN('MlpPolicy', env, gamma=FIXED_GAMMA, seed=seed,
-                                  tensorboard_log=TB_DIR, **HYPERPARAMS)
+            # gamma here is only the FALLBACK for transitions without info["discount"];
+            # the hier env supplies gamma^(dt/T0) per option (SMDP time discount).
+            model = SequencerDDQN(SetDQNPolicy, env, gamma=FIXED_GAMMA, seed=seed,
+                                  tensorboard_log=TB_DIR,
+                                  policy_kwargs=make_policy_kwargs(env), **HYPERPARAMS)
             model.learn(total_timesteps=TOTAL_TIMESTEPS,
                         tb_log_name=f'seed{seed}', callback=cb)
         train_s = time.time() - t0

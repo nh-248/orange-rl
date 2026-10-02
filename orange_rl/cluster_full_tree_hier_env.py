@@ -61,8 +61,24 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
     DEFER_CAP     = 3       # abandon a fruit after this many high-level retries that
                             # failed to pick it (defer-cap) -> unreachable back fruit and
                             # persistently-flaky fruit get retired; episodes terminate.
-    PICK_REWARD   = 10.0    # flat reward per fruit picked in an option (gamma drives
-                            # efficiency, matching the low-level/paper philosophy)
+    PICK_REWARD   = 10.0    # reward per fruit picked in an option, discounted by the
+                            # option's duration (see SMDP time discount below)
+
+    # ── SMDP TIME DISCOUNT (2026-10-02; replaces flat per-decision gamma) ──
+    # Bellman target per option: R + gamma^(dt/T0) * max Q(s',.), dt = option duration
+    # in SECONDS (Sutton, Precup & Singh 1999, continuous-time form). Primitive-step
+    # count is the wrong clock: a masked skip takes ~0 s, a plan+pick tens of seconds.
+    # Objective ~= discounted throughput. Rewards stay POSITIVE-ONLY (no per-second
+    # cost) so a late pick is still worth taking -> time is prioritised without
+    # incentivising abandonment of reachable fruit.
+    SMDP_GAMMA      = 0.95  # discount per SMDP_T0 seconds -> value halves after ~135 s
+    SMDP_T0         = 10.0  # seconds
+    T_DECISION      = 0.5   # per low-level decision: feasibility sweep / compute
+                            # (measured masking overhead ~0.42 s)
+    REAL_TRAJ_SCALE = 5.0   # sim plans at velocity scaling 0.5, real picker runs at 0.1
+                            # -> real trajectories ~5x longer (velocity-limited approx.)
+    T_GRASP_DEPOSIT = 8.0   # grasp + carry-to-basket + release. Real picker sleeps alone
+                            # = 3.5 s; CALIBRATE the deposit motion on the real rig.
 
     def __init__(self, n_oranges=5, cluster_radius=0.12, use_ik_mask=True,
                  with_foliage=True, low_level_model=None, reachability='proxy'):
@@ -83,6 +99,7 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
 
         self._hl_steps = 0
         self._defer_return_count = 0   # fruit unreachable-at-start but picked later
+        self._ep_time = 0.0            # modelled real-robot seconds this episode
 
     # ── neutralise base target selection: the HIGH level chooses targets ──
     def _select_next_target(self):
@@ -99,7 +116,32 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
         _obs, info = ClusterFullTreeSeqBiasEnv.reset(self, seed=seed, options=options)
         self._hl_steps = 0
         self._defer_return_count = 0
+        self._ep_time = 0.0            # modelled real-robot seconds elapsed this episode
         return self._get_observation(), info
+
+    # ── SMDP time model ──
+    def _primitive_dt(self, picked):
+        """Modelled real-robot seconds for ONE low-level step, from the timing that
+        _execute_approach recorded in self._last_exec (None if no plan was attempted,
+        e.g. a masked skip or a pre-motion infeasible pose)."""
+        dt = self.T_DECISION
+        ex = getattr(self, "_last_exec", None)
+        if ex is not None and ex.get("planned"):
+            dt += float(ex.get("plan_s", 0.0))
+            if picked:
+                dt += float(ex.get("traj_s", 0.0)) * self.REAL_TRAJ_SCALE
+        if picked:
+            dt += self.T_GRASP_DEPOSIT
+        return dt
+
+    def _smdp_info(self, dt, tau):
+        """Per-transition info consumed by SMDPMaskedReplayBuffer: the option's time
+        discount and the NEXT state's high-level action mask (masked DDQN target)."""
+        self._ep_time += dt
+        return {"tau": max(tau, 1), "dt": dt,
+                "discount": float(self.SMDP_GAMMA ** (dt / self.SMDP_T0)),
+                "action_mask": self.action_masks().copy(),
+                "ep_time": self._ep_time}
 
     # ── HIGH-LEVEL observation: N_MAX slots x
     #    [x,y,z, reach_sphere, corridor_frac, woody_occlusion, was_deferred, alive] ──
@@ -202,7 +244,8 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
                 or self.oranges[idx]["resolved"]:
             terminated = self._hl_cleared()
             truncated = self._hl_steps >= self.HL_MAX_STEPS
-            return self._get_observation(), -0.1, terminated, truncated, {}
+            return (self._get_observation(), -0.1, terminated, truncated,
+                    self._smdp_info(self.T_DECISION, 0))
 
         # set the option's target and prime the low-level IK mask
         self.target_idx = idx
@@ -224,17 +267,24 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
         # _select_next_target, so on resolve/skip target_idx becomes None -> exit.
         # tau = option DURATION in low-level steps (for the gamma^tau SMDP correction).
         tau = 0
+        dt = 0.0                                                 # option duration (s)
         for _ in range(self.OPTION_BUDGET):
             ll_obs = ClusterFullTreeEnv._get_observation(self)   # 28-dim low-level obs
             ll_mask = ClusterFoliageEnv.action_masks(self)       # 13-dim low-level mask
             pose_action = self._ll_predict(ll_obs, ll_mask)
+            self._last_exec = None                               # set by _execute_approach
+            n_before = sum(1 for o in self.oranges if o["picked"])
             ClusterFullTreeSeqBiasEnv.step(self, pose_action)    # one primitive step
+            dt += self._primitive_dt(
+                sum(1 for o in self.oranges if o["picked"]) > n_before)
             tau += 1
             if self.target_idx is None:                          # fruit resolved or skipped
                 break
 
         picked_after = sum(1 for o in self.oranges if o["picked"])
-        reward = self.PICK_REWARD * (picked_after - picked_before)
+        # the pick lands at the END of the option -> discount it by the option duration
+        reward = self.PICK_REWARD * (picked_after - picked_before) * \
+            float(self.SMDP_GAMMA ** (dt / self.SMDP_T0))
 
         # DEFER-CAP: if this option did NOT pick the fruit (deferred/flaky), count the
         # retry; abandon (resolved) only after DEFER_CAP high-level retries -> gives a
@@ -255,9 +305,9 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
             self._defer_return_count = sum(
                 1 for o in self.oranges
                 if o["picked"] and o.get("was_deferred", False))
-        # tau = option duration (low-level steps). Reported for the gamma^tau SMDP
-        # correction; max(tau,1) guards the degenerate 0-step case.
-        info = {"defer_return": self._defer_return_count, "tau": max(tau, 1)}
+        # tau = option length in low-level steps (diagnostic); dt = option duration in
+        # modelled seconds -> info["discount"] = gamma^(dt/T0) drives the SMDP target.
+        info = {"defer_return": self._defer_return_count, **self._smdp_info(dt, tau)}
         return self._get_observation(), reward, terminated, truncated, info
 
     def _hl_cleared(self):

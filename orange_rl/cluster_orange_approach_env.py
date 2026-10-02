@@ -675,6 +675,11 @@ class ClusterOrangeApproachEnv(gym.Env):
     def _execute_approach(self, pose):
         """Plan+execute to the seeded-IK joint solution for `pose`."""
         qx, qy, qz, qw = self._get_approach_orientation(pose)
+        # TIMING for the SMDP time-discount (read by the hierarchical env, ignored by
+        # the low level): planned = MoveIt was asked to plan; plan_s = MoveIt-reported
+        # planning time; traj_s = duration of the PLANNED trajectory (independent of
+        # whether/how fast Gazebo executes it).
+        self._last_exec = {"planned": False, "plan_s": 0.0, "traj_s": 0.0}
         _t_ik0 = time.time()
         joint_solution = self._solve_ik_seeded(pose, qx, qy, qz, qw, timeout_sec=0.6)
         _t_ik = time.time() - _t_ik0
@@ -712,6 +717,7 @@ class ClusterOrangeApproachEnv(gym.Env):
         rclpy.spin_until_future_complete(self._node, future, timeout_sec=15.0)
         gh = future.result()
         if gh is None or not gh.accepted:
+            self._last_exec["plan_s"] = time.time() - _t_plan0
             return False, False
 
         rf = gh.get_result_async()

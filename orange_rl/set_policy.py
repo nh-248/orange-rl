@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""
+set_policy.py -- permutation-equivariant ("Deep Sets") Q-network for the high level.
+
+WHY
+The high-level observation is N_MAX padded slots x F features (+ optional global
+features such as arm state). A plain MLP over the flattened vector learns a SEPARATE
+mapping per slot index -- the same "is this fruit a good next pick?" logic must be
+learned N_MAX times from data spread thin across slots, even though slot i is just
+"the i-th orange spawned" (arbitrary). This network instead scores EVERY fruit with
+the SAME weights:
+
+    phi_i   = phi(x_i)                                   per-fruit encoder (shared)
+    context = [masked_mean_i(phi_i), masked_max_i(phi_i), global]   over ALIVE slots
+    q_i     = head([phi_i, context])                     per-fruit scorer (shared)
+
+Properties: works for any number of fruit (padding/masking only for batching); adding
+a per-fruit feature adds parameters once; every fruit in every transition trains the
+same weights; permuting the slots permutes the Q-values (no slot-index bias).
+
+OBS LAYOUT CONTRACT: obs = [slot_0 (F), ..., slot_{N-1} (F), global (G)], with a
+per-slot alive flag at `alive_index` (1 = fruit present/selectable-candidate, 0 =
+padding/picked). G = obs_dim - N*F is inferred (0 for the current hier env).
+
+USE (SB3):
+    SequencerDDQN(SetDQNPolicy, env, policy_kwargs=dict(
+        n_slots=env.N_MAX_FRUIT, slot_features=env.HL_FEATURES, alive_index=8,
+        net_arch=[128]), ...)
+"""
+from typing import Any, Dict
+
+import torch as th
+from torch import nn
+from stable_baselines3.common.policies import BasePolicy
+from stable_baselines3.dqn.policies import DQNPolicy, QNetwork
+
+
+class SetQNetwork(QNetwork):
+    """Q-network with Q(s, i) = head(phi(x_i), pooled context). Output (batch, N)."""
+
+    def __init__(self, observation_space, action_space, features_extractor, features_dim,
+                 net_arch=None, activation_fn=nn.ReLU, normalize_images=True,
+                 n_slots=20, slot_features=9, alive_index=8):
+        # Skip QNetwork's flat MLP; build our own set network instead.
+        BasePolicy.__init__(self, observation_space, action_space,
+                            features_extractor=features_extractor,
+                            normalize_images=normalize_images)
+        self.net_arch = net_arch if net_arch else [128]
+        self.activation_fn = activation_fn
+        self.features_dim = features_dim
+        self.n_slots = int(n_slots)
+        self.slot_features = int(slot_features)
+        self.alive_index = int(alive_index)
+        self.global_dim = int(features_dim - self.n_slots * self.slot_features)
+        assert self.global_dim >= 0, "obs smaller than n_slots * slot_features"
+        assert int(action_space.n) == self.n_slots, "one action per slot expected"
+
+        h = int(self.net_arch[0])
+        self.phi = nn.Sequential(nn.Linear(self.slot_features, h), activation_fn(),
+                                 nn.Linear(h, h), activation_fn())
+        self.head = nn.Sequential(nn.Linear(h + 2 * h + self.global_dim, h), activation_fn(),
+                                  nn.Linear(h, 1))
+
+    def forward(self, obs):
+        x = self.extract_features(obs, self.features_extractor)          # (B, D)
+        b = x.shape[0]
+        n, f = self.n_slots, self.slot_features
+        slots = x[:, :n * f].reshape(b, n, f)                            # (B, N, F)
+        glob = x[:, n * f:]                                              # (B, G)
+        alive = (slots[:, :, self.alive_index] > 0.5).unsqueeze(-1)      # (B, N, 1)
+        any_alive = alive.any(dim=1)                                     # (B, 1)
+
+        e = self.phi(slots)                                              # (B, N, h)
+        cnt = alive.sum(dim=1).clamp(min=1).to(e.dtype)                  # (B, 1)
+        mean = (e * alive).sum(dim=1) / cnt                              # (B, h)
+        mx = e.masked_fill(~alive, -1e9).max(dim=1).values               # (B, h)
+        mx = th.where(any_alive, mx, th.zeros_like(mx))                  # no fruit -> 0
+        ctx = th.cat([mean, mx, glob], dim=1)                            # (B, 2h+G)
+
+        ctx_rep = ctx.unsqueeze(1).expand(b, n, ctx.shape[1])            # (B, N, 2h+G)
+        return self.head(th.cat([e, ctx_rep], dim=2)).squeeze(-1)        # (B, N)
+
+    def _get_constructor_parameters(self) -> Dict[str, Any]:
+        data = super()._get_constructor_parameters()
+        data.update(dict(n_slots=self.n_slots, slot_features=self.slot_features,
+                         alive_index=self.alive_index))
+        return data
+
+
+class SetDQNPolicy(DQNPolicy):
+    """DQNPolicy whose online and target Q-networks are SetQNetworks."""
+
+    def __init__(self, *args, n_slots=20, slot_features=9, alive_index=8, **kwargs):
+        # must exist before DQNPolicy.__init__ -> _build -> make_q_net
+        self.set_kwargs = dict(n_slots=n_slots, slot_features=slot_features,
+                               alive_index=alive_index)
+        super().__init__(*args, **kwargs)
+
+    def make_q_net(self) -> SetQNetwork:
+        net_args = self._update_features_extractor(self.net_args, features_extractor=None)
+        return SetQNetwork(**net_args, **self.set_kwargs).to(self.device)
+
+    def _get_constructor_parameters(self) -> Dict[str, Any]:
+        data = super()._get_constructor_parameters()
+        data.update(self.set_kwargs)
+        return data
