@@ -27,12 +27,15 @@ auto-advances -- the high level sets the target each option, and the option ends
 when the base env's own step() resolves/skips the fruit (which, via our neutral
 _select_next_target, leaves target_idx=None -> loop exits).
 
-HIGH-LEVEL DEFERRAL (defer-and-return, and loop safety):
-The high-level action mask reuses the SAME temporal-skip 'fresh' filter as the low
-level: a fruit whose option just ended in a skip is deferred at the current
-scene_version and is NOT re-selectable until a successful pick advances the scene.
-That both enables defer-and-return AT THE HIGH LEVEL and prevents the sequencer
-from looping on an unreachable fruit.
+HIGH-LEVEL DEFERRAL (defer-and-return, and loop safety) -- revised 2026-10-02:
+Every failed option is tagged by the low level with WHY it ended (blocked /
+plan_fail / contact). The high-level mask applies a per-type revival rule (blocked:
+a nearby pick; plan_fail/contact: the arm has moved) and per-type retry caps, and
+the observation exposes the last outcome + retries left. Previously any pick
+anywhere revived every deferred fruit under one DEFER_CAP.
+
+NOTE: low-level code paths must call self._pose_masks() (the 13-dim pose mask);
+in this class self.action_masks() is the HIGH-level fruit mask.
 """
 import numpy as np
 import gymnasium as gym
@@ -47,20 +50,37 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
 
     N_MAX_FRUIT   = 20      # raised 15->20 for the denser-canopy study condition (must match
                             # MAX_TOTAL_FRUIT). Padded high-level obs slots + action-space size.
-    HL_FEATURES   = 9       # per slot: x, y, z, reach_sphere, corridor_frac,
-                            # woody_occlusion, was_deferred, last_true_feasibility,
-                            # alive-flag. The learner "sight" upgrade:
-                            #  - corridor_frac: geometric occlusion estimate (all fruit)
-                            #  - was_deferred: attempt memory (binary)
-                            #  - last_true_feasibility: the REAL IK+corridor feasible
-                            #    fraction the low level found when it last targeted this
-                            #    fruit (-1 if never tried) -> the strong low->high feedback
-                            #    that completes the two-way loop.
+    HL_FEATURES   = 14      # per slot (alive flag MUST stay LAST -- SetDQNPolicy reads it):
+                            #  0-2  x, y, z
+                            #  3    reach_sphere (radial reach proxy from the base)
+                            #  4    corridor_frac (geometric occlusion "sight")
+                            #  5    woody_occlusion (openness)
+                            #  6    was_deferred (attempt memory)
+                            #  7    last_true_feasibility (REAL IK+corridor fraction when
+                            #       last targeted; -1 never tried) = low->high feedback
+                            #  8-10 last outcome one-hot: blocked / plan_fail / contact
+                            #       (all 0 = never failed) -> WHY the last attempt ended
+                            #  11   retries_left in [0,1] (1 = fresh, 0 = about to abandon)
+                            #  12   dist_to_tool (from the CURRENT gripper position)
+                            #  13   alive (present on tree, not picked)
+    GLOBAL_FEATURES = 9     # appended once: tool0 xyz (3) + joint angles (6) = ARM STATE
+                            # (nearest-first always had tool0; the learner now does too)
     OPTION_BUDGET = 8       # max low-level primitive steps per option (safety cap)
     HL_MAX_STEPS  = 30      # max high-level decisions per episode (safety cap)
-    DEFER_CAP     = 3       # abandon a fruit after this many high-level retries that
-                            # failed to pick it (defer-cap) -> unreachable back fruit and
-                            # persistently-flaky fruit get retired; episodes terminate.
+
+    # ── FAILURE-TYPE HANDLING (2026-10-02; replaces one DEFER_CAP for everything) ──
+    # Each failed option is tagged by the low level (_defer_target) and handled per type:
+    #   blocked   -> no feasible pose: revive only after a LOCAL change (a pick within
+    #                R_LOCAL of the fruit -- its occluder may be gone). Unreachable back
+    #                fruit therefore stop being retried for nothing.
+    #   plan_fail -> revive once the ARM HAS MOVED (new planning problem); failed poses
+    #                are cleared then, so the retry uses different poses.
+    #   contact   -> as plan_fail, stricter cap.
+    # A fruit is abandoned (resolved) when ANY type reaches its cap.
+    OUTCOMES  = ("blocked", "plan_fail", "contact")
+    CAPS      = {"blocked": 3, "plan_fail": 3, "contact": 2}
+    R_LOCAL   = 0.25        # m; "nearby" for blocked-fruit revival (covers the approach
+                            # corridor, where occluding fruit sit)
     PICK_REWARD   = 10.0    # reward per fruit picked in an option, discounted by the
                             # option's duration (see SMDP time discount below)
 
@@ -94,9 +114,11 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
         # ── high-level spaces (override the inherited low-level ones) ──
         self.observation_space = gym.spaces.Box(
             low=-np.inf, high=np.inf,
-            shape=(self.N_MAX_FRUIT * self.HL_FEATURES,), dtype=np.float32)
+            shape=(self.N_MAX_FRUIT * self.HL_FEATURES + self.GLOBAL_FEATURES,),
+            dtype=np.float32)
         self.action_space = gym.spaces.Discrete(self.N_MAX_FRUIT)
 
+        self._pick_events = []         # (scene_version, pos) of each pick -> local revival
         self._hl_steps = 0
         self._defer_return_count = 0   # fruit unreachable-at-start but picked later
         self._ep_time = 0.0            # modelled real-robot seconds this episode
@@ -117,6 +139,7 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
         self._hl_steps = 0
         self._defer_return_count = 0
         self._ep_time = 0.0            # modelled real-robot seconds elapsed this episode
+        self._pick_events = []
         return self._get_observation(), info
 
     # ── SMDP time model ──
@@ -143,10 +166,11 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
                 "action_mask": self.action_masks().copy(),
                 "ep_time": self._ep_time}
 
-    # ── HIGH-LEVEL observation: N_MAX slots x
-    #    [x,y,z, reach_sphere, corridor_frac, woody_occlusion, was_deferred, alive] ──
+    # ── HIGH-LEVEL observation: N_MAX slots x HL_FEATURES (layout in the class
+    #    constants) + GLOBAL arm block [tool0 xyz, 6 joints] ──
     def _get_observation(self):
         obs = np.zeros((self.N_MAX_FRUIT, self.HL_FEATURES), dtype=np.float32)
+        tool = np.asarray(self._get_tool0_position(), dtype=np.float32)
         for i, o in enumerate(self.oranges[:self.N_MAX_FRUIT]):
             if o["picked"]:
                 continue                      # empty/dead slot -> zeros
@@ -157,8 +181,19 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
             obs[i, 5]   = self._occlusion_feature(pos)       # woody distance
             obs[i, 6]   = 1.0 if o.get("was_deferred") else 0.0   # attempt memory
             obs[i, 7]   = float(o.get("last_true_feasibility", -1.0))  # low->high feedback
-            obs[i, 8]   = 1.0                 # alive (present on tree, not picked)
-        return obs.reshape(-1)
+            out = o.get("hl_outcome")                        # WHY the last attempt failed
+            for k, name in enumerate(self.OUTCOMES):
+                obs[i, 8 + k] = 1.0 if out == name else 0.0
+            obs[i, 11]  = self._retries_left(o)              # 0 = about to be abandoned
+            obs[i, 12]  = float(np.linalg.norm(pos - tool))  # distance from CURRENT gripper
+            obs[i, 13]  = 1.0                 # alive (present on tree, not picked) -- LAST
+        glob = np.concatenate([tool, np.asarray(self._get_joint_angles(), dtype=np.float32)])
+        return np.concatenate([obs.reshape(-1), glob]).astype(np.float32)
+
+    def _retries_left(self, o):
+        """Fraction of the tightest per-type retry budget still unused (1 = fresh)."""
+        n = o.get("n_fail") or {}
+        return float(min((self.CAPS[t] - n.get(t, 0)) / self.CAPS[t] for t in self.OUTCOMES))
 
     def _fruit_corridor_frac(self, i):
         """SIGHT feature: fraction of the 12 candidate poses whose approach corridor
@@ -211,18 +246,28 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
 
     # ── HIGH-LEVEL action mask: which slots are selectable NOW ──
     def action_masks(self):
-        """A slot i is legal iff it holds a fruit that is present (not picked), not
-        permanently abandoned (not resolved), and not deferred at the current
-        scene_version (fresh filter -> defer-and-return + no looping). Guarantees
-        >=1 legal action while any live fruit remains; if none, all-False and the
-        episode ends."""
+        """A slot i is legal iff its fruit is present (not picked), not abandoned (not
+        resolved), and -- if its last attempt failed -- the REVIVAL RULE for that
+        failure type is met (see FAILURE-TYPE HANDLING):
+          blocked            -> a pick happened within R_LOCAL of it since it failed
+          plan_fail/contact  -> the arm has moved since it failed
+        This is what enables defer-and-return while preventing pointless retries. If
+        nothing is legal, the episode ends (_hl_cleared)."""
         mask = np.zeros(self.N_MAX_FRUIT, dtype=bool)
         for i, o in enumerate(self.oranges[:self.N_MAX_FRUIT]):
             if o["picked"] or o["resolved"]:
                 continue
-            deferred = o.get("deferred_at")
-            fresh = (deferred is None) or (deferred < self._scene_version)
-            mask[i] = bool(fresh)
+            out = o.get("hl_outcome")
+            if out is None:
+                mask[i] = True
+            elif out == "blocked":
+                v, p = o.get("revive_version", -1), np.asarray(o["pos"], dtype=np.float32)
+                mask[i] = any(ver > v and np.linalg.norm(q - p) < self.R_LOCAL
+                              for ver, q in self._pick_events)
+            else:
+                cfg = o.get("revive_cfg")
+                mask[i] = cfg is None or not np.allclose(
+                    self._joint_positions, cfg, atol=1e-3)
         return mask
 
     # ── frozen low-level policy: masked-greedy pose selection ──
@@ -245,7 +290,7 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
             terminated = self._hl_cleared()
             truncated = self._hl_steps >= self.HL_MAX_STEPS
             return (self._get_observation(), -0.1, terminated, truncated,
-                    self._smdp_info(self.T_DECISION, 0))
+                    {"outcome": "illegal", **self._smdp_info(self.T_DECISION, 0)})
 
         # set the option's target and prime the low-level IK mask
         self.target_idx = idx
@@ -256,7 +301,8 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
         # LOW->HIGH FEEDBACK: record the REAL feasibility (IK + corridor) the low
         # level sees for this fruit right now, so the sequencer learns from actual
         # attempts (the strong two-way signal, beyond geometric corridor_frac).
-        ll_mask0 = ClusterFoliageEnv.action_masks(self)
+        # (true geometric feasibility -> exclude the failed-pose memory)
+        ll_mask0 = self._pose_masks(apply_failed=False)
         self.oranges[idx]["last_true_feasibility"] = \
             float(np.mean(np.asarray(ll_mask0[:self.N_POSES], dtype=np.float32)))
 
@@ -270,7 +316,7 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
         dt = 0.0                                                 # option duration (s)
         for _ in range(self.OPTION_BUDGET):
             ll_obs = ClusterFullTreeEnv._get_observation(self)   # 28-dim low-level obs
-            ll_mask = ClusterFoliageEnv.action_masks(self)       # 13-dim low-level mask
+            ll_mask = self._pose_masks()                         # 13-dim low-level mask
             pose_action = self._ll_predict(ll_obs, ll_mask)
             self._last_exec = None                               # set by _execute_approach
             n_before = sum(1 for o in self.oranges if o["picked"])
@@ -286,15 +332,26 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
         reward = self.PICK_REWARD * (picked_after - picked_before) * \
             float(self.SMDP_GAMMA ** (dt / self.SMDP_T0))
 
-        # DEFER-CAP: if this option did NOT pick the fruit (deferred/flaky), count the
-        # retry; abandon (resolved) only after DEFER_CAP high-level retries -> gives a
-        # fruit several chances to become reachable (defer-and-return) but permanently
-        # retires the genuinely-unreachable (e.g. out-of-reach back fruit) so episodes
-        # terminate instead of looping.
-        if picked_after == picked_before:
-            self.oranges[idx]["defer_count"] = self.oranges[idx].get("defer_count", 0) + 1
-            if self.oranges[idx]["defer_count"] >= self.DEFER_CAP:
-                self.oranges[idx]["resolved"] = True
+        # FAILURE-TYPE BOOKKEEPING (replaces the single DEFER_CAP).
+        o = self.oranges[idx]
+        if picked_after > picked_before:
+            outcome = "picked"
+            self._pick_events.append((self._scene_version, np.asarray(o["pos"]).copy()))
+        else:
+            if self.target_idx is not None:
+                # option budget ran out without the low level resolving the fruit
+                self._defer_target("plan_fail")
+                self.target_idx = None
+            outcome = o.get("last_outcome") or "plan_fail"
+            n = o.setdefault("n_fail", {t: 0 for t in self.OUTCOMES})
+            n[outcome] += 1
+            o["hl_outcome"] = outcome
+            if outcome == "blocked":
+                o["revive_version"] = self._scene_version
+            else:
+                o["revive_cfg"] = np.array(self._joint_positions, dtype=np.float32).copy()
+            if n[outcome] >= self.CAPS[outcome]:
+                o["resolved"] = True             # abandon: per-type retry budget spent
 
         terminated = self._hl_cleared()
         truncated = self._hl_steps >= self.HL_MAX_STEPS
@@ -307,7 +364,8 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
                 if o["picked"] and o.get("was_deferred", False))
         # tau = option length in low-level steps (diagnostic); dt = option duration in
         # modelled seconds -> info["discount"] = gamma^(dt/T0) drives the SMDP target.
-        info = {"defer_return": self._defer_return_count, **self._smdp_info(dt, tau)}
+        info = {"defer_return": self._defer_return_count, "outcome": outcome,
+                **self._smdp_info(dt, tau)}
         return self._get_observation(), reward, terminated, truncated, info
 
     def _hl_cleared(self):

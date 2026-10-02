@@ -38,6 +38,10 @@ def _show(tag, r):
           f"options/ep {r['option_len_mean']:.2f}  "
           f"time/ep {r.get('ep_time_mean', 0.0):.0f}s  "
           f"picks/min {r.get('picks_per_min', 0.0):.2f}")
+    of = r.get('outcome_frac')
+    if of:
+        print(f"  {'':>10}  options spent on: " +
+              "  ".join(f"{k} {100 * v:.0f}%" for k, v in of.items()))
 
 
 def main():

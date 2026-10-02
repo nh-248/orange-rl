@@ -156,6 +156,7 @@ def evaluate(env, n_episodes, chooser):
     clear, reach_clear, defers, opt_lens, front_clear = [], [], [], [], []
     taus = []            # option lengths (low-level steps per high-level option)
     ep_times, ppm = [], []   # modelled episode seconds, picks per minute (SMDP time model)
+    outcomes = []            # per-option outcome: picked / blocked / plan_fail / contact
     fully = 0
     for ep in range(n_episodes):
         obs, _ = env.reset(seed=EVAL_SEED_BASE + ep)
@@ -172,6 +173,7 @@ def evaluate(env, n_episodes, chooser):
             action = chooser(env, obs, mask)
             obs, _r, term, trunc, _info = env.step(action)
             taus.append(_info.get("tau", 1))
+            outcomes.append(_info.get("outcome", "unknown"))
             steps += 1
             done = term or trunc
         picked = sum(1 for o in u.oranges if o["picked"])
@@ -206,6 +208,9 @@ def evaluate(env, n_episodes, chooser):
         tau_max=int(np.max(taus)) if taus else 1,
         ep_time_mean=float(np.mean(ep_times)) if ep_times else 0.0,
         picks_per_min=float(np.mean(ppm)) if ppm else 0.0,
+        # what the options were spent on (answers "what are the extra options?")
+        outcome_frac={k: outcomes.count(k) / max(len(outcomes), 1)
+                      for k in ("picked", "blocked", "plan_fail", "contact")},
     )
 
 

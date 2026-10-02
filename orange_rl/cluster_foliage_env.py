@@ -375,8 +375,35 @@ class ClusterFoliageEnv(ClusterOrangeApproachEnv):
         """Abandon iff genuinely stuck: no legal pose OR failure budget hit."""
         if self._consecutive_failures >= self.FAIL_BUDGET:
             return True
-        m = self.action_masks()
+        # _pose_masks, NOT action_masks: in the hierarchical env action_masks() is the
+        # HIGH-level fruit mask (bug until 2026-10-02: this checked fruit slots 0-11).
+        m = self._pose_masks()
         return not np.any(m[:self.N_POSES])
+
+    # ── outcome + failed-pose bookkeeping (2026-10-02) ──
+    def _record_failure(self, a, kind):
+        """FAILED-POSE MEMORY: a pose that just failed for this target is masked for it
+        until the ARM MOVES. Without this the deterministic low level sees an identical
+        observation after a plan failure (arm unmoved) and re-picks the same pose until
+        FAIL_BUDGET. kind: 'plan_fail' (infeasible/plan failure) or 'contact'."""
+        if self.target_idx is None:
+            return
+        o = self.oranges[self.target_idx]
+        o.setdefault("failed_poses", set()).add(int(a))
+        o["failed_cfg"] = np.array(self._joint_positions, dtype=np.float32).copy()
+        o["last_failure"] = kind
+
+    def _defer_target(self, outcome):
+        """Defer the current target and record WHY the attempt ended, so the high level
+        can apply the right revival rule: 'blocked' (no feasible pose -> wait for a
+        nearby occluder to go), 'plan_fail' (retry after the arm moves, other poses),
+        'contact' (as plan_fail, stricter cap)."""
+        if self.target_idx is None:
+            return
+        o = self.oranges[self.target_idx]
+        o["deferred_at"] = self._scene_version
+        o["was_deferred"] = True            # for defer-and-return metric
+        o["last_outcome"] = outcome
 
     def step(self, action):
         a = int(action)
@@ -393,8 +420,11 @@ class ClusterFoliageEnv(ClusterOrangeApproachEnv):
             self._consecutive_skips += 1                              # NEW
             self._consecutive_failures = 0
             if self.target_idx is not None:
-                self.oranges[self.target_idx]["deferred_at"] = self._scene_version
-                self.oranges[self.target_idx]["was_deferred"] = True   # for defer-and-return metric
+                # 'blocked' only if NO pose is geometrically feasible; if poses are
+                # merely masked by earlier plan failures, it's a plan_fail deferral.
+                raw = self._pose_masks(apply_failed=False)
+                self._defer_target("blocked" if not np.any(raw[:self.N_POSES])
+                                   else "plan_fail")
             self._advance_after_resolved()
             terminated = self._cluster_cleared()
             if terminated or truncated:                          # NEW
@@ -408,15 +438,13 @@ class ClusterFoliageEnv(ClusterOrangeApproachEnv):
         if not self._is_pose_feasible(target_pose):
             reward = -1.0
             self._consecutive_failures += 1
+            self._record_failure(a, "plan_fail")
             terminated = False
             if self._should_abandon():
-                if self.target_idx is not None:
-                    # DEFER (was permanent resolve): a plan/feasibility failure is
-                    # often TRANSIENT (crowded planning space, bad arm config), not
-                    # true unreachability -> defer and retry later; the high-level
-                    # defer-cap permanently abandons only the persistently-stuck.
-                    self.oranges[self.target_idx]["deferred_at"] = self._scene_version
-                    self.oranges[self.target_idx]["was_deferred"] = True
+                # DEFER (was permanent resolve): a plan/feasibility failure is often
+                # TRANSIENT (crowded planning space, bad arm config) -> defer and retry
+                # later; the high level's per-type caps abandon the persistently-stuck.
+                self._defer_target("plan_fail")
                 self._advance_after_resolved()
                 self._consecutive_failures = 0
                 terminated = self._cluster_cleared()
@@ -437,11 +465,10 @@ class ClusterFoliageEnv(ClusterOrangeApproachEnv):
             # fruit in the perception env.
             reward = -10.0
             self._consecutive_failures += 1
+            self._record_failure(a, "contact")
             terminated = False
             if self._should_abandon():
-                if self.target_idx is not None:
-                    self.oranges[self.target_idx]["deferred_at"] = self._scene_version
-                    self.oranges[self.target_idx]["was_deferred"] = True
+                self._defer_target("contact")
                 self._advance_after_resolved()
                 self._consecutive_failures = 0
                 terminated = self._cluster_cleared()
@@ -468,13 +495,12 @@ class ClusterFoliageEnv(ClusterOrangeApproachEnv):
         # ── planning failure (no motion) ─────────────────────────
         reward = -0.1
         self._consecutive_failures += 1
+        self._record_failure(a, "plan_fail")
         terminated = False
         if self._should_abandon():
-            if self.target_idx is not None:
-                # DEFER (was permanent resolve): plan failure is usually transient
-                # -> retry later; high-level defer-cap abandons the persistently-stuck.
-                self.oranges[self.target_idx]["deferred_at"] = self._scene_version
-                self.oranges[self.target_idx]["was_deferred"] = True
+            # DEFER (was permanent resolve): plan failure is usually transient -> retry
+            # later (arm moved -> failed poses cleared); per-type caps abandon the stuck.
+            self._defer_target("plan_fail")
             self._advance_after_resolved()
             self._consecutive_failures = 0
             terminated = self._cluster_cleared()
@@ -515,6 +541,12 @@ class ClusterFoliageEnv(ClusterOrangeApproachEnv):
         return np.array([0.5, 0.0, 0.6], dtype=np.float32)
 
     def action_masks(self):
+        # LOW-LEVEL mask (12 poses + skip). Low-level code must call _pose_masks()
+        # EXPLICITLY: the hierarchical env overrides action_masks() with its
+        # HIGH-level fruit mask, and SB3 needs that name for the sequencer.
+        return self._pose_masks()
+
+    def _pose_masks(self, apply_failed=True):
         # Reproduce the base workspace+IK mask but with WIDER per-axis bounds,
         # then apply the corridor check (as in the foliage override).
         masks = np.ones(self.N_POSES + 1, dtype=bool)
@@ -535,6 +567,18 @@ class ClusterFoliageEnv(ClusterOrangeApproachEnv):
         for i in range(self.N_POSES):
             if masks[i] and not self._corridor_clear(self._get_candidate_pose(i)):
                 masks[i] = False
+        # FAILED-POSE MASKING (see _record_failure): poses that already failed for this
+        # target at THIS arm configuration are masked; once the arm has moved, the
+        # planning problem is different, so the memory is cleared.
+        if apply_failed and self.target_idx is not None:
+            o = self.oranges[self.target_idx]
+            fcfg = o.get("failed_cfg")
+            if fcfg is not None:
+                if np.allclose(self._joint_positions, fcfg, atol=1e-3):
+                    for k in o.get("failed_poses", ()):
+                        masks[k] = False
+                else:
+                    o["failed_poses"], o["failed_cfg"] = set(), None
         # Skip is legal ONLY when the current target has NO feasible pose right now:
         # you may defer a fruit you genuinely can't reach this step, but NOT one you
         # could pick. This removes skip as an escape hatch whenever picking is possible,

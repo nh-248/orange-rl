@@ -262,7 +262,10 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
 
         # per-pose feasibility of the current target (poses only, not the skip bit)
         if self.target_idx is not None and self.use_ik_mask:
-            feas = self.action_masks()[:self.N_POSES].astype(np.float32)
+            # _pose_masks, NOT action_masks: inside the hierarchical env action_masks()
+            # is the HIGH-level fruit mask (bug until 2026-10-02: the frozen low level
+            # received fruit-slot legality here instead of per-pose feasibility).
+            feas = self._pose_masks()[:self.N_POSES].astype(np.float32)
         else:
             feas = np.zeros(self.N_POSES, dtype=np.float32)
 
