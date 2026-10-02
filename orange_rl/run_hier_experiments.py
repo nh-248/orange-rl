@@ -1,0 +1,330 @@
+#!/usr/bin/env python3
+"""
+run_hier_experiments.py
+
+DECOUPLED training of the HIGH-LEVEL sequencer (the PhD contribution), on top of
+a FROZEN low-level pose policy.
+
+  low level  : loaded from a run_fulltree_diagnostic checkpoint (default seed 1,
+               the strongest baseline) -- FROZEN, never trained here.
+  high level : SequencerDDQN trained against ClusterFullTreeHierEnv. Its action is
+               'target fruit i' (an option), executed by rolling out the frozen
+               low level until that fruit resolves.
+
+For each seed we TRAIN the sequencer, then EVALUATE it on fixed held-out trees and
+-- on the SAME trees, same frozen low level -- also evaluate a NEAREST-FIRST
+baseline. That head-to-head (learned sequencer vs nearest-first) under identical
+occlusion is the headline comparison. (lambda-heuristic can be added as a third
+arm later; it is the auto-selector in ClusterFullTreeSeqBiasEnv.)
+
+Launch order (Gazebo + MoveIt up):
+  T3: python3 run_hier_experiments.py --smoke   # ~2 min end-to-end plumbing check
+      python3 run_hier_experiments.py           # real run
+"""
+import os
+import sys
+import csv
+import json
+import time
+import numpy as np
+import rclpy
+import torch
+
+from stable_baselines3.common.monitor import Monitor
+from stable_baselines3.common.callbacks import BaseCallback, CallbackList
+
+from orange_rl.cluster_full_tree_hier_env import ClusterFullTreeHierEnv
+from orange_rl.masked_dqn import MaskedDQN, SequencerDDQN
+
+SMOKE = '--smoke' in sys.argv
+
+# ─────────────────────────── CONFIG ───────────────────────────
+SEEDS            = [0, 1, 2]
+FIXED_GAMMA      = 0.95
+TOTAL_TIMESTEPS  = 3_000        # 3k: fits before the ~3344-step Gazebo wedge at 20 fruit
+                                # (5k can't finish a seed; denser env leaks memory ~3x faster).
+                                # Restart Gazebo per seed. For a true 5k, add checkpoint-resume.
+EVAL_EPISODES    = 30
+EVAL_SEED_BASE   = 9_000        # fixed held-out trees -> paired comparison
+REACHABILITY     = 'proxy'      # 'proxy' (cheap) or 'ik' (accurate/slow)
+LAMBDA_EVAL      = [0.5, 1.0]    # heuristic-baseline arms (score = dist - lam*occlusion),
+                                 # EVAL-ONLY on the frozen low level (nearest-first == lam=0)
+
+OUT_DIR = os.path.expanduser('~/agri_ws/experiment_results')
+LOW_LEVEL_CKPT = os.path.join(OUT_DIR, 'lowlevel_diagnostic_lambda0.0_seed1')
+CSV_NAME  = 'results_hier_sequencer_v4.csv'   # v4 = v3 geometry + SAVE-BEST (keep peak, not final)
+JSON_NAME = 'results_hier_sequencer_v4.json'
+TB_DIR = os.path.join(OUT_DIR, 'tb_hier_v4')   # fresh TB dir -> clean graph for this run only
+
+HYPERPARAMS = dict(
+    learning_rate=1e-3,
+    batch_size=32,
+    buffer_size=5_000,
+    learning_starts=200,
+    exploration_fraction=0.3,
+    exploration_final_eps=0.05,
+    target_update_interval=500,
+    train_freq=4,
+    gradient_steps=4,
+    policy_kwargs=dict(net_arch=[128, 128]),
+    verbose=0,
+)
+
+if SMOKE:
+    SEEDS = [0]
+    TOTAL_TIMESTEPS = 60
+    EVAL_EPISODES = 3
+    HYPERPARAMS['learning_starts'] = 20   # so gradient updates ACTUALLY fire in smoke
+    CSV_NAME = 'results_hier_smoke.csv'   # isolate smoke -> never poisons the real run's resume
+    JSON_NAME = 'results_hier_smoke.json'
+    TB_DIR = os.path.join(OUT_DIR, 'tb_hier_smoke')
+    print('### SMOKE: 1 seed, 60 high-level steps, learning_starts=20, 3 eval episodes ###')
+
+os.makedirs(OUT_DIR, exist_ok=True)
+os.makedirs(TB_DIR, exist_ok=True)
+
+
+def load_low_level(path):
+    for cand in (path, path + '.zip'):
+        if os.path.exists(cand):
+            print(f'[low-level] loading frozen policy: {cand}')
+            return MaskedDQN.load(cand, device='auto')
+    raise FileNotFoundError(f'no low-level checkpoint at {path} (or .zip)')
+
+
+def make_env(seed, ll_model):
+    env = ClusterFullTreeHierEnv(
+        use_ik_mask=True, with_foliage=True,
+        low_level_model=ll_model, reachability=REACHABILITY)
+    env = Monitor(env)
+    env.reset(seed=seed)
+    return env
+
+
+def _masked_greedy(model, obs, mask):
+    obs_t = torch.as_tensor(obs, dtype=torch.float32,
+                            device=model.device).unsqueeze(0)
+    with torch.no_grad():
+        q = model.q_net(obs_t).cpu().numpy()[0]
+    q[~np.asarray(mask, dtype=bool)] = -1e9
+    return int(np.argmax(q))
+
+
+def _nearest_first(env, mask):
+    legal = np.where(mask)[0]
+    tool0 = env.unwrapped._get_tool0_position()
+    dists = [np.linalg.norm(env.unwrapped.oranges[i]["pos"] - tool0) for i in legal]
+    return int(legal[int(np.argmin(dists))])
+
+
+def _lambda_heuristic(env, mask, lam):
+    """Occlusion-biased ordering: pick the legal fruit minimizing
+    score = dist(tool0, fruit) - lam * nearest_woody_dist(fruit). lam=0 reduces to
+    nearest-first. EVAL-ONLY -- no learning; the hand-tuned baseline the learned
+    sequencer must beat."""
+    u = env.unwrapped
+    legal = np.where(mask)[0]
+    tool0 = u._get_tool0_position()
+    best_i, best_score = int(legal[0]), np.inf
+    for i in legal:
+        pos = u.oranges[i]["pos"]
+        dist = float(np.linalg.norm(pos - tool0))
+        woody = u._nearest_woody_dist(pos)
+        occ = 0.0 if not np.isfinite(woody) else lam * float(woody)
+        score = dist - occ
+        if score < best_score:
+            best_score, best_i = score, int(i)
+    return best_i
+
+
+def evaluate(env, n_episodes, chooser):
+    """chooser(env, obs, mask) -> action. Returns size-normalized metrics on the
+    fixed held-out trees."""
+    clear, reach_clear, defers, opt_lens, front_clear = [], [], [], [], []
+    taus = []            # option durations (low-level steps per high-level option) -> gamma^tau
+    fully = 0
+    for ep in range(n_episodes):
+        obs, _ = env.reset(seed=EVAL_SEED_BASE + ep)
+        u = env.unwrapped
+        n_spawn = len(u.oranges)
+        n_reach = sum(1 for o in u.oranges if o.get("reachable_from_home", False))
+        n_front = sum(1 for o in u.oranges if o.get("is_front", True))
+        done = False
+        steps = 0
+        while not done:
+            mask = u.action_masks()
+            if not np.any(mask):
+                break
+            action = chooser(env, obs, mask)
+            obs, _r, term, trunc, _info = env.step(action)
+            taus.append(_info.get("tau", 1))
+            steps += 1
+            done = term or trunc
+        picked = sum(1 for o in u.oranges if o["picked"])
+        picked_reach = sum(1 for o in u.oranges
+                           if o["picked"] and o.get("reachable_from_home", False))
+        # defer-and-return: fruit that were deferred/skipped at some point AND picked
+        # (episode-dynamic; reachable_from_home is pinned ~100% by the spawn gate)
+        defer = sum(1 for o in u.oranges
+                    if o["picked"] and o.get("was_deferred", False))
+        picked_front = sum(1 for o in u.oranges
+                           if o["picked"] and o.get("is_front", True))
+        clear.append(picked / n_spawn if n_spawn else 0.0)
+        reach_clear.append(picked_reach / n_reach if n_reach else 0.0)
+        front_clear.append(picked_front / n_front if n_front else 0.0)
+        defers.append(defer)
+        opt_lens.append(steps)
+        if n_spawn and picked == n_spawn:
+            fully += 1
+    return dict(
+        clearance=float(np.mean(clear)), clearance_std=float(np.std(clear)),
+        reachable_clearance=float(np.mean(reach_clear)),
+        front_clearance=float(np.mean(front_clear)),   # accessible robot-facing 180 deg
+        defer_return_mean=float(np.mean(defers)),
+        option_len_mean=float(np.mean(opt_lens)),
+        fully_cleared_frac=fully / n_episodes,
+        tau_mean=float(np.mean(taus)) if taus else 1.0,
+        tau_std=float(np.std(taus)) if taus else 0.0,
+        tau_min=int(np.min(taus)) if taus else 1,
+        tau_max=int(np.max(taus)) if taus else 1,
+    )
+
+
+def load_completed():
+    path = os.path.join(OUT_DIR, CSV_NAME)
+    done = set()
+    if os.path.exists(path):
+        with open(path) as f:
+            for row in csv.DictReader(f):
+                done.add(int(row['seed']))
+    return done
+
+
+def append_row(row):
+    path = os.path.join(OUT_DIR, CSV_NAME)
+    exists = os.path.exists(path)
+    with open(path, 'a', newline='') as f:
+        w = csv.DictWriter(f, fieldnames=list(row.keys()))
+        if not exists:
+            w.writeheader()
+        w.writerow(row)
+
+
+SAVE_FREQ = 500   # checkpoint every N high-level steps (to survive a Gazebo wedge)
+
+
+class ResumeCheckpoint(BaseCallback):
+    """Overwrite ONE per-seed checkpoint (model + replay buffer) every SAVE_FREQ
+    steps, so a Gazebo wedge mid-seed is recoverable: relaunch Gazebo, rerun, and
+    training CONTINUES from here (reset_num_timesteps=False). One fixed file per
+    seed -- no step-suffixed clutter to hunt through."""
+    def __init__(self, model_stem, buffer_stem, save_freq=SAVE_FREQ):
+        super().__init__()
+        self.model_stem = model_stem
+        self.buffer_stem = buffer_stem
+        self.save_freq = save_freq
+
+    def _on_step(self):
+        if self.n_calls % self.save_freq == 0:
+            self.model.save(self.model_stem)
+            self.model.save_replay_buffer(self.buffer_stem)
+        return True
+
+
+class SaveBestModel(BaseCallback):
+    """Early-stopping-style save-best: every `check_freq` steps, read the recent
+    rollout mean reward (self.model.ep_info_buffer) and overwrite `best_stem` whenever
+    it improves. Captures the mid-training PEAK instead of the (often degraded) final
+    model -- DQN rollout reward tends to peak then wobble/regress. Proxy metric is the
+    training reward (exploration ~0.05 by then, so close to greedy); a true greedy
+    eval mid-training isn't possible on a single shared Gazebo. Writes best_reward to a
+    sidecar so the 'best' survives a resume-after-wedge instead of resetting to -inf."""
+    def __init__(self, best_stem, check_freq=500):
+        super().__init__()
+        self.best_stem = best_stem
+        self.check_freq = check_freq
+        self._sidecar = best_stem + '_bestreward.txt'
+        self.best = -1e18
+        if os.path.exists(self._sidecar):
+            try:
+                self.best = float(open(self._sidecar).read().strip())
+            except Exception:
+                pass
+
+    def _on_step(self):
+        if self.n_calls % self.check_freq == 0 and len(self.model.ep_info_buffer) > 0:
+            mean_r = float(np.mean([e['r'] for e in self.model.ep_info_buffer]))
+            if mean_r > self.best:
+                self.best = mean_r
+                self.model.save(self.best_stem)
+                with open(self._sidecar, 'w') as f:
+                    f.write(str(self.best))
+        return True
+
+
+def main():
+    """TRAIN ONLY (checkpoint-resumable). Evaluation is decoupled into
+    run_hier_eval_only.py so training and eval never share a Gazebo churn budget --
+    critical because the memory-wedge is driven by episode-reset count."""
+    if not rclpy.ok():
+        rclpy.init()
+    ll_model = load_low_level(LOW_LEVEL_CKPT)
+    done = load_completed()   # seeds with a final train-marker row
+
+    for seed in SEEDS:
+        if seed in done:
+            print(f'[skip -- already trained] seed={seed}')
+            continue
+        final_stem = os.path.join(OUT_DIR, f'hier_sequencer_seed{seed}')
+        ckpt_stem  = os.path.join(OUT_DIR, f'hier_ckpt_seed{seed}')
+        buf_stem   = os.path.join(OUT_DIR, f'hier_ckpt_seed{seed}_buffer')
+        ckpt_file, buf_file = ckpt_stem + '.zip', buf_stem + '.pkl'
+
+        np.random.seed(seed)
+        torch.manual_seed(seed)
+        env = make_env(seed, ll_model)
+        # ResumeCheckpoint -> wedge recovery (latest). SaveBestModel -> keep the PEAK
+        # (final_stem), since rollout reward peaks ~mid-training then regresses.
+        cb = CallbackList([ResumeCheckpoint(ckpt_stem, buf_stem),
+                           SaveBestModel(final_stem, check_freq=SAVE_FREQ)])
+        t0 = time.time()
+
+        if os.path.exists(ckpt_file):
+            model = SequencerDDQN.load(ckpt_stem, env=env, tensorboard_log=TB_DIR)
+            if os.path.exists(buf_file):
+                try:
+                    model.load_replay_buffer(buf_stem)
+                except Exception as e:
+                    print(f'  (replay buffer not restored: {e})')
+            remaining = max(0, TOTAL_TIMESTEPS - model.num_timesteps)
+            print(f'===== RESUME seed={seed} at {model.num_timesteps}/'
+                  f'{TOTAL_TIMESTEPS} ({remaining} left) =====')
+            if remaining > 0:
+                model.learn(total_timesteps=remaining, reset_num_timesteps=False,
+                            tb_log_name=f'seed{seed}', callback=cb)
+        else:
+            print(f'===== TRAIN seed={seed} (fresh) =====')
+            model = SequencerDDQN('MlpPolicy', env, gamma=FIXED_GAMMA, seed=seed,
+                                  tensorboard_log=TB_DIR, **HYPERPARAMS)
+            model.learn(total_timesteps=TOTAL_TIMESTEPS,
+                        tb_log_name=f'seed{seed}', callback=cb)
+        train_s = time.time() - t0
+
+        # SaveBestModel already wrote the PEAK model to final_stem during training.
+        # Only fall back to the final model if it somehow never fired (very short run).
+        if not os.path.exists(final_stem + '.zip'):
+            model.save(final_stem)
+        for p in (ckpt_file, buf_file,               # seed done -> drop its checkpoint
+                  final_stem + '_bestreward.txt'):   #  ... and the best-reward sidecar
+            if os.path.exists(p):
+                os.remove(p)
+        append_row({'seed': seed, 'train_seconds': round(train_s, 1)})
+        env.close()
+        print(f'[seed {seed}] TRAINED in {train_s/60:.1f} min -> {final_stem}.zip')
+
+    print('\nALL TRAINING DONE. Now evaluate on a FRESH Gazebo:\n'
+          '  python3 ~/agri_ws/src/orange_rl/orange_rl/run_hier_eval_only.py')
+
+
+if __name__ == '__main__':
+    main()
