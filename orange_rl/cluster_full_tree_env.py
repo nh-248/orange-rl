@@ -58,7 +58,8 @@ import time
 import numpy as np
 import rclpy
 from gazebo_msgs.srv import SpawnEntity, GetModelList
-from moveit_msgs.msg import PlanningScene, CollisionObject
+from moveit_msgs.msg import PlanningScene, CollisionObject, Constraints, JointConstraint
+from moveit_msgs.action import MoveGroup
 from geometry_msgs.msg import Pose
 from shape_msgs.msg import SolidPrimitive
 
@@ -134,6 +135,29 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
     ROBOT_COLUMN_BASE   = np.array([0.0, 0.0, -0.1], dtype=np.float32)
     ROBOT_COLUMN_TOP    = np.array([0.0, 0.0, 1.2], dtype=np.float32)
 
+    # ── collection basket + deposit (2026-10-02) ─────────────────
+    # Mirrors the real rig: the 2FG7 holds one fruit, so every pick ends with a
+    # carry to the basket, and the NEXT attempt starts from the deposit pose.
+    # Placement: on the platform at the robot's side, BEHIND the global camera's
+    # plane (camera at y=0.30 looks +y) -> basket and arm-at-deposit stay out of
+    # view; ~0.5 m from the shoulder. Mirror x if the other side is free.
+    # Size: 0.32 x 0.26 floor holds 4x3 fruit (8 cm) per layer, 2 layers in 0.20 m
+    # -> ~24 laid flat, 20+ dropped randomly (>= MAX_TOTAL_FRUIT; ~8.4 L of fruit at
+    # 64% random packing vs 16.6 L volume). In sim picked fruit are deleted, so the
+    # basket is geometry + deposit target; capacity matters on the real rig.
+    BASKET_CENTER    = np.array([0.45, 0.15, 0.10], dtype=np.float32)   # box centre
+    BASKET_SIZE      = np.array([0.32, 0.26, 0.20], dtype=np.float32)   # x, y, height
+    BASKET_CLEARANCE = 0.05     # no tree part may spawn within this of the basket
+    # tool0 above the basket centre, gripper pointing DOWN (180 deg about x). Height:
+    # rim 0.20 + ~0.14 gripper (real picker offset) + 0.04 held-fruit radius + ~0.07
+    # margin. VERIFY against the real gripper length.
+    DEPOSIT_TOOL0    = np.array([0.45, 0.15, 0.45], dtype=np.float32)
+    DEPOSIT_QUAT     = (1.0, 0.0, 0.0, 0.0)
+    DEPOSIT_ENABLED  = True
+    DEPOSIT_VEL      = 1.0      # SIM-ONLY speed-up of the carry move; the modelled time
+                                # rescales its planned duration to REAL_VEL_SCALE
+    REAL_VEL_SCALE   = 0.1      # real picker's max_velocity_scaling_factor
+
     # ── primary (scaffold) branches ──────────────────────────────
     N_PRIMARY_RANGE        = (2, 3)         # "2-3 at most" per direct feedback
     PRIMARY_SCAFFOLD_BAND  = (0.40, 0.68)   # fraction of trunk height where primaries emerge
@@ -191,6 +215,9 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
                           n_branches=None)
         self.trunk = None
         self.primary_branches = []
+        self._basket_spawned = False   # Gazebo basket model: spawned ONCE per process
+        self._deposit_joints = None    # cached IK solution for the deposit pose
+        self._last_deposit = None      # timing of the last carry-to-basket move
         # Monotonic counter for UNIQUE tree-entity names. Trunk/primary/feeder
         # names never repeat across the whole process, so a respawn can never
         # collide with a not-yet-deleted leftover -- this eliminates the
@@ -243,7 +270,141 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         # _select_next_target(), then _update_planning_scene().
         obs, info = ClusterOrangeApproachEnv.reset(self, seed=seed, options=options)
         self._census_reachable_from_home()
+        self._ensure_basket()
+        if self.DEPOSIT_ENABLED and self._deposit_joints is None:
+            # solved ONCE, seeded from HOME (reset just homed the arm) -> deterministic
+            self._deposit_joints = self._solve_ik_seeded(
+                self.DEPOSIT_TOOL0, *self.DEPOSIT_QUAT, timeout_sec=1.0, log_debug=False)
+            if self._deposit_joints is None:
+                self._node.get_logger().error(
+                    'deposit pose IK FAILED -> deposit DISABLED (arm will stay at pick '
+                    'poses). Check DEPOSIT_TOOL0 / basket placement.')
+                self.DEPOSIT_ENABLED = False
         return obs, info
+
+    # ── collection basket + deposit ───────────────────────────────
+    def _ensure_basket(self):
+        """Spawn the static basket model in Gazebo once (it survives episode
+        cleanup: the sweep only deletes trunk_/primary_/feeder_/orange_ names).
+        Visual = open-top box (floor + 4 walls); collision = solid box."""
+        if self._basket_spawned:
+            return
+        sx, sy, sz = (float(v) for v in self.BASKET_SIZE)
+        t = 0.01                                           # wall thickness
+        panels = [  # (x, y, z offset from centre, size x, y, z)
+            (0, 0, -sz / 2 + t / 2, sx, sy, t),
+            (sx / 2 - t / 2, 0, 0, t, sy, sz), (-sx / 2 + t / 2, 0, 0, t, sy, sz),
+            (0, sy / 2 - t / 2, 0, sx, t, sz), (0, -sy / 2 + t / 2, 0, sx, t, sz)]
+        visuals = "".join(
+            f"<visual name='v{k}'><pose>{x} {y} {z} 0 0 0</pose>"
+            f"<geometry><box><size>{a} {b} {c}</size></box></geometry>"
+            f"<material><ambient>0.55 0.40 0.20 1</ambient>"
+            f"<diffuse>0.55 0.40 0.20 1</diffuse></material></visual>"
+            for k, (x, y, z, a, b, c) in enumerate(panels))
+        sdf = (f"<sdf version='1.6'><model name='deposit_basket'><static>true</static>"
+               f"<link name='link'>{visuals}<collision name='collision'><geometry><box>"
+               f"<size>{sx} {sy} {sz}</size></box></geometry></collision></link>"
+               f"</model></sdf>")
+        if not self._spawn_client.wait_for_service(timeout_sec=5.0):
+            self._node.get_logger().error('spawn_entity unavailable (basket)')
+            return
+        req = SpawnEntity.Request()
+        req.name, req.xml = 'deposit_basket', sdf
+        (req.initial_pose.position.x, req.initial_pose.position.y,
+         req.initial_pose.position.z) = (float(v) for v in self.BASKET_CENTER)
+        req.initial_pose.orientation.w = 1.0
+        future = self._spawn_client.call_async(req)
+        rclpy.spin_until_future_complete(self._node, future, timeout_sec=5.0)
+        res = future.result()
+        # 'already exists' = left over from an earlier run on the same Gazebo -> fine
+        if res is not None and (res.success or 'exist' in res.status_message.lower()):
+            self._basket_spawned = True
+        else:
+            self._node.get_logger().error(
+                f'basket spawn failed: {None if res is None else res.status_message}')
+
+    def _add_basket_to_scene(self):
+        scene = PlanningScene(); scene.is_diff = True
+        obj = CollisionObject()
+        obj.header.frame_id = "base_link"
+        obj.id = "col_basket"
+        shape = SolidPrimitive()
+        shape.type = SolidPrimitive.BOX
+        shape.dimensions = [float(v) for v in self.BASKET_SIZE]
+        p = Pose()
+        p.position.x, p.position.y, p.position.z = (float(v) for v in self.BASKET_CENTER)
+        p.orientation.w = 1.0
+        obj.primitives.append(shape)
+        obj.primitive_poses.append(p)
+        obj.operation = CollisionObject.ADD
+        scene.world.collision_objects.append(obj)
+        self._scene_pub.publish(scene)
+        time.sleep(0.05)
+
+    def _clears_basket(self, p0, p1, obstacle_radius):
+        """True if segment p0-p1 stays >= obstacle_radius + BASKET_CLEARANCE from the
+        basket box (sampled along the segment; exact enough for spawn gating)."""
+        half = self.BASKET_SIZE / 2.0
+        p0, p1 = np.asarray(p0, np.float32), np.asarray(p1, np.float32)
+        for s in np.linspace(0.0, 1.0, 11):
+            q = p0 + s * (p1 - p0)
+            d = float(np.linalg.norm(np.maximum(np.abs(q - self.BASKET_CENTER) - half, 0.0)))
+            if d < obstacle_radius + self.BASKET_CLEARANCE:
+                return False
+        return True
+
+    def _after_pick(self):
+        """Carry the fruit to the basket: move to the cached deposit configuration, so
+        the next attempt starts there (as on the real rig). Timing is recorded in
+        self._last_deposit for the high-level SMDP time model."""
+        self._last_deposit = None
+        if not self.DEPOSIT_ENABLED or getattr(self, "_deposit_joints", None) is None:
+            return
+        ok, plan_s, traj_s = self._move_to_joints(self._deposit_joints, vel=self.DEPOSIT_VEL)
+        self._last_deposit = {"ok": ok, "plan_s": plan_s, "traj_s": traj_s,
+                              "vel": self.DEPOSIT_VEL}
+        if not ok:
+            self._node.get_logger().warn('deposit move failed -> arm stays at pick pose')
+
+    def _move_to_joints(self, joints, vel=1.0):
+        """Plan + execute a joint-space goal with the shared planner settings.
+        Returns (success, planning_time_s, planned_trajectory_duration_s)."""
+        goal = MoveGroup.Goal()
+        goal.request.group_name = "ur_manipulator"
+        goal.request.planner_id = self.PLANNER_ID
+        goal.request.num_planning_attempts = self.PLANNING_ATTEMPTS
+        goal.request.allowed_planning_time = self.PLANNING_TIME
+        goal.request.max_velocity_scaling_factor = float(vel)
+        goal.request.max_acceleration_scaling_factor = float(vel)
+        cs = Constraints()
+        for name, q in zip(self.JOINT_NAMES, joints):
+            jc = JointConstraint()
+            jc.joint_name, jc.position = name, float(q)
+            jc.tolerance_above = jc.tolerance_below = 0.05
+            jc.weight = 1.0
+            cs.joint_constraints.append(jc)
+        goal.request.goal_constraints.append(cs)
+        t0 = time.time()
+        future = self._move_client.send_goal_async(goal)
+        rclpy.spin_until_future_complete(self._node, future, timeout_sec=15.0)
+        gh = future.result()
+        if gh is None or not gh.accepted:
+            return False, time.time() - t0, 0.0
+        rf = gh.get_result_async()
+        rclpy.spin_until_future_complete(self._node, rf, timeout_sec=20.0)
+        if rf.result() is None:
+            return False, time.time() - t0, 0.0
+        result = rf.result().result
+        plan_s = float(getattr(result, "planning_time", 0.0) or (time.time() - t0))
+        traj_s = 0.0
+        try:
+            pts = result.planned_trajectory.joint_trajectory.points
+            if pts:
+                tfs = pts[-1].time_from_start
+                traj_s = float(tfs.sec) + 1e-9 * float(tfs.nanosec)
+        except AttributeError:
+            pass
+        return result.error_code.val == 1, plan_s, traj_s
 
     # ── observation (28-dim; see OBS_DIM note above) ─────────────────
     def _get_observation(self):
@@ -683,7 +844,10 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         ROBOT_COLUMN_RADIUS + the obstacle's own radius. p0==p1 works
         too (degenerate segment = a point, e.g. for fruit)."""
         d = self._seg_seg_dist(p0, p1, self.ROBOT_COLUMN_BASE, self.ROBOT_COLUMN_TOP)
-        return d >= (self.ROBOT_COLUMN_RADIUS + obstacle_radius)
+        if d < (self.ROBOT_COLUMN_RADIUS + obstacle_radius):
+            return False
+        # ...and of the collection basket (same spawn-time gate, 2026-10-02)
+        return self._clears_basket(p0, p1, obstacle_radius)
 
     # ── primary (scaffold) branches ──────────────────────────────
     def _place_primary_branch(self, idx):
@@ -966,6 +1130,7 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
             self._add_primary_to_scene(primary)
         if self.trunk is not None:
             self._add_trunk_to_scene()
+        self._add_basket_to_scene()        # collection basket (static)
 
     # ── corridor check: TRUNK + PRIMARY branches (the occlusion signal) ──
     def _corridor_clear(self, pose):

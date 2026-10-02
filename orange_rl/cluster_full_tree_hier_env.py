@@ -30,7 +30,7 @@ _select_next_target, leaves target_idx=None -> loop exits).
 HIGH-LEVEL DEFERRAL (defer-and-return, and loop safety) -- revised 2026-10-02:
 Every failed option is tagged by the low level with WHY it ended (blocked /
 plan_fail / contact). The high-level mask applies a per-type revival rule (blocked:
-a nearby pick; plan_fail/contact: the arm has moved) and per-type retry caps, and
+a nearby pick; plan_fail/contact: arm moved or scene changed) and per-type caps, and
 the observation exposes the last outcome + retries left. Previously any pick
 anywhere revived every deferred fruit under one DEFER_CAP.
 
@@ -73,8 +73,9 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
     #   blocked   -> no feasible pose: revive only after a LOCAL change (a pick within
     #                R_LOCAL of the fruit -- its occluder may be gone). Unreachable back
     #                fruit therefore stop being retried for nothing.
-    #   plan_fail -> revive once the ARM HAS MOVED (new planning problem); failed poses
-    #                are cleared then, so the retry uses different poses.
+    #   plan_fail -> revive once the planning problem changed: ARM MOVED or a pick
+    #                changed the SCENE (with the basket, every attempt starts from the
+    #                same deposit pose); failed-pose memory is cleared then too.
     #   contact   -> as plan_fail, stricter cap.
     # A fruit is abandoned (resolved) when ANY type reaches its cap.
     OUTCOMES  = ("blocked", "plan_fail", "contact")
@@ -97,8 +98,12 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
                             # (measured masking overhead ~0.42 s)
     REAL_TRAJ_SCALE = 5.0   # sim plans at velocity scaling 0.5, real picker runs at 0.1
                             # -> real trajectories ~5x longer (velocity-limited approx.)
-    T_GRASP_DEPOSIT = 8.0   # grasp + carry-to-basket + release. Real picker sleeps alone
-                            # = 3.5 s; CALIBRATE the deposit motion on the real rig.
+    T_GRASP_RELEASE = 4.0   # gripper close + open around a pick (real picker's sleeps alone
+                            # = 3.5 s). CALIBRATE on the real rig.
+    T_DEPOSIT_FALLBACK = 4.0  # carry-to-basket time if no deposit move was recorded
+                              # (deposit disabled); otherwise the MEASURED carry move is
+                              # used: planning time + planned duration rescaled to the
+                              # real velocity scaling (see ClusterFullTreeEnv.DEPOSIT_VEL)
 
     def __init__(self, n_oranges=5, cluster_radius=0.12, use_ik_mask=True,
                  with_foliage=True, low_level_model=None, reachability='proxy'):
@@ -154,7 +159,13 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
             if picked:
                 dt += float(ex.get("traj_s", 0.0)) * self.REAL_TRAJ_SCALE
         if picked:
-            dt += self.T_GRASP_DEPOSIT
+            dep = getattr(self, "_last_deposit", None)       # set by _after_pick
+            if dep is not None:
+                dt += float(dep["plan_s"]) + \
+                    float(dep["traj_s"]) * float(dep["vel"]) / self.REAL_VEL_SCALE
+            else:
+                dt += self.T_DEPOSIT_FALLBACK
+            dt += self.T_GRASP_RELEASE
         return dt
 
     def _smdp_info(self, dt, tau):
@@ -250,7 +261,7 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
         resolved), and -- if its last attempt failed -- the REVIVAL RULE for that
         failure type is met (see FAILURE-TYPE HANDLING):
           blocked            -> a pick happened within R_LOCAL of it since it failed
-          plan_fail/contact  -> the arm has moved since it failed
+          plan_fail/contact  -> the arm moved OR any pick changed the scene since
         This is what enables defer-and-return while preventing pointless retries. If
         nothing is legal, the episode ends (_hl_cleared)."""
         mask = np.zeros(self.N_MAX_FRUIT, dtype=bool)
@@ -265,9 +276,12 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
                 mask[i] = any(ver > v and np.linalg.norm(q - p) < self.R_LOCAL
                               for ver, q in self._pick_events)
             else:
+                # plan_fail/contact: the planning problem must have changed -- arm moved
+                # OR a pick changed the scene (with the basket every attempt starts
+                # from the same deposit pose, so arm motion alone can't revive it)
                 cfg = o.get("revive_cfg")
-                mask[i] = cfg is None or not np.allclose(
-                    self._joint_positions, cfg, atol=1e-3)
+                moved = cfg is None or not np.allclose(self._joint_positions, cfg, atol=1e-3)
+                mask[i] = moved or self._scene_version > o.get("revive_version", -1)
         return mask
 
     # ── frozen low-level policy: masked-greedy pose selection ──
@@ -319,6 +333,7 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
             ll_mask = self._pose_masks()                         # 13-dim low-level mask
             pose_action = self._ll_predict(ll_obs, ll_mask)
             self._last_exec = None                               # set by _execute_approach
+            self._last_deposit = None                            # set by _after_pick
             n_before = sum(1 for o in self.oranges if o["picked"])
             ClusterFullTreeSeqBiasEnv.step(self, pose_action)    # one primitive step
             dt += self._primitive_dt(
@@ -346,9 +361,8 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
             n = o.setdefault("n_fail", {t: 0 for t in self.OUTCOMES})
             n[outcome] += 1
             o["hl_outcome"] = outcome
-            if outcome == "blocked":
-                o["revive_version"] = self._scene_version
-            else:
+            o["revive_version"] = self._scene_version
+            if outcome != "blocked":
                 o["revive_cfg"] = np.array(self._joint_positions, dtype=np.float32).copy()
             if n[outcome] >= self.CAPS[outcome]:
                 o["resolved"] = True             # abandon: per-type retry budget spent

@@ -85,6 +85,12 @@ class ClusterOrangeApproachEnv(gym.Env):
         "wrist_1_joint", "wrist_2_joint", "wrist_3_joint",
     ]
 
+    # ── motion planning (shared by approach + deposit moves; the planner benchmark
+    #    picks these, then the SAME values go on the real picker) ──
+    PLANNER_ID        = "ESTkConfigDefault"
+    PLANNING_ATTEMPTS = 3
+    PLANNING_TIME     = 4.0      # s (allowed_planning_time)
+
     def __init__(self, n_oranges=4, cluster_radius=0.18, use_ik_mask=True):
         super().__init__()
         self.use_ik_mask = use_ik_mask
@@ -694,9 +700,9 @@ class ClusterOrangeApproachEnv(gym.Env):
 
         goal = MoveGroup.Goal()
         goal.request.group_name = "ur_manipulator"
-        goal.request.planner_id = "ESTkConfigDefault"
-        goal.request.num_planning_attempts = 3
-        goal.request.allowed_planning_time = 4.0 #changed from 5 aug25
+        goal.request.planner_id = self.PLANNER_ID
+        goal.request.num_planning_attempts = self.PLANNING_ATTEMPTS
+        goal.request.allowed_planning_time = self.PLANNING_TIME
         goal.request.max_velocity_scaling_factor = 0.5
         goal.request.max_acceleration_scaling_factor = 0.5
 

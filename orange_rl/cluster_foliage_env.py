@@ -380,17 +380,25 @@ class ClusterFoliageEnv(ClusterOrangeApproachEnv):
         m = self._pose_masks()
         return not np.any(m[:self.N_POSES])
 
+    def _after_pick(self):
+        """Hook run after every successful pick. No-op here; the full-tree env
+        overrides it to carry the fruit to the collection basket."""
+        pass
+
     # ── outcome + failed-pose bookkeeping (2026-10-02) ──
     def _record_failure(self, a, kind):
         """FAILED-POSE MEMORY: a pose that just failed for this target is masked for it
-        until the ARM MOVES. Without this the deterministic low level sees an identical
-        observation after a plan failure (arm unmoved) and re-picks the same pose until
-        FAIL_BUDGET. kind: 'plan_fail' (infeasible/plan failure) or 'contact'."""
+        until the planning problem changes -- the ARM MOVES or a pick changes the SCENE
+        (with the basket, every attempt starts from the same deposit pose, so arm motion
+        alone is not enough). Without this the deterministic low level sees an identical
+        observation after a plan failure and re-picks the same pose until FAIL_BUDGET.
+        kind: 'plan_fail' (infeasible/plan failure) or 'contact'."""
         if self.target_idx is None:
             return
         o = self.oranges[self.target_idx]
         o.setdefault("failed_poses", set()).add(int(a))
         o["failed_cfg"] = np.array(self._joint_positions, dtype=np.float32).copy()
+        o["failed_version"] = self._scene_version
         o["last_failure"] = kind
 
     def _defer_target(self, outcome):
@@ -487,6 +495,7 @@ class ClusterFoliageEnv(ClusterOrangeApproachEnv):
             self._advance_after_resolved()
             terminated = self._cluster_cleared()
             self._update_planning_scene()
+            self._after_pick()                 # e.g. carry to the basket (full-tree env)
             if terminated or truncated:                          # NEW
                 reward -= self._terminal_unpicked_penalty()      # NEW
             self._spin_once()
@@ -568,13 +577,14 @@ class ClusterFoliageEnv(ClusterOrangeApproachEnv):
             if masks[i] and not self._corridor_clear(self._get_candidate_pose(i)):
                 masks[i] = False
         # FAILED-POSE MASKING (see _record_failure): poses that already failed for this
-        # target at THIS arm configuration are masked; once the arm has moved, the
-        # planning problem is different, so the memory is cleared.
+        # target in the SAME planning problem (same arm configuration AND same scene)
+        # are masked; once either changes, the memory is cleared.
         if apply_failed and self.target_idx is not None:
             o = self.oranges[self.target_idx]
             fcfg = o.get("failed_cfg")
             if fcfg is not None:
-                if np.allclose(self._joint_positions, fcfg, atol=1e-3):
+                if (np.allclose(self._joint_positions, fcfg, atol=1e-3)
+                        and o.get("failed_version") == self._scene_version):
                     for k in o.get("failed_poses", ()):
                         masks[k] = False
                 else:
