@@ -98,6 +98,11 @@ def main():
             print(f'[skip] no model for seed {seed}: {ckpt}')
             continue
         model = SequencerDDQN.load(ckpt, device='auto')
+        if model.observation_space.shape != env.observation_space.shape:
+            # e.g. the v1-v3 models (180-dim obs) vs the current 289-dim layout
+            print(f'[skip] {ckpt}: trained on obs {model.observation_space.shape}, env is '
+                  f'{env.observation_space.shape} (obsolete model)')
+            continue
         r = evaluate(env, EVAL_EPISODES, lambda e, o, m: _masked_greedy(model, o, m))
         print(f'\n===== LEARNED seed={seed} =====')
         _show(f'learned{seed}', r)
