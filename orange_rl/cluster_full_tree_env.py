@@ -1129,7 +1129,7 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
             pos = (hang + np.array([sway[0], sway[1], -drop], dtype=np.float32)).astype(np.float32)
 
             if len(self.oranges) >= self.MAX_TOTAL_FRUIT:
-                return   # global cap (matches the high-level 15-slot obs/action space)
+                return   # global cap (= N_MAX_FRUIT = 20 high-level obs/action slots)
 
             d = np.sqrt(pos[0]**2 + pos[1]**2 + pos[2]**2)#aug24
             '''
