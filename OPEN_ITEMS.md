@@ -37,6 +37,11 @@ ranges in `cluster_full_tree_env.py` if the tree falls outside.
 
 ## Pending (Claude)
 
+- **Quick benchmark (2026-10-04) found the bottleneck is the problems, not the planner** -- decide
+  first: (a) finer MoveIt path collision checking (`longest_valid_segment_fraction`
+  0.005 -> ~0.001 in the workspace ur_moveit_config), (b) two-stage approach (plan to a
+  stand-off pose outside the canopy, then a straight Cartesian move along the checked corridor).
+  Re-run `--quick` after each, THEN the full benchmark.
 - Planner benchmark on the current tree (before the overnight budget calibration).
   Script ready: `orange_rl/planner_benchmark.py` (`--quick` first, then full). Then set
   `PLANNER_ID` / `PLANNING_TIME` in `cluster_orange_approach_env.py` AND on the real picker.
