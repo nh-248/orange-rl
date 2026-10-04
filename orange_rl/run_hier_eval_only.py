@@ -2,16 +2,16 @@
 """
 run_hier_eval_only.py
 
-Re-EVALUATE the already-trained hierarchical sequencers with the CORRECTED
-defer-and-return metric (was_deferred), WITHOUT retraining. Valid because:
-  - the metric fix (was_deferred) and the census fix are EVAL-ONLY (they don't
-    touch training dynamics, obs, or reward), and
-  - the density is back to what the models trained on (2,3)/0.09.
-So the saved hier_sequencer_seed{0,1,2}.zip models still apply to the current env.
+Evaluate trained hierarchical sequencers against the heuristic baselines on the
+SAME fixed held-out trees (decoupled from training so the two never share one
+Gazebo churn budget). Baselines are seed-independent and run once: nearest-first,
+lambda-occlusion, keystone-first (frees the most fruit-blocked fruit). Learned runs
+per seed. Models must match the CURRENT obs layout (289-dim, SetDQNPolicy) -- the
+v1-v3 models do not.
 
-For each seed: load the trained sequencer + frozen low level, and on the SAME
-fixed held-out trees evaluate learned / nearest-first / lambda-heuristic arms.
-Reports clearance, reachable-clearance, DEFER-AND-RETURN, and option length.
+Reports clearance per REACHABLE fruit (headline), per TOTAL fruit, front-180,
+unlocked picks (once fruit-blocked, then picked), retry picks, options/episode,
+modelled time per episode, picks per minute, and what options were spent on.
 
 Run (Gazebo + MoveIt up):
   python3 run_hier_eval_only.py
@@ -23,7 +23,7 @@ import statistics as st
 
 from orange_rl.masked_dqn import SequencerDDQN
 from orange_rl.run_hier_experiments import (
-    evaluate, _masked_greedy, _nearest_first, _lambda_heuristic,
+    evaluate, _masked_greedy, _nearest_first, _lambda_heuristic, _keystone_first,
     make_env, load_low_level, LOW_LEVEL_CKPT, EVAL_EPISODES, LAMBDA_EVAL, OUT_DIR,
 )
 
@@ -34,7 +34,7 @@ def _show(tag, r):
     print(f"  {tag:>10}: per-reachable {100*r['reachable_clearance']:.1f}%  "
           f"per-total {100*r['clearance']:.1f}%  "
           f"front-180 {100*r['front_clearance']:.1f}%  "
-          f"defer-return {r['defer_return_mean']:.2f}  "
+          f"unlocked {r['unlocked_picks_mean']:.2f}  retry {r['retry_picks_mean']:.2f}  "
           f"options/ep {r['option_len_mean']:.2f}  "
           f"time/ep {r.get('ep_time_mean', 0.0):.0f}s  "
           f"picks/min {r.get('picks_per_min', 0.0):.2f}")
@@ -61,9 +61,11 @@ def main():
         base[f'lam{lam}'] = evaluate(
             env, EVAL_EPISODES, lambda e, o, m, _l=lam: _lambda_heuristic(e, m, _l))
         _show(f'lam{lam}', base[f'lam{lam}'])
+    base['keystone'] = evaluate(env, EVAL_EPISODES, lambda e, o, m: _keystone_first(e, m))
+    _show('keystone', base['keystone'])
 
     # ---- learned: PER SEED (each seed is a different trained sequencer) ----
-    learned = {'clearance': [], 'front': [], 'reachable': [], 'defer': [], 'opt': []}
+    learned = {'clearance': [], 'front': [], 'reachable': [], 'unlock': [], 'opt': []}
     for seed in SEEDS:
         ckpt = os.path.join(OUT_DIR, f'hier_sequencer_seed{seed}.zip')
         if not os.path.exists(ckpt):
@@ -74,19 +76,19 @@ def main():
         print(f'\n===== LEARNED seed={seed} =====')
         _show(f'learned{seed}', r)
         learned['clearance'].append(r['clearance']); learned['front'].append(r['front_clearance'])
-        learned['reachable'].append(r['reachable_clearance']); learned['defer'].append(r['defer_return_mean'])
+        learned['reachable'].append(r['reachable_clearance']); learned['unlock'].append(r['unlocked_picks_mean'])
         learned['opt'].append(r['option_len_mean'])
     env.close()
 
     print('\n==================== SUMMARY (learned = mean +/- std over seeds) ====================')
-    print(f"{'ARM':>10} {'PER-REACHABLE':>16} {'PER-TOTAL':>16} {'FRONT-180':>16} {'defer':>8} {'opts/ep':>8}")
+    print(f"{'ARM':>10} {'PER-REACHABLE':>16} {'PER-TOTAL':>16} {'FRONT-180':>16} {'unlock':>8} {'opts/ep':>8}")
     if learned['clearance']:
         f = lambda k: f"{100*st.mean(learned[k]):5.1f}%+/-{100*st.pstdev(learned[k]):.1f}"
         print(f"{'learned':>10} {f('reachable'):>16} {f('clearance'):>16} {f('front'):>16} "
-              f"{st.mean(learned['defer']):>8.2f} {st.mean(learned['opt']):>8.2f}")
+              f"{st.mean(learned['unlock']):>8.2f} {st.mean(learned['opt']):>8.2f}")
     for arm, r in base.items():
         print(f"{arm:>10} {100*r['reachable_clearance']:>15.1f}% {100*r['clearance']:>15.1f}% "
-              f"{100*r['front_clearance']:>15.1f}% {r['defer_return_mean']:>8.2f} {r['option_len_mean']:>8.2f}")
+              f"{100*r['front_clearance']:>15.1f}% {r['unlocked_picks_mean']:>8.2f} {r['option_len_mean']:>8.2f}")
     print('====================================================================================')
     print('PER-REACHABLE is the headline (system efficiency); compare learned vs EVERY '
           'heuristic arm, not just nearest.')

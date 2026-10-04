@@ -1252,6 +1252,9 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
             self.target_idx = i
             self.orange_position = o["pos"].astype(np.float32)
             mask = self._compute_ik_feasibility_mask()
+            # cache per-pose IK (existence is ~independent of the arm's start pose):
+            # the high level's per-decision accessibility reuses it instead of re-solving
+            o["ik_mask"] = np.array(mask[:self.N_POSES], dtype=bool).copy()
             # same workspace pre-filter as action time, and an approach corridor
             # clear of WOOD (fruit occluders are removable)
             for k in range(self.N_POSES):

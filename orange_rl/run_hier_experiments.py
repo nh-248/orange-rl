@@ -150,13 +150,26 @@ def _lambda_heuristic(env, mask, lam):
     return best_i
 
 
+def _keystone_first(env, mask):
+    """Occlusion-aware hand-written rule: pick the legal fruit that FREES the most
+    fruit-blocked fruit (n_unlocks from the env's exact blocker geometry), ties broken
+    nearest-first. The obvious heuristic for 'clear the occluder first'; EVAL-ONLY."""
+    u = env.unwrapped
+    acc = u._access()
+    legal = np.where(mask)[0]
+    tool0 = u._get_tool0_position()
+    return int(min(legal, key=lambda i: (-acc[i]["n_unlocks"] if i in acc else 0,
+                                         float(np.linalg.norm(u.oranges[i]["pos"] - tool0)))))
+
+
 def evaluate(env, n_episodes, chooser):
     """chooser(env, obs, mask) -> action. Returns size-normalized metrics on the
     fixed held-out trees."""
-    clear, reach_clear, defers, opt_lens, front_clear = [], [], [], [], []
+    clear, reach_clear, opt_lens, front_clear = [], [], [], []
+    unlocked, retried = [], []   # picks of once-fruit-blocked fruit / picks after a failure
     taus = []            # option lengths (low-level steps per high-level option)
     ep_times, ppm = [], []   # modelled episode seconds, picks per minute (SMDP time model)
-    outcomes = []            # per-option outcome: picked / blocked / plan_fail / contact
+    outcomes = []            # per-option outcome: picked / plan_fail / contact
     fully = 0
     for ep in range(n_episodes):
         obs, _ = env.reset(seed=EVAL_SEED_BASE + ep)
@@ -182,10 +195,12 @@ def evaluate(env, n_episodes, chooser):
         ppm.append(60.0 * picked / t_ep if t_ep > 0 else 0.0)
         picked_reach = sum(1 for o in u.oranges
                            if o["picked"] and o.get("reachable_from_home", False))
-        # defer-and-return: fruit that were deferred/skipped at some point AND picked
-        # (episode-dynamic; reachable_from_home is pinned ~100% by the spawn gate)
-        defer = sum(1 for o in u.oranges
-                    if o["picked"] and o.get("was_deferred", False))
+        # sequencing metrics: fruit once blocked only by other fruit and then picked
+        # (occlusion resolved by order), and fruit picked after a failed attempt
+        unlocked.append(sum(1 for o in u.oranges
+                            if o["picked"] and o.get("was_fruit_blocked", False)))
+        retried.append(sum(1 for o in u.oranges
+                           if o["picked"] and o.get("was_deferred", False)))
         picked_front = sum(1 for o in u.oranges
                            if o["picked"] and o.get("is_front", True))
         clear.append(picked / n_spawn if n_spawn else 0.0)
@@ -193,7 +208,6 @@ def evaluate(env, n_episodes, chooser):
         # -> excluded from that average (NaN), not scored as 0%
         reach_clear.append(picked_reach / n_reach if n_reach else np.nan)
         front_clear.append(picked_front / n_front if n_front else np.nan)
-        defers.append(defer)
         opt_lens.append(steps)
         if n_spawn and picked == n_spawn:
             fully += 1
@@ -204,7 +218,8 @@ def evaluate(env, n_episodes, chooser):
         # = clearance per TOTAL fruit (good-to-know).
         reachable_clearance=float(np.nanmean(reach_clear)) if np.any(~np.isnan(reach_clear)) else 0.0,
         front_clearance=float(np.nanmean(front_clear)) if np.any(~np.isnan(front_clear)) else 0.0,
-        defer_return_mean=float(np.mean(defers)),
+        unlocked_picks_mean=float(np.mean(unlocked)),
+        retry_picks_mean=float(np.mean(retried)),
         option_len_mean=float(np.mean(opt_lens)),
         fully_cleared_frac=fully / n_episodes,
         tau_mean=float(np.mean(taus)) if taus else 1.0,
@@ -215,7 +230,7 @@ def evaluate(env, n_episodes, chooser):
         picks_per_min=float(np.mean(ppm)) if ppm else 0.0,
         # what the options were spent on (answers "what are the extra options?")
         outcome_frac={k: outcomes.count(k) / max(len(outcomes), 1)
-                      for k in ("picked", "blocked", "plan_fail", "contact")},
+                      for k in ("picked", "plan_fail", "contact")},
     )
 
 

@@ -50,6 +50,30 @@ Follows `CHANGELOG_2026-10-02.md`. Not yet run in Gazebo.
 - **The frozen low level** was trained with the old box and has never chosen a left-side pose. That strengthens the case for retraining it once the env is final.
 - **The planner benchmark** must use the new tree.
 
+## Addendum (same day): permanent vs removable blockers
+
+**Measured problem (300 trees, geometric).**
+- Permanently unreachable fruit (no approach that's in reach and clear of wood): 47%.
+- Accessible: 49%.
+- Blocked only by other fruit: 3% (all unlockable, 0 mutual-blocking deadlocks).
+
+The old rules tagged both blocker types `blocked` and revived them after any pick within 25 cm. That cost **~7.7 wasted options per tree** on fruit that can never be picked (a tree has only ~6 accessible fruit), plus ~0.2 false revivals per tree of fruit-blocked fruit by a pick that wasn't their blocker.
+
+**Changes (`cluster_full_tree_hier_env.py`).**
+- `_access()`, recomputed whenever the scene or the known set changes: for each known fruit, its approaches that pass the workspace filter, IK (cached per fruit by the census as `ik_mask`) and the wood corridor, each with the set of known fruit blocking it.
+- **Permanently unreachable fruit are never selectable** (same test as the census, so they're also outside the per-reachable denominator). Their observation slot is zeroed. Abandoned fruit are zeroed too.
+- **Fruit blocked only by fruit become selectable the moment one approach has all its blockers picked.** Exact; the 25 cm radius, the `blocked` outcome and `_pick_events` are removed.
+- **Only non-geometric failures are deferred:** `plan_fail` and `contact`, revived when the arm moves or a pick changes the scene, caps 3 / 2. A low-level "no pose found" (live IK disagreeing with the cached IK) counts as `plan_fail`.
+- **Observation features (14 per slot, alive last):** wood-clear fraction, free-now fraction, fewest blockers, unlock value (fruit this one frees immediately), woody openness, last failure (plan_fail / contact), retries left, distance from gripper. `corridor_frac`, `was_deferred` and `last_true_feasibility` are removed.
+- `_known_fruit()`: the single seam for perception. It returns all un-picked fruit now (perfect sensor); the perception env will override it with detected tracks.
+- **Step guard:** any masked action is an illegal no-op.
+
+**Metrics.** Defer-return is replaced by **unlocked picks** (fruit once blocked only by fruit, then picked) and **retry picks** (picked after a failed attempt).
+
+**Baselines.** New **keystone-first** arm (most fruit freed, ties broken nearest-first) in `run_hier_eval_only.py`, alongside nearest and λ.
+
+**Verification.** `check_failure_handling.py` rewritten for the new semantics: 32 checks pass. The real `_access` code on 300 sampled trees reproduces 47% / 49% / 3%, with selectable fruit identical to accessible fruit. Cost: 57 ms mean, 134 ms max per decision.
+
 ## Next
 
 1. **User:** rebuild, then `sanity_full_tree.py` and `run_hier_experiments.py --smoke`. Check reset time with ~15 rigid objects, that picks happen on the left side, the reachable-from-home %, plus everything listed in the 10-02 log.
