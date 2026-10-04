@@ -114,9 +114,11 @@ QUICK_PLANNERS = ["RRTConnectkConfigDefault", "ESTkConfigDefault", "BKPIECEkConf
                   "RRTstarkConfigDefault"]
 FK_LINKS = ["upper_arm_link", "forearm_link", "wrist_1_link", "wrist_2_link",
             "wrist_3_link", "tool0"]
-# capsule radii (m) between consecutive FK_LINKS, then the gripper (tool0 -> tip)
-LINK_RADII = [0.060, 0.050, 0.045, 0.045, 0.045]
-GRIPPER_RADIUS = 0.045
+# UR5e tube offsets along each link's local z (ur_description physical_parameters.yaml /
+# default_kinematics): the upper-arm tube sits 0.138 m off the joint-axis line, the forearm
+# tube 0.007 m, and the wrist_1 joint is 0.1333 m along the forearm z from the tube line.
+SHOULDER_OFFSET, ELBOW_OFFSET, WRIST1_D4 = 0.138, 0.007, 0.1333
+UPPER_R, FORE_R, WRIST_R, GRIPPER_RADIUS = 0.050, 0.045, 0.045, 0.045   # approximate radii
 
 
 # ── pure helpers (offline-testable) ───────────────────────────────
@@ -155,12 +157,20 @@ def quat_z_axis(qx, qy, qz, qw):
     return np.array([2 * (qx * qz + qw * qy), 2 * (qy * qz - qw * qx), 1 - 2 * (qx * qx + qy * qy)])
 
 
-def arm_capsules(link_pos, tool_quat, gripper_len):
-    """Capsules (a, b, radius) along the arm from FK link positions + the gripper."""
-    caps = [(link_pos[k], link_pos[k + 1], LINK_RADII[k]) for k in range(len(LINK_RADII))]
-    tool = np.asarray(link_pos[-1], dtype=float)
-    caps.append((tool, tool + quat_z_axis(*tool_quat) * gripper_len, GRIPPER_RADIUS))
-    return caps
+def arm_capsules(link_pos, link_quat, gripper_len):
+    """APPROXIMATE capsules (a, b, radius) for the UR5e + gripper from FK link frames
+    (positions and quaternions, in FK_LINKS order), with the tube offsets of the real arm:
+    upper-arm tube, elbow knuckle, forearm tube, wrist_1 knuckle, wrist chain, gripper."""
+    p = [np.asarray(v, dtype=float) for v in link_pos]
+    ua, fa, w1, w2, w3, t0 = p
+    z_ua, z_fa = quat_z_axis(*link_quat[0]), quat_z_axis(*link_quat[1])
+    ua0, ua1 = ua + z_ua * SHOULDER_OFFSET, fa + z_ua * SHOULDER_OFFSET     # upper-arm tube
+    fa0 = fa + z_fa * ELBOW_OFFSET
+    fa1 = w1 - z_fa * (WRIST1_D4 - ELBOW_OFFSET)                           # forearm tube end
+    return [(ua0, ua1, UPPER_R), (ua1, fa0, FORE_R),                       # + elbow knuckle
+            (fa0, fa1, FORE_R), (fa1, w1, WRIST_R),                        # + wrist_1 knuckle
+            (w1, w2, WRIST_R), (w2, w3, WRIST_R), (w3, t0, WRIST_R),
+            (t0, t0 + quat_z_axis(*link_quat[-1]) * gripper_len, GRIPPER_RADIUS)]
 
 
 def clearance(capsules, wood, fruit):
@@ -175,19 +185,30 @@ def clearance(capsules, wood, fruit):
     return float(best)
 
 
-def summarize(rows, min_clearance):
-    """Per (planner, time limit): success rate, timing, collisions, clearance, expected
-    time per successful move; plus eligibility and ranking."""
+def summarize(rows, min_clearance, gate_clearance=False):
+    """Per (planner, time limit): success rate (overall and on SOLVABLE problems, i.e.
+    those at least one call solved -- where planners actually differ), failure types,
+    timing, collisions, clearance, expected time per successful move; eligibility
+    (0 dense-recheck collisions; clearance gate only if gate_clearance, because the
+    capsule clearance is an approximation) and ranking."""
+    pid = lambda r: (r.get("tree", 0), r.get("problem", id(r)))
+    solvable = {pid(r) for r in rows if r["success"]}
     out = []
     for key in sorted({(r["planner"], r["time_limit"]) for r in rows}):
         rs = [r for r in rows if (r["planner"], r["time_limit"]) == key]
         ok = [r for r in rs if r["success"]]
         p = len(ok) / len(rs)
+        rs_solv = [r for r in rs if pid(r) in solvable]
+        codes = [int(r.get("error_code", 1)) for r in rs if not r["success"]]
         plan_all = float(np.mean([r["plan_s"] for r in rs]))
         traj = float(np.mean([r["traj_real_s"] for r in ok])) if ok else np.nan
         coll = float(np.mean([r["collides"] for r in ok])) if ok else np.nan
         clr = [r["clearance"] for r in ok if np.isfinite(r["clearance"])]
         s = dict(planner=key[0], time_limit=key[1], calls=len(rs), success=p,
+                 success_solvable=(sum(r["success"] for r in rs_solv) / len(rs_solv)
+                                   if rs_solv else np.nan),
+                 fail_timeout=codes.count(99999) / len(rs),       # no path within the limit
+                 fail_invalid=codes.count(-2) / len(rs),          # MoveIt rejected its own path
                  plan_s_all=plan_all,
                  plan_s_success=float(np.mean([r["plan_s"] for r in ok])) if ok else np.nan,
                  traj_real_s=traj,
@@ -196,8 +217,9 @@ def summarize(rows, min_clearance):
                  clear_med=float(np.median(clr)) if clr else np.nan,
                  clear_p10=float(np.percentile(clr, 10)) if clr else np.nan,
                  expected_s=(plan_all / p + traj) if p > 0 else np.inf)
-        s["eligible"] = bool(p > 0 and coll == 0.0 and np.isfinite(s["clear_p10"])
-                             and s["clear_p10"] >= min_clearance)
+        clear_ok = (np.isfinite(s["clear_p10"]) and s["clear_p10"] >= min_clearance) \
+            if gate_clearance else True
+        s["eligible"] = bool(p > 0 and coll == 0.0 and clear_ok)
         out.append(s)
     out.sort(key=lambda s: (not s["eligible"], s["expected_s"]))
     return out
@@ -254,8 +276,9 @@ def fk(env, client, joints):
         return None
     pos = [np.array([p.pose.position.x, p.pose.position.y, p.pose.position.z])
            for p in res.pose_stamped]
-    o = res.pose_stamped[-1].pose.orientation
-    return pos, (o.x, o.y, o.z, o.w)
+    quat = [(p.pose.orientation.x, p.pose.orientation.y, p.pose.orientation.z,
+             p.pose.orientation.w) for p in res.pose_stamped]
+    return pos, quat
 
 
 def tree_obstacles(env, target_idx):
@@ -299,6 +322,32 @@ def make_problems(env, rng, per_fruit, max_per_tree):
     return probs[:max_per_tree]
 
 
+def print_summary(summ, a, n_calls, header):
+    W = 134
+    print("\n" + "=" * W)
+    print(f"PLANNER BENCHMARK  ({n_calls} calls; {header})")
+    print(f"{'planner':<14}{'limit':>6}{'success':>9}{'solvable':>10}{'timeout':>9}{'invalid':>9}"
+          f"{'plan s':>8}{'(ok)':>7}{'traj s*':>9}{'E[s]/pick':>11}{'collide':>9}"
+          f"{'clr med':>9}{'clr p10':>9}{'path rad':>10}  eligible")
+    for s in summ:
+        print(f"{s['planner'].replace('kConfigDefault', ''):<14}{s['time_limit']:>6.1f}"
+              f"{100 * s['success']:>8.0f}%{100 * s['success_solvable']:>9.0f}%"
+              f"{100 * s['fail_timeout']:>8.0f}%{100 * s['fail_invalid']:>8.0f}%"
+              f"{s['plan_s_all']:>8.2f}{s['plan_s_success']:>7.2f}"
+              f"{s['traj_real_s']:>9.1f}{s['expected_s']:>11.1f}{100 * s['collision_rate']:>8.0f}%"
+              f"{100 * s['clear_med']:>8.1f}c{100 * s['clear_p10']:>8.1f}c{s['path_len']:>10.2f}"
+              f"  {'YES' if s['eligible'] else 'no'}")
+    print("=" * W)
+    gate = (f"0% collisions and clr p10 >= {100 * a.min_clearance:.0f} cm"
+            if a.gate_clearance else "0% collisions (clearance advisory)")
+    print("solvable = success on problems at least one call solved (where planners differ); "
+          "timeout = no path within the limit;\ninvalid = MoveIt rejected the path it found "
+          "(fails its own finer validity check); traj s* = planned duration at real speed;\n"
+          "E[s]/pick = mean planning time over all calls / success + traj s*; clr = APPROX. transit "
+          f"clearance (cm, last 10% excluded);\neligible = {gate}. Top eligible row = "
+          "recommended PLANNER_ID.")
+
+
 def git_hash():
     try:
         return subprocess.check_output(["git", "-C", os.path.dirname(os.path.abspath(__file__)),
@@ -323,7 +372,16 @@ def main():
     ap.add_argument("--min-clearance", type=float, default=0.01, help="m, 10th-percentile threshold")
     ap.add_argument("--out-dir", default=os.path.expanduser("~/agri_ws/experiment_results"))
     ap.add_argument("--quick", action="store_true", help="3 trees, shortlist planners, 1 repeat")
+    ap.add_argument("--gate-clearance", action="store_true",
+                    help="also require clearance p10 >= --min-clearance for eligibility "
+                         "(off by default: the capsule clearance is an approximation)")
+    ap.add_argument("--from-csv", help="re-summarize an existing benchmark CSV (no planning)")
     a = ap.parse_args()
+    if a.from_csv:
+        from orange_rl.plot_planner_benchmark import load
+        print_summary(summarize(load(a.from_csv), a.min_clearance, a.gate_clearance), a,
+                      n_calls=sum(1 for _ in open(a.from_csv)) - 1, header=a.from_csv)
+        return
     if a.quick:
         a.trees, a.repeats = 3, 1
         if a.planners == "all":
@@ -390,28 +448,14 @@ def main():
         w = csv.DictWriter(fh, fieldnames=list(rows[0].keys()))
         w.writeheader()
         w.writerows(rows)
-    summ = summarize(rows, a.min_clearance)
+    summ = summarize(rows, a.min_clearance, a.gate_clearance)
     tb.close(summ)
     with open(os.path.join(a.out_dir, f"planner_benchmark_{tag}_summary.json"), "w") as fh:
         json.dump(dict(git=git_hash(), args=vars(a), real_traj_scale=real_scale,
                        summary=summ), fh, indent=1, default=float)
 
-    print("\n" + "=" * 118)
-    print(f"PLANNER BENCHMARK  ({len(rows)} calls, {a.trees} trees, attempts={a.attempts}, "
-          f"vel={a.vel}, real-time scale x{real_scale}, git {git_hash()})")
-    print(f"{'planner':<26}{'limit':>6}{'success':>9}{'plan s':>8}{'(ok)':>7}{'traj s*':>9}"
-          f"{'E[s]/pick':>11}{'collide':>9}{'clr med':>9}{'clr p10':>9}{'path rad':>10}  eligible")
-    for s in summ:
-        print(f"{s['planner'].replace('kConfigDefault', ''):<26}{s['time_limit']:>6.1f}"
-              f"{100 * s['success']:>8.0f}%{s['plan_s_all']:>8.2f}{s['plan_s_success']:>7.2f}"
-              f"{s['traj_real_s']:>9.1f}{s['expected_s']:>11.1f}{100 * s['collision_rate']:>8.0f}%"
-              f"{100 * s['clear_med']:>8.1f}c{100 * s['clear_p10']:>8.1f}c{s['path_len']:>10.2f}"
-              f"  {'YES' if s['eligible'] else 'no'}")
-    print("=" * 118)
-    print("traj s* = planned duration rescaled to real speed; E[s]/pick = mean planning time over "
-          "all calls / success + traj s*;\nclr = transit clearance to wood/other fruit (cm, last "
-          "10% of path excluded); eligible = 0% collisions and clr p10 >= "
-          f"{100 * a.min_clearance:.0f} cm. Top eligible row = recommended PLANNER_ID.")
+    print_summary(summ, a, n_calls=len(rows), header=f"{a.trees} trees, attempts={a.attempts}, "
+                  f"vel={a.vel}, real-time scale x{real_scale}, git {git_hash()}")
     print(f"raw: {raw}")
     print(f"tensorboard: tensorboard --logdir {os.path.dirname(tb_root)}")
     print(f"figure:      python3 {os.path.join(os.path.dirname(os.path.abspath(__file__)), 'plot_planner_benchmark.py')} {raw}")

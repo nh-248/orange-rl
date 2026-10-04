@@ -34,6 +34,7 @@ def load(path):
     with open(path) as fh:
         for r in csv.DictReader(fh):
             rows.append(dict(
+                tree=int(r["tree"]), problem=int(r["problem"]), error_code=int(r["error_code"]),
                 planner=r["planner"], time_limit=float(r["time_limit"]),
                 success=r["success"] == "True", collides=r["collides"] == "True",
                 plan_s=float(r["plan_s"]), traj_real_s=float(r["traj_real_s"]),
@@ -45,11 +46,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("csv", nargs="?")
     ap.add_argument("--min-clearance", type=float, default=0.01)
+    ap.add_argument("--gate-clearance", action="store_true",
+                    help="clearance p10 also gates eligibility (as in planner_benchmark.py)")
     a = ap.parse_args()
     path = a.csv or max((p for p in glob.glob(os.path.expanduser(
         "~/agri_ws/experiment_results/planner_benchmark_*.csv"))), key=os.path.getmtime)
     rows = load(path)
-    summ = summarize(rows, a.min_clearance)
+    summ = summarize(rows, a.min_clearance, a.gate_clearance)
     multi_t = len({s["time_limit"] for s in summ}) > 1
     keys = [(s["planner"], s["time_limit"]) for s in summ][::-1]      # best at the top
     S = {(s["planner"], s["time_limit"]): s for s in summ}
@@ -125,8 +128,9 @@ def main():
     fig.suptitle(f"OMPL planner benchmark — {len(rows)} planning calls on the harvesting "
                  f"problems", x=0.01, ha="left", fontsize=12, color=INK)
     from matplotlib.patches import Patch
-    fig.legend(handles=[Patch(facecolor=ELIGIBLE, label=f"eligible: 0 collisions, clearance "
-                              f"p10 ≥ {100 * a.min_clearance:g} cm"),
+    elig = (f"eligible: 0 collisions, clearance p10 ≥ {100 * a.min_clearance:g} cm"
+            if a.gate_clearance else "eligible: 0 collisions (clearance advisory)")
+    fig.legend(handles=[Patch(facecolor=ELIGIBLE, label=elig),
                         Patch(facecolor=INELIGIBLE, hatch="///", edgecolor=SURFACE,
                               label="ineligible (✗)")],
                loc="upper right", frameon=False, ncol=2, fontsize=9)
