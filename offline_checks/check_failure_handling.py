@@ -132,4 +132,11 @@ show("fruit 3 cm above the rim rejected (needs 4 cm radius + 5 cm clearance)",
 show("fruit in the canopy (0.0, 0.55, 0.6) accepted", e._clears_basket(P(0, .55, .6), P(0, .55, .6), 0.04))
 show("branch segment passing over the basket rejected",
      not e._clears_basket(P(0.2, 0.15, 0.22), P(0.7, 0.15, 0.22), 0.02))
+
+# 10. workspace pre-filter is mirror-symmetric about the robot's forward axis
+#     (regression guard for the old +x box that made the left half unreachable)
+pts = [P(x, y, z) for x in (0.1, 0.3, 0.5) for y in (0.3, 0.5, 0.7) for z in (0.3, 0.6)]
+show("workspace filter symmetric left/right (x -> -x)",
+     all(e._pose_in_workspace(p) == e._pose_in_workspace(p * P(-1, 1, 1)) for p in pts))
+show("a left-side pose in reach is accepted", e._pose_in_workspace(P(-0.3, 0.5, 0.5)))
 print("\nALL CHECKS PASSED")

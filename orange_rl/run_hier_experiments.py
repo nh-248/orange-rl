@@ -189,16 +189,21 @@ def evaluate(env, n_episodes, chooser):
         picked_front = sum(1 for o in u.oranges
                            if o["picked"] and o.get("is_front", True))
         clear.append(picked / n_spawn if n_spawn else 0.0)
-        reach_clear.append(picked_reach / n_reach if n_reach else 0.0)
-        front_clear.append(picked_front / n_front if n_front else 0.0)
+        # an episode with no reachable (front) fruit says nothing about the system
+        # -> excluded from that average (NaN), not scored as 0%
+        reach_clear.append(picked_reach / n_reach if n_reach else np.nan)
+        front_clear.append(picked_front / n_front if n_front else np.nan)
         defers.append(defer)
         opt_lens.append(steps)
         if n_spawn and picked == n_spawn:
             fully += 1
     return dict(
         clearance=float(np.mean(clear)), clearance_std=float(np.std(clear)),
-        reachable_clearance=float(np.mean(reach_clear)),
-        front_clearance=float(np.mean(front_clear)),   # accessible robot-facing 180 deg
+        # HEADLINE metric: clearance per REACHABLE fruit (census definition: IK + no
+        # permanent wood in the way; fruit occluders don't count). 'clearance' above
+        # = clearance per TOTAL fruit (good-to-know).
+        reachable_clearance=float(np.nanmean(reach_clear)) if np.any(~np.isnan(reach_clear)) else 0.0,
+        front_clearance=float(np.nanmean(front_clear)) if np.any(~np.isnan(front_clear)) else 0.0,
         defer_return_mean=float(np.mean(defers)),
         option_len_mean=float(np.mean(opt_lens)),
         fully_cleared_frac=fully / n_episodes,

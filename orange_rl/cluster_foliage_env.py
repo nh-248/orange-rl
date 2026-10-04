@@ -535,7 +535,21 @@ class ClusterFoliageEnv(ClusterOrangeApproachEnv):
     GROUND_Z       = 0.0
     GROUND_SIZE    = 2.0       # large flat box side length (m)
     GROUND_THICK   = 0.02
-    REACH_MAX      = 0.85      # per-axis mask upper bound (flange reach)
+    REACH_MAX      = 0.85      # flange reach radius from the shoulder (workspace pre-filter)
+    SHOULDER_POS   = np.array([0.0, 0.0, 0.163], dtype=np.float32)   # UR5e shoulder in base_link
+    POSE_MIN_Z     = 0.27      # flange floor margin above the platform surface
+    POSE_MIN_RADIAL = 0.10     # flange must not be inside the robot's own column
+
+    def _pose_in_workspace(self, pose):
+        """Cheap SYMMETRIC workspace pre-filter before IK (2026-10-04). Replaces an
+        axis-aligned box (x in (0.1, 0.85), |y| < 0.6, z in (0.27, 0.85)) inherited
+        from the old foliage layout, whose cluster sat along +x: with the full tree
+        along +y it made every pose for fruit left of x ~ -0.12 infeasible, i.e. the
+        whole left half of the canopy was unreachable before IK was even asked."""
+        p = np.asarray(pose[:3], dtype=np.float32)
+        return (p[2] >= self.POSE_MIN_Z
+                and float(np.linalg.norm(p - self.SHOULDER_POS)) <= self.REACH_MAX
+                and float(np.hypot(p[0], p[1])) >= self.POSE_MIN_RADIAL)
 
     def _sample_cluster_centre(self):
         for _ in range(200):
@@ -556,16 +570,10 @@ class ClusterFoliageEnv(ClusterOrangeApproachEnv):
         return self._pose_masks()
 
     def _pose_masks(self, apply_failed=True):
-        # Reproduce the base workspace+IK mask but with WIDER per-axis bounds,
-        # then apply the corridor check (as in the foliage override).
+        # workspace pre-filter (symmetric reach sphere), then IK, then corridor
         masks = np.ones(self.N_POSES + 1, dtype=bool)
         for i in range(self.N_POSES):
-            pose = self._get_candidate_pose(i)
-            if pose[0] < 0.1 or pose[0] > self.REACH_MAX:
-                masks[i] = False
-            if pose[1] < -0.6 or pose[1] > 0.6:
-                masks[i] = False
-            if pose[2] < 0.27 or pose[2] > self.REACH_MAX:
+            if not self._pose_in_workspace(self._get_candidate_pose(i)):
                 masks[i] = False
         if self.use_ik_mask:
             if (self._mask_config is None or

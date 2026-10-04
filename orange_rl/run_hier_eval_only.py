@@ -31,9 +31,9 @@ SEEDS = [0, 1, 2]
 
 
 def _show(tag, r):
-    print(f"  {tag:>10}: overall {100*r['clearance']:.1f}%  "
+    print(f"  {tag:>10}: per-reachable {100*r['reachable_clearance']:.1f}%  "
+          f"per-total {100*r['clearance']:.1f}%  "
           f"front-180 {100*r['front_clearance']:.1f}%  "
-          f"reachable {100*r['reachable_clearance']:.1f}%  "
           f"defer-return {r['defer_return_mean']:.2f}  "
           f"options/ep {r['option_len_mean']:.2f}  "
           f"time/ep {r.get('ep_time_mean', 0.0):.0f}s  "
@@ -79,16 +79,17 @@ def main():
     env.close()
 
     print('\n==================== SUMMARY (learned = mean +/- std over seeds) ====================')
-    print(f"{'ARM':>10} {'FRONT-180':>16} {'REACHABLE':>16} {'OVERALL':>16} {'defer':>8} {'opt_len':>8}")
+    print(f"{'ARM':>10} {'PER-REACHABLE':>16} {'PER-TOTAL':>16} {'FRONT-180':>16} {'defer':>8} {'opts/ep':>8}")
     if learned['clearance']:
         f = lambda k: f"{100*st.mean(learned[k]):5.1f}%+/-{100*st.pstdev(learned[k]):.1f}"
-        print(f"{'learned':>10} {f('front'):>16} {f('reachable'):>16} {f('clearance'):>16} "
+        print(f"{'learned':>10} {f('reachable'):>16} {f('clearance'):>16} {f('front'):>16} "
               f"{st.mean(learned['defer']):>8.2f} {st.mean(learned['opt']):>8.2f}")
     for arm, r in base.items():
-        print(f"{arm:>10} {100*r['front_clearance']:>15.1f}% {100*r['reachable_clearance']:>15.1f}% "
-              f"{100*r['clearance']:>15.1f}% {r['defer_return_mean']:>8.2f} {r['option_len_mean']:>8.2f}")
+        print(f"{arm:>10} {100*r['reachable_clearance']:>15.1f}% {100*r['clearance']:>15.1f}% "
+              f"{100*r['front_clearance']:>15.1f}% {r['defer_return_mean']:>8.2f} {r['option_len_mean']:>8.2f}")
     print('====================================================================================')
-    print('READ: learned FRONT-180/defer ABOVE nearest & lambda -> learned sequencing wins.')
+    print('PER-REACHABLE is the headline (system efficiency); compare learned vs EVERY '
+          'heuristic arm, not just nearest.')
 
 
 if __name__ == '__main__':

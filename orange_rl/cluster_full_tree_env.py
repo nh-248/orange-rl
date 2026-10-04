@@ -97,20 +97,30 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
     # trees run close to the stated 1.5m ceiling, relaxing the earlier
     # 1.0-1.5m range assumption. Revisit if real trees purchased end up
     # shorter than ~1.5m.
-    TRUNK_HEIGHT_RANGE  = (1.2, 1.4)      # TALL -- clearly taller than the UR5e. The
-                                          # fruit canopy is kept LOW on it (see
-                                          # PRIMARY_SCAFFOLD_BAND) so the upper trunk is
-                                          # bare, like a real citrus tree: a tall trunk
-                                          # does NOT push fruit out of reach.
+    # ══ TREE DISTRIBUTION (revised 2026-10-04) ══════════════════════
+    # Every tree dimension is a RANGE sampled per episode (domain randomisation):
+    # the framework must transfer across different dwarf/mini citrus trees that
+    # share one botanical structure but differ in their distributions. Set the
+    # ranges so EVERY tree you will test on (artificial rig tree, then real dwarf
+    # citrus) lies INSIDE them -- measure the tree, then bracket it.
+    # Structure: trunk -> 3-5 scaffolds evenly around the trunk -> 2-3 woody
+    # laterals per scaffold -> 1-3 fruit hanging below each lateral on short stems.
+    # Rigid (collision) = trunk, scaffolds, laterals. Thin fruiting twigs and
+    # leaves flex in reality -> not rigid obstacles (twig folded into the stem
+    # offset; leaves belong to the perception model).
+    TRUNK_HEIGHT_RANGE  = (1.0, 1.3)      # TREE HEIGHT scale, capped at 1.3 m above the
+                                          # platform (dwarf/mini citrus). Scaffolds emerge
+                                          # in PRIMARY_SCAFFOLD_BAND of it; the VISIBLE trunk
+                                          # then ends TRUNK_TOP_MARGIN above the highest
+                                          # scaffold (no bare pole above the canopy).
+    TRUNK_TOP_MARGIN    = 0.08
     TRUNK_RADIUS_RANGE  = (0.03, 0.05)    # narrowed -- 0.04-0.08 looked too thick in practice
     # Tree stands DIRECTLY IN FRONT of the robot along +y (the robot's own
     # forward/reach axis in this sim -- confirmed against Gazebo). x is a small
     # LATERAL jitter that keeps the trunk centred ahead of the base; y is the
-    # FORWARD distance, kept FAR (~0.72-0.82 m) so the trunk sits past the
-    # arm's immediate swing zone. The primaries then fan back TOWARD the robot
-    # (see CENTER in _place_primary_branch) so feeder tips + fruit land
-    # ~0.45-0.6 m out, inside the ~0.95 m reach sphere. (Replaces the earlier
-    # hand-swapped x/y ranges, which left the two axes ambiguous.)
+    # FORWARD distance (~0.70-0.80 m; the real rig tree is placed at ~0.75 m to
+    # match), so the robot-facing half of the canopy falls inside the reach sphere
+    # and the far half does not -- as with a real tree in front of a fixed arm.
     TRUNK_BASE_X_RANGE  = (-0.08, 0.08)    # lateral jitter, centred ahead of base
     TRUNK_BASE_Y_RANGE  = (0.70, 0.80)     # forward distance along +y -- a small tree in
                                            # front of the arm. Moved ~5cm closer (was 0.75-0.85)
@@ -159,7 +169,10 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
     REAL_VEL_SCALE   = 0.1      # real picker's max_velocity_scaling_factor
 
     # ── primary (scaffold) branches ──────────────────────────────
-    N_PRIMARY_RANGE        = (2, 3)         # "2-3 at most" per direct feedback
+    N_PRIMARY_RANGE        = (3, 5)         # citrus is trained to ~3-5 scaffold limbs
+                                            # (was 2-3, taken from web images, robot-facing fan)
+    PRIMARY_AZIM_JITTER_DEG = 20.0          # scaffolds EVENLY spaced around 360 deg
+                                            # (random phase per tree) +/- this jitter
     PRIMARY_SCAFFOLD_BAND  = (0.40, 0.68)   # fraction of trunk height where primaries emerge
                                             # (~0.48-0.95 m absolute -- a WIDE spread from a
                                             # low reachable band up to near the reach limit).
@@ -172,16 +185,16 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
                                             # without shooting the fruit-bearing tips up
                                             # out of the reach sphere
 
-    # ── feeder branches (fruit-bearing) ──────────────────────────
-    FEEDERS_PER_PRIMARY_RANGE = (1, 2)      # feeders per primary (was fixed at 1) -- the
-                                            # main lever for orange count / real clusters:
-                                            # 1-2 fruit-bearing twigs per scaffold branch,
-                                            # attached at different points along it.
-    FEEDER_ATTACH_FRAC_RANGE = (0.6, 1.0)   # along the primary's length, near its tip
-    FEEDER_LENGTH_RANGE      = (0.10, 0.18) # SHORT twigs -- clearly shorter than the
-                                            # 0.38-0.55 m primaries (were too long/grape-like)
-    FEEDER_RADIUS            = 0.008
-    FEEDER_EXTRA_DROOP_DEG   = (30.0, 50.0) # additional downward droop beyond the primary's own tilt
+    # ── lateral branches (fruit-bearing; code name "feeder") ──────
+    # Woody secondary branches off each scaffold (were short downward twigs with
+    # fruit balled at the tip). Fruit now HANG below them (see fruit block).
+    FEEDERS_PER_PRIMARY_RANGE = (2, 3)      # laterals per scaffold
+    FEEDER_ATTACH_FRAC_RANGE = (0.35, 0.95) # where along the scaffold a lateral emerges
+    FEEDER_LENGTH_RANGE      = (0.15, 0.30) # laterals clearly shorter than scaffolds
+    FEEDER_RADIUS            = 0.010        # woody (>~1 cm diameter -> rigid obstacle)
+    FEEDER_TILT_RANGE_DEG    = (75.0, 105.0) # from vertical: outward, roughly horizontal,
+                                            # slight rise or droop (load-bearing)
+    FEEDER_AZIM_SPREAD_DEG   = 40.0         # lateral heading vs its scaffold's heading
 
     # ── reachability guarantee (NOT a spawn filter) ──────────────
     # The feeder reach GATE was REMOVED: it confined fruit to the single most-
@@ -194,17 +207,19 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
     REACH_PROXY = 0.85
 
     # ── fruit ─────────────────────────────────────────────────────
-    FRUIT_SUBCLUSTER_RADIUS = 0.07          # MODERATE densify (heavy-occlusion study): tighter
-                                            # than 0.09 for more fruit-fruit occlusion, but not
-                                            # 0.06 (which broke spawning). Paired with front-loaded
-                                            # primaries so feeder tips stay in reach -> denser fruit
-                                            # SURVIVES the spawn gates this time. VERIFY via sanity.
-    FRUIT_PER_FEEDER_RANGE  = (3, 4)        # denser clusters of 3-4 (heavy-occlusion study)
-    MAX_TOTAL_FRUIT         = 20            # raised 15->20: denser-canopy study condition
-                                           # (must match N_MAX_FRUIT obs/action slots). Denser
-                                           # tree -> more fruit-fruit occlusion -> order may
-                                           # matter more. (Physical rig stays ~15; this is a
-                                           # denser SIM study condition, not the rig.)
+    FRUIT_PER_FEEDER_RANGE  = (1, 3)        # fruit per lateral (small groups; was 3-4 balls
+                                            # at a twig tip for the heavy-occlusion study)
+    FRUIT_ALONG_RANGE       = (0.5, 1.0)    # hang point along the lateral (outer half --
+                                            # citrus bears on the outer canopy shell)
+    FRUIT_PEDICEL_RANGE     = (0.01, 0.05)  # stem length, branch SURFACE -> fruit top; fruit
+                                            # centre sits FEEDER_RADIUS + stem + ORANGE_RADIUS
+                                            # below the hang point on the lateral's axis
+    FRUIT_JITTER_XY         = 0.02          # small horizontal sway of a hanging fruit
+    FRUIT_MIN_SEP           = 0.09          # centre-to-centre (8 cm fruit + 1 cm)
+    MAX_TOTAL_FRUIT         = 20            # dwarf/mini citrus scope: <= 20 per tree (must
+                                           # match N_MAX_FRUIT obs/action slots). If a tree
+                                           # draws more, fruit are removed at random but
+                                           # every lateral keeps >= 1 where possible.
 
     def __init__(self, n_oranges=5, cluster_radius=0.12, use_ik_mask=True,
                  with_foliage=True):
@@ -585,34 +600,54 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
             # branches reported.
             self._teardown_previous()
 
-            if not self._place_trunk():
+            if not self._place_trunk(spawn=False):
                 continue   # trunk itself failed placement -- retry whole tree
 
             n_primary = int(self.np_random.integers(
                 self.N_PRIMARY_RANGE[0], self.N_PRIMARY_RANGE[1] + 1))
+            phase = float(self.np_random.uniform(0.0, 2.0 * np.pi))   # tree orientation
 
+            # 1) WOOD: scaffolds evenly around the trunk, then laterals on each.
+            #    A part that can't be placed (column/basket gates) is just skipped.
             for p in range(n_primary):
-                primary = self._place_primary_branch(p)
+                primary = self._place_primary_branch(p, n_primary, phase)
                 if primary is None:
                     continue
                 self.primary_branches.append(primary)
-
-                # Multiple feeders per primary. Each attaches at a different
-                # point/azimuth along the same primary (see _place_feeder_branch),
-                # so they spread out into a real cluster instead of one twig.
-                # A feeder that can't be placed (column/reach) is just skipped.
                 n_feeders = int(self.np_random.integers(
                     self.FEEDERS_PER_PRIMARY_RANGE[0],
                     self.FEEDERS_PER_PRIMARY_RANGE[1] + 1))
                 for _f in range(n_feeders):
                     feeder = self._place_feeder_branch(primary, len(self.branches))
-                    if feeder is None:
-                        continue
-                    self.branches.append(feeder)
+                    if feeder is not None:
+                        self.branches.append(feeder)
 
-                    n_fruit = int(self.np_random.integers(
-                        self.FRUIT_PER_FEEDER_RANGE[0], self.FRUIT_PER_FEEDER_RANGE[1] + 1))
-                    self._spawn_feeder_fruit(feeder, n_fruit)
+            # visible trunk ends just above the highest scaffold (dwarf citrus: the
+            # trunk divides into scaffolds; no bare pole above the canopy)
+            if self.primary_branches:
+                top_z = max(float(p["insertion"][2]) for p in self.primary_branches) \
+                    + self.TRUNK_TOP_MARGIN
+                h = min(top_z - float(self.trunk["base"][2]), self.trunk["height"])
+                self.trunk["height"] = h
+                self.trunk["top"] = self.trunk["base"] + np.array([0.0, 0.0, h], dtype=np.float32)
+            if not self._spawn_trunk(self.trunk["name"], self.trunk["base"],
+                                     self.trunk["height"], self.trunk["radius"]):
+                continue
+            self.trunk["spawned"] = True
+
+            # 2) FRUIT: draw a count per lateral; if the tree exceeds MAX_TOTAL_FRUIT,
+            #    remove fruit at random, keeping >= 1 per lateral where possible (so
+            #    the cap never strips one side of the tree); spawn in random order.
+            counts = [int(self.np_random.integers(self.FRUIT_PER_FEEDER_RANGE[0],
+                                                  self.FRUIT_PER_FEEDER_RANGE[1] + 1))
+                      for _ in self.branches]
+            while sum(counts) > self.MAX_TOTAL_FRUIT:
+                multi = [k for k, c in enumerate(counts) if c > 1]
+                pool = multi if multi else [k for k, c in enumerate(counts) if c > 0]
+                counts[int(self.np_random.choice(pool))] -= 1
+            for k in self.np_random.permutation(len(self.branches)):
+                if counts[k] > 0:
+                    self._spawn_feeder_fruit(self.branches[k], counts[k])
 
             self._update_planning_scene()
 
@@ -707,7 +742,9 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         return bool(res.valid)    
 
     # ── trunk ─────────────────────────────────────────────────────
-    def _place_trunk(self):
+    def _place_trunk(self, spawn=True):
+        """Choose the trunk's base/radius/height. spawn=False only PLANS it (the tree
+        build spawns it after the scaffolds, once its visible height is known)."""
         height = float(self.np_random.uniform(*self.TRUNK_HEIGHT_RANGE))
         radius = float(self.np_random.uniform(*self.TRUNK_RADIUS_RANGE))
 
@@ -722,9 +759,13 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
 
             name = f"trunk_{self._branch_uid}"
             self._branch_uid += 1
+            if not spawn:
+                self.trunk = dict(base=base, top=top, radius=radius,
+                                  height=height, name=name, spawned=False)
+                return True
             if self._spawn_trunk(name, base, height, radius):
                 self.trunk = dict(base=base, top=top, radius=radius,
-                                  height=height, name=name)
+                                  height=height, name=name, spawned=True)
                 return True
             return False   # spawn service itself failed -- not a placement issue
 
@@ -779,7 +820,7 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         return True
 
     def _delete_trunk(self):
-        if self.trunk is not None:
+        if self.trunk is not None and self.trunk.get("spawned", True):
             self._delete_entity(self.trunk["name"])
             self._remove_trunk_from_scene()
         self.trunk = None
@@ -850,37 +891,24 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         return self._clears_basket(p0, p1, obstacle_radius)
 
     # ── primary (scaffold) branches ──────────────────────────────
-    def _place_primary_branch(self, idx):
+    def _place_primary_branch(self, idx, n_primary, phase):
         trunk = self.trunk
-        n_primary_hint = max(self.N_PRIMARY_RANGE[1], 1)
         length = float(self.np_random.uniform(*self.PRIMARY_LENGTH_RANGE))
 
         for attempt in range(40):
             frac = self.np_random.uniform(*self.PRIMARY_SCAFFOLD_BAND)
             insertion_z = trunk["base"][2] + frac * trunk["height"]
 
-            # Spread primaries evenly across a fan rather than using fully
-            # random azimuths (avoids them all bunching on one side); jitter
-            # is re-sampled each attempt, so a rejected placement gets a
-            # genuinely different candidate on retry, not a re-check of the same.
-            #
-            # CENTER = -pi/2 points the fan along -y, i.e. back TOWARD the robot
-            # at the origin (the trunk stands out ahead at +y). This is what
-            # pulls the feeder tips -- and therefore the fruit -- into the arm's
-            # reach cone (~0.45-0.6 m out) instead of stranding them out at the
-            # trunk's ~0.75 m distance. Keep CENTER consistent with
-            # TRUNK_BASE_*_RANGE: if the trunk's forward axis ever changes,
-            # re-point CENTER to face the robot.
-            spread = np.deg2rad(140)              # half-fan width (+/-70 deg => 140 deg cone).changed from 70 to 140 to span most of the tree
-                                                 # Concentrates primaries into the front cone
-                                                 # so 2-3 branches bear reachable fruit rather
-                                                 # than spraying it to the unreachable sides.
-            CENTER = -np.pi / 2                   # face the robot (trunk is at +y)
-            if n_primary_hint > 1:
-                base_azim = CENTER - spread + (2 * spread) * (idx / (n_primary_hint - 1))
-            else:
-                base_azim = CENTER
-            azim = base_azim + self.np_random.uniform(-np.deg2rad(25), np.deg2rad(25))
+            # Scaffolds EVENLY spaced around the full 360 deg (as trees grow and
+            # citrus is trained), with a random per-tree phase and small jitter --
+            # no robot-facing bias (the old fan pointed every scaffold back toward
+            # the robot). Roughly half the canopy therefore faces away from the arm
+            # and is unreachable, as on a real tree: that is what separates
+            # clearance-per-REACHABLE (the system's efficiency) from
+            # clearance-per-TOTAL. Jitter is re-sampled each retry.
+            azim = phase + 2.0 * np.pi * idx / max(n_primary, 1) + \
+                self.np_random.uniform(-np.deg2rad(self.PRIMARY_AZIM_JITTER_DEG),
+                                       np.deg2rad(self.PRIMARY_AZIM_JITTER_DEG))
 
             insertion_xy = trunk["base"][:2] + trunk["radius"] * np.array(
                 [np.cos(azim), np.sin(azim)])
@@ -1015,10 +1043,13 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
             # general-purpose helper used for primary branches) --
             # guarantees the rendered cylinder and the position/tip math
             # can never disagree, regardless of tilt angle.
-            extra_droop = np.deg2rad(self.np_random.uniform(*self.FEEDER_EXTRA_DROOP_DEG))
-            feeder_tilt = np.deg2rad(90.0) + extra_droop   # >90 deg -> genuinely downward
+            # LATERAL: outward from the scaffold, roughly horizontal (tilt from
+            # vertical in FEEDER_TILT_RANGE_DEG), heading within +/- spread of the
+            # scaffold's own heading. Fruit hang BELOW it (_spawn_feeder_fruit).
+            feeder_tilt = np.deg2rad(self.np_random.uniform(*self.FEEDER_TILT_RANGE_DEG))
             azim = np.arctan2(primary["axis"][1], primary["axis"][0])
-            azim += self.np_random.uniform(-np.deg2rad(20), np.deg2rad(20))
+            azim += self.np_random.uniform(-np.deg2rad(self.FEEDER_AZIM_SPREAD_DEG),
+                                           np.deg2rad(self.FEEDER_AZIM_SPREAD_DEG))
 
             axis = np.array([np.sin(feeder_tilt) * np.cos(azim),
                               np.sin(feeder_tilt) * np.sin(azim),
@@ -1054,31 +1085,29 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
                 return None
             self._spin_once()
             return dict(name=name, pos=pos, quat=quat, axis=axis, tip=tip,
-                        length=length, primary_name=primary["name"])
+                        base=attach, length=length, primary_name=primary["name"])
 
         self._node.get_logger().warn(
             f'feeder_{idx}: no placement clearing the robot column in 40 tries')
         return None
 
-    # ── fruit: spawned directly at each feeder tip ──────────────
+    # ── fruit: HANGING below the lateral on short stems ─────────
     def _spawn_feeder_fruit(self, feeder, n_fruit):
         placed = 0
         attempts = 0
+        base = np.asarray(feeder.get("base", feeder["tip"] - feeder["axis"] * feeder["length"]),
+                          dtype=np.float32)
         while placed < n_fruit and attempts < 100:
             attempts += 1
-            if attempts == 1:
-                # GUARANTEE: the first fruit hangs EXACTLY at the feeder tip
-                # (which already passed the reach/column gate), so a placed
-                # feeder almost always bears >=1 orange. Later attempts use
-                # random offsets: horizontal symmetric; vertical biased so fruit
-                # hangs AT OR BELOW the tip (gravity), not above it.
-                offset = np.zeros(3, dtype=np.float32)
-            else:
-                offset_xy = self.np_random.uniform(
-                    -self.FRUIT_SUBCLUSTER_RADIUS, self.FRUIT_SUBCLUSTER_RADIUS, size=2)
-                offset_z = self.np_random.uniform(-self.FRUIT_SUBCLUSTER_RADIUS, 0.0)
-                offset = np.array([offset_xy[0], offset_xy[1], offset_z], dtype=np.float32)
-            pos = (feeder["tip"] + offset).astype(np.float32)
+            # hang point on the lateral's OUTER part (first attempt: the tip, so a
+            # placed lateral almost always bears >= 1 fruit), then a stem straight
+            # down (gravity) plus a little horizontal sway.
+            u = 1.0 if attempts == 1 else float(self.np_random.uniform(*self.FRUIT_ALONG_RANGE))
+            hang = base + (np.asarray(feeder["tip"], dtype=np.float32) - base) * u
+            sway = self.np_random.uniform(-self.FRUIT_JITTER_XY, self.FRUIT_JITTER_XY, size=2)
+            drop = self.FEEDER_RADIUS + self.ORANGE_RADIUS + \
+                float(self.np_random.uniform(*self.FRUIT_PEDICEL_RANGE))
+            pos = (hang + np.array([sway[0], sway[1], -drop], dtype=np.float32)).astype(np.float32)
 
             if len(self.oranges) >= self.MAX_TOTAL_FRUIT:
                 return   # global cap (matches the high-level 15-slot obs/action space)
@@ -1093,7 +1122,16 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
                                                         # fruit, so a realistic tree has fruit on ALL
                                                         # branches; census marks them unreachable and
                                                         # the defer-cap abandons them.
-            if any(np.linalg.norm(pos - o["pos"]) < 0.10 for o in self.oranges):
+            if any(np.linalg.norm(pos - o["pos"]) < self.FRUIT_MIN_SEP for o in self.oranges):
+                continue
+            # the hanging fruit must not intersect any WOOD (stem attaches from above)
+            if any(self._seg_point_dist(p["insertion"], p["insertion"] + p["axis"] * p["length"],
+                                        pos) < self.PRIMARY_RADIUS + self.ORANGE_RADIUS
+                   for p in self.primary_branches):
+                continue
+            if any(self._seg_point_dist(b["base"], b["tip"], pos)
+                   < self.FEEDER_RADIUS + self.ORANGE_RADIUS
+                   for b in self.branches if "base" in b):
                 continue
             if self.trunk is not None and self._seg_point_dist(
                     self.trunk["base"], self.trunk["top"], pos) < (
@@ -1111,7 +1149,8 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
                                       "defer_count": 0,        # # high-level retries -> defer-cap
                                       "last_true_feasibility": -1.0,  # low->high feedback (-1 = never tried)
                                       "reachable_from_home": False,
-                                      "parent_primary": feeder.get("primary_name")})
+                                      "parent_primary": feeder.get("primary_name"),
+                                      "parent_feeder": feeder.get("name")})
                 placed += 1
 
         if placed < n_fruit:
@@ -1133,17 +1172,15 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         self._add_basket_to_scene()        # collection basket (static)
 
     # ── corridor check: TRUNK + PRIMARY branches (the occlusion signal) ──
-    def _corridor_clear(self, pose):
-        # The straight pre-grasp -> fruit approach must clear the TRUNK and every
-        # PRIMARY (scaffold) branch. RESTORED (was trunk-only) now that fruit is
-        # genuinely distributed on multiple branches: a fruit behind a primary
-        # reads as low-feasibility, forcing the arm to approach from a clear
-        # angle -- exactly the real-world branch occlusion the sequencing must
-        # navigate, and the whole point of the redesign. FEEDERS and sibling
-        # oranges are deliberately NOT checked (every fruit sits on its own
-        # feeder tip, so that check is non-discriminative and self-walls); MoveIt
-        # still avoids them at plan time. If feasible poses collapse to ~0 again,
-        # relax WRIST_RADIUS or drop back to trunk-only.
+    def _corridor_clear(self, pose, include_fruit=True):
+        # include_fruit=False -> only PERMANENT obstacles (wood) count; used by the
+        # reachability census, since fruit occluders can be removed by picking.
+        # The straight pre-grasp -> fruit approach must clear the TRUNK, every
+        # SCAFFOLD and every woody LATERAL (except the target's own scaffold and
+        # lateral, which it hangs from) and -- unless include_fruit=False -- the
+        # other un-picked FRUIT. Cheap geometric pre-filter; MoveIt still plans
+        # against the full scene. If feasible poses collapse to ~0, relax
+        # WRIST_RADIUS first.
         if self.orange_position is None:
             return True
         a = np.asarray(pose[:3], dtype=np.float32)
@@ -1167,6 +1204,19 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
             if self._seg_seg_dist(a, b, self.trunk["base"], self.trunk["top"]) < (
                     self.WRIST_RADIUS + self.trunk["radius"]):
                 return False
+        # woody LATERALS (2026-10-04: now real secondary branches, not tip-twigs) --
+        # except the one the target hangs from (its stem attaches there).
+        own_feeder = None
+        if self.target_idx is not None and 0 <= self.target_idx < len(self.oranges):
+            own_feeder = self.oranges[self.target_idx].get("parent_feeder")
+        for br in self.branches:
+            if "base" not in br or br["name"] == own_feeder:
+                continue
+            if self._seg_seg_dist(a, b, br["base"], br["tip"]) < (
+                    self.WRIST_RADIUS + self.FEEDER_RADIUS):
+                return False
+        if not include_fruit:
+            return True
         # NEW: sibling oranges are real obstacles MoveIt sees -- check them too
         # (not the target itself). Catches poses blocked by neighboring fruit.
         cur = self._current_orange()
@@ -1178,13 +1228,15 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         return True
 
     def _census_reachable_from_home(self):
-        """Full-tree override: reachable_from_home must match ACTION-TIME feasibility
-        (IK **and** corridor), not IK alone. The base census was IK-only, so a fruit
-        occluded by a primary / trunk / sibling-orange (valid IK but blocked
-        corridor) was wrongly marked reachable -> reachable-from-home read ~100%
-        and defer_return (picked AND NOT reachable_from_home) read 0 BY
-        CONSTRUCTION, making defer-and-return unmeasurable. Adding the corridor
-        check makes fruit-occluded fruit correctly count as unreachable-from-home."""
+        """Defines the denominator of CLEARANCE-PER-REACHABLE (the system's headline
+        efficiency metric). Revised 2026-10-04:
+        reachable = some pose is IK-feasible AND its approach corridor is clear of
+        PERMANENT obstacles (trunk, scaffolds, laterals). Other FRUIT are ignored:
+        a fruit hidden behind a sibling becomes reachable once the sibling is picked
+        -- resolving that is exactly the sequencer's job, so counting such fruit as
+        unreachable would hide the sequencer's main contribution. (Previously sibling
+        fruit counted as blockers here.) Clearance-per-TOTAL uses all spawned fruit.
+        Ground truth, independent of what the robot perceives."""
         # tag each fruit FRONT vs BACK: front = on the robot's side of the trunk
         # (fruit.y < trunk.y), i.e. the accessible robot-facing 180 deg. Used for the
         # front-180 clearance metric (the real accessible-side number) vs overall.
@@ -1200,9 +1252,12 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
             self.target_idx = i
             self.orange_position = o["pos"].astype(np.float32)
             mask = self._compute_ik_feasibility_mask()
-            # match action-time feasibility: also require a clear approach corridor
+            # same workspace pre-filter as action time, and an approach corridor
+            # clear of WOOD (fruit occluders are removable)
             for k in range(self.N_POSES):
-                if mask[k] and not self._corridor_clear(self._get_candidate_pose(k)):
+                pose = self._get_candidate_pose(k)
+                if mask[k] and not (self._pose_in_workspace(pose) and
+                                    self._corridor_clear(pose, include_fruit=False)):
                     mask[k] = False
             o["reachable_from_home"] = bool(np.any(mask[:self.N_POSES]))
         self.target_idx, self.orange_position = saved_target, saved_pos
