@@ -106,6 +106,13 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
                             # -> real trajectories ~5x longer (velocity-limited approx.)
     T_GRASP_RELEASE = 4.0   # gripper close + open around a pick (real picker's sleeps alone
                             # = 3.5 s). CALIBRATE on the real rig.
+    # PER-TREE TIME BUDGET (s, modelled real-robot time): the platform moves on along
+    # the row, so what counts is how much is harvested within the budget. None = no
+    # limit (needed to record full clearance-over-time curves for calibration). Set it
+    # so the best heuristic clears ~75-85% of reachable fruit within it (calibrated by
+    # run_hier_eval_only.py). Hitting it TRUNCATES the episode (a time-out, so the TD
+    # target still bootstraps -- the learner optimises discounted throughput).
+    TIME_BUDGET = None
     T_DEPOSIT_FALLBACK = 4.0  # carry-to-basket time if no deposit move was recorded
                               # (deposit disabled); otherwise the MEASURED carry move is
                               # used: planning time + planned duration rescaled to the
@@ -131,6 +138,7 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
 
         self._hl_steps = 0
         self._ep_time = 0.0            # modelled real-robot seconds this episode
+        self._pick_log = []            # (modelled time of pick completion, fruit index)
         self._access_key, self._access_cache = None, None
 
     # ── neutralise base target selection: the HIGH level chooses targets ──
@@ -148,8 +156,13 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
         _obs, info = ClusterFullTreeSeqBiasEnv.reset(self, seed=seed, options=options)
         self._hl_steps = 0
         self._ep_time = 0.0            # modelled real-robot seconds elapsed this episode
+        self._pick_log = []
         self._access_key, self._access_cache = None, None
         return self._get_observation(), info
+
+    def _out_of_time(self, dt):
+        """True if this transition reaches the per-tree time budget (if one is set)."""
+        return self.TIME_BUDGET is not None and self._ep_time + dt >= self.TIME_BUDGET
 
     # ── what the robot KNOWS, and what is geometrically accessible ──
     def _known_fruit(self):
@@ -355,7 +368,7 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
         # Guard: illegal (masked) / empty slot -> no-op option, small penalty, continue.
         if idx >= len(self.oranges) or not self.action_masks()[idx]:
             terminated = self._hl_cleared()
-            truncated = self._hl_steps >= self.HL_MAX_STEPS
+            truncated = self._hl_steps >= self.HL_MAX_STEPS or self._out_of_time(self.T_DECISION)
             return (self._get_observation(), -0.1, terminated, truncated,
                     {"outcome": "illegal", **self._smdp_info(self.T_DECISION, 0)})
 
@@ -396,6 +409,7 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
         o = self.oranges[idx]
         if picked_after > picked_before:
             outcome = "picked"
+            self._pick_log.append((self._ep_time + dt, idx))    # completes at end of option
         else:
             if self.target_idx is not None:
                 # option budget ran out without the low level resolving the fruit
@@ -415,7 +429,7 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
                 o["resolved"] = True             # abandon: per-type retry budget spent
 
         terminated = self._hl_cleared()
-        truncated = self._hl_steps >= self.HL_MAX_STEPS
+        truncated = self._hl_steps >= self.HL_MAX_STEPS or self._out_of_time(dt)
         # tau = option length in low-level steps (diagnostic); dt = option duration in
         # modelled seconds -> info["discount"] = gamma^(dt/T0) drives the SMDP target.
         # unlocked_picks: picked fruit that were blocked only by fruit at some point

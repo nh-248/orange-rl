@@ -85,6 +85,37 @@ def make_policy_kwargs(env):
 
 MODEL_PREFIX = 'hier_sequencer'           # saved models: <prefix>_seed<N>.zip
 
+# PER-TREE TIME BUDGET (modelled seconds). None until calibrated: run
+# run_hier_eval_only.py (baselines, no budget) -> it prints the budget at which the
+# best heuristic clears 75/80/85% of reachable fruit -> put the 80% value here.
+TIME_BUDGET_S = None
+BUDGET_TARGET = 0.80                      # calibration target (user: best heuristic 75-85%)
+
+
+def clearance_at(curves, T):
+    """Mean per-REACHABLE clearance achieved by modelled time T, over episodes that had
+    reachable fruit (from the recorded pick times; no re-run needed for any T)."""
+    vals = [sum(1 for t in c["reach_times"] if t <= T) / c["n_reach"]
+            for c in curves if c["n_reach"]]
+    return float(np.mean(vals)) if vals else 0.0
+
+
+def time_to_frac(c, frac):
+    """Modelled time at which an episode reached `frac` of its reachable fruit (NaN if never)."""
+    k = int(np.ceil(frac * c["n_reach"]))
+    return float(c["reach_times"][k - 1]) if c["n_reach"] and len(c["reach_times"]) >= k else np.nan
+
+
+def calibrate_budget(curves_by_arm, target):
+    """Smallest T (1 s grid) at which the BEST arm's mean per-reachable clearance reaches
+    `target`. None if no arm ever reaches it."""
+    t_max = max((t for cv in curves_by_arm.values() for c in cv for t in c["reach_times"]),
+                default=0.0)
+    for T in np.arange(0.0, t_max + 1.0, 1.0):
+        if max(clearance_at(cv, T) for cv in curves_by_arm.values()) >= target:
+            return float(T)
+    return None
+
 if SMOKE:
     SEEDS = [0]
     TOTAL_TIMESTEPS = 60
@@ -112,6 +143,7 @@ def make_env(seed, ll_model):
     env = ClusterFullTreeHierEnv(
         use_ik_mask=True, with_foliage=True,
         low_level_model=ll_model, reachability=REACHABILITY)
+    env.TIME_BUDGET = TIME_BUDGET_S          # per-tree time budget (None = no limit)
     env = Monitor(env)
     env.reset(seed=seed)
     return env
@@ -173,6 +205,7 @@ def evaluate(env, n_episodes, chooser):
     taus = []            # option lengths (low-level steps per high-level option)
     ep_times, ppm = [], []   # modelled episode seconds, picks per minute (SMDP time model)
     outcomes = []            # per-option outcome: picked / plan_fail / contact
+    curves = []              # per episode: reachable pick times -> clearance over time
     fully = 0
     for ep in range(n_episodes):
         obs, _ = env.reset(seed=EVAL_SEED_BASE + ep)
@@ -196,6 +229,12 @@ def evaluate(env, n_episodes, chooser):
         t_ep = float(getattr(u, "_ep_time", 0.0))      # modelled real-robot seconds
         ep_times.append(t_ep)
         ppm.append(60.0 * picked / t_ep if t_ep > 0 else 0.0)
+        log = getattr(u, "_pick_log", [])
+        curves.append(dict(
+            n_reach=n_reach, n_spawn=n_spawn, ep_time=t_ep,
+            reach_times=sorted(float(t) for t, i in log
+                               if u.oranges[i].get("reachable_from_home", False)),
+            all_times=sorted(float(t) for t, _ in log)))
         picked_reach = sum(1 for o in u.oranges
                            if o["picked"] and o.get("reachable_from_home", False))
         # sequencing metrics: fruit once blocked only by other fruit and then picked
@@ -231,6 +270,14 @@ def evaluate(env, n_episodes, chooser):
         tau_max=int(np.max(taus)) if taus else 1,
         ep_time_mean=float(np.mean(ep_times)) if ep_times else 0.0,
         picks_per_min=float(np.mean(ppm)) if ppm else 0.0,
+        # CYCLE-TIME metrics: when did each episode reach 50/80/90% of its reachable
+        # fruit (mean over episodes that got there) and how often it got there at all
+        **{f"t{int(f * 100)}_mean": (float(np.nanmean(v)) if np.any(~np.isnan(v)) else np.nan)
+           for f in (0.5, 0.8, 0.9)
+           for v in [np.array([time_to_frac(c, f) for c in curves if c["n_reach"]])]},
+        reached80_frac=float(np.mean([not np.isnan(time_to_frac(c, 0.8))
+                                      for c in curves if c["n_reach"]])) if curves else 0.0,
+        curves=curves,
         # what the options were spent on (answers "what are the extra options?")
         outcome_frac={k: outcomes.count(k) / max(len(outcomes), 1)
                       for k in ("picked", "plan_fail", "contact")},

@@ -57,6 +57,7 @@ def main():
     reach_counts = []          # oranges within reach per episode (the gettable set)
     cleared_reach_counts = []  # reachable oranges that were picked
     census_missed = []         # picked although the census said unreachable
+    census_rescued = []        # approaches only the 2nd (deposit) IK seed could solve
     reach_r = getattr(env, "REACH_PROXY", 0.85)   # geometric reach proxy (radial <= this)
 
     # ── per-attempt outcome diagnosis (the mask-vs-execution gap) ──
@@ -154,6 +155,7 @@ def main():
         # never selectable, so this measures fruit the high level would lose.
         census_missed.append(sum(1 for o in env.oranges
                                  if o["picked"] and not o["reachable_from_home"]))
+        census_rescued.append(getattr(env, "_census_rescued", 0))
         ep_reach_rate = (cleared_reach / n_reach) if n_reach else 0.0
         print(f'  steps taken      : {step + 1}')
         print(f'  oranges cleared  : {cleared}/{n_oranges_this_ep} overall '
@@ -197,6 +199,8 @@ def main():
           f'per-reachable denominator; offline prediction ~50%]')
     print(f'    census false negatives         : {sum(census_missed)} picked fruit the '
           f'census called unreachable   [should be ~0]')
+    print(f'    two-seed census rescues        : {sum(census_rescued)} approaches solved only '
+          f'from the deposit seed   [what the 2nd seed recovered]')
     dr_rate = (defer_return_total / picked_total) if picked_total else 0.0
     print(f'    DEFER-AND-RETURN (deferred->picked): {defer_return_total}/{picked_total} '
           f'= {100 * dr_rate:.0f}% of picked fruit   [the REAL foresight metric]')

@@ -553,7 +553,8 @@ class ClusterOrangeApproachEnv(gym.Env):
 
     # ── Motion: SEEDED IK -> joint-space goal ────────────────────
     
-    def _solve_ik_seeded(self, pose, qx, qy, qz, qw, timeout_sec=1.0, log_debug=True):
+    def _solve_ik_seeded(self, pose, qx, qy, qz, qw, timeout_sec=1.0, log_debug=True,
+                         seed_joints=None):
         """
         Query /compute_ik seeded from the CURRENT joint state so the
         returned solution is the one nearest to where the arm already is.
@@ -584,7 +585,9 @@ class ClusterOrangeApproachEnv(gym.Env):
 
         seed = RobotState()
         seed.joint_state.name = list(self.JOINT_NAMES)
-        seed.joint_state.position = [float(v) for v in self._joint_positions]
+        # seed = current joints unless an explicit seed is given (two-seed census)
+        seed_src = self._joint_positions if seed_joints is None else seed_joints
+        seed.joint_state.position = [float(v) for v in seed_src]
         ik.robot_state = seed
 
         ps = PoseStamped()

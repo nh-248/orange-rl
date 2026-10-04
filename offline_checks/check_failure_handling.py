@@ -8,7 +8,8 @@ sys.path.insert(0, '/home/eue/agri_ws/src/orange_rl')
 import numpy as np, torch
 from orange_rl.cluster_full_tree_hier_env import ClusterFullTreeHierEnv
 from orange_rl.cluster_full_tree_env import ClusterFullTreeEnv
-from orange_rl.run_hier_experiments import _keystone_first, _nearest_first
+from orange_rl.run_hier_experiments import (_keystone_first, _nearest_first, clearance_at,
+                                            time_to_frac, calibrate_budget)
 
 e = object.__new__(ClusterFullTreeHierEnv)          # skip ROS/MoveIt/Gazebo __init__
 P = lambda *v: np.array(v, dtype=np.float32)
@@ -28,7 +29,7 @@ SUCCEED = {(A, 1), (D, 5), (E, 6)}                                   # (fruit, p
 e.N_POSES, e.use_ik_mask, e._reach_mode = 12, True, 'proxy'
 e.target_idx, e.orange_position, e.trunk = None, None, None
 e._joint_positions = np.zeros(6, np.float32); e._mask_config = None
-e._scene_version, e._hl_steps, e._ep_time = 0, 0, 0.0
+e._scene_version, e._hl_steps, e._ep_time, e._pick_log = 0, 0, 0.0, []
 e._access_key = e._access_cache = None
 e.max_steps, e.step_count = 200, 0
 e._consecutive_failures = e._consecutive_skips = 0
@@ -73,6 +74,15 @@ def move_to(j, vel=1.0):
     e._joint_positions = np.array(j, np.float32).copy()
     return True, 0.5, 1.5                         # plan 0.5 s, planned duration 1.5 s at vel 1.0
 e._move_to_joints = move_to
+# census IK (two seeds): D's only wood-clear approach (pose 5) solves ONLY from the
+# deposit seed -> a single-seed census would wrongly call D unreachable
+def ik(pose, qx, qy, qz, qw, timeout_sec=1.0, log_debug=True, seed_joints=None):
+    if e.target_idx == D and pose_of(pose) == 5 and seed_joints is None:
+        return None
+    return np.zeros(6)
+e._solve_ik_seeded = ik
+e._get_approach_orientation = lambda pose: (0.0, 0.0, 0.0, 1.0)
+e._goal_config_valid = lambda sol: True
 class W:                                           # minimal wrapper for the heuristics
     unwrapped = e
 
@@ -86,6 +96,8 @@ e._census_reachable_from_home()
 show("census: B unreachable (no wood-clear approach), E reachable (only fruit blocks it)",
      [o["reachable_from_home"] for o in e.oranges] == [True, False, True, True, True])
 show("census caches per-pose IK for the high level", all("ik_mask" in o for o in e.oranges))
+show(f"two-seed census: D rescued by the deposit seed (rescued approaches = {e._census_rescued})",
+     e.oranges[D]["reachable_from_home"] and e._census_rescued == 1)
 
 # 2. pose-mask bug fix: low-level obs feasibility = the TARGET'S POSES, not fruit slots
 e.target_idx, e.orange_position = A, e.oranges[A]["pos"]
@@ -123,8 +135,14 @@ show(f"C outcome plan_fail after tau=2 (got {info['outcome']}, tau={info['tau']}
      info["outcome"] == "plan_fail" and info["tau"] == 2)
 show("C masked: nothing changed since it failed", not e.action_masks()[C])
 
-# 8. A: pose 0 fails, pose 1 picks; deposit; time + discount; E unlocked
-_, r, *_, info = e.step(A)
+# 8. A: pose 0 fails, pose 1 picks; deposit; time + discount; E unlocked; pick log; budget
+t_before = e._ep_time
+e.TIME_BUDGET = t_before + 20.0                 # A's pick (32.5 s) will overrun it
+_, r, _term, trunc, info = e.step(A)
+show(f"pick logged at its completion time {t_before + 32.5:.1f} s (got {e._pick_log[-1][0]:.1f})",
+     e._pick_log[-1] == (t_before + 32.5, A))
+show("time budget reached -> episode TRUNCATED (time-out, not termination)", trunc and not _term)
+e.TIME_BUDGET = None
 show(f"A picked, tau=2 (got {info['outcome']}, {info['tau']})",
      info["outcome"] == "picked" and info["tau"] == 2)
 show(f"A dt = 2*0.5 + 2*1.0 + 2*5 + (0.5 + 1.5/0.1) + 4 = 32.5 s (got {info['dt']})",
@@ -172,4 +190,16 @@ pts = [P(x, y, z) for x in (0.1, 0.3, 0.5) for y in (0.3, 0.5, 0.7) for z in (0.
 show("workspace filter symmetric left/right",
      all(e._pose_in_workspace(p) == e._pose_in_workspace(p * P(-1, 1, 1)) for p in pts))
 show("a left-side pose in reach is accepted", e._pose_in_workspace(P(-0.3, 0.5, 0.5)))
+
+# 14. cycle-time scoring helpers (hand-checkable synthetic curves)
+c1 = dict(n_reach=4, reach_times=[10.0, 20.0, 30.0, 40.0])
+c2 = dict(n_reach=2, reach_times=[50.0])
+show("clearance_at(25 s) = mean(2/4, 0/2) = 0.25", abs(clearance_at([c1, c2], 25.0) - 0.25) < 1e-9)
+show("time_to_frac: 80% of 4 needs 4 picks -> 40 s; 80% of 2 never reached -> NaN",
+     time_to_frac(c1, 0.8) == 40.0 and np.isnan(time_to_frac(c2, 0.8)))
+fast = [dict(n_reach=2, reach_times=[5.0, 15.0])]
+slow = [dict(n_reach=2, reach_times=[20.0, 60.0])]
+show("calibrate_budget: best arm reaches 100% at 15 s; 50% at 5 s",
+     calibrate_budget({'fast': fast, 'slow': slow}, 1.0) == 15.0
+     and calibrate_budget({'fast': fast, 'slow': slow}, 0.5) == 5.0)
 print("\nALL CHECKS PASSED")

@@ -284,7 +284,6 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         # calls our OVERRIDDEN _spawn_cluster() at the right point, then
         # _select_next_target(), then _update_planning_scene().
         obs, info = ClusterOrangeApproachEnv.reset(self, seed=seed, options=options)
-        self._census_reachable_from_home()
         self._ensure_basket()
         if self.DEPOSIT_ENABLED and self._deposit_joints is None:
             # solved ONCE, seeded from HOME (reset just homed the arm) -> deterministic
@@ -295,7 +294,38 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
                     'deposit pose IK FAILED -> deposit DISABLED (arm will stay at pick '
                     'poses). Check DEPOSIT_TOOL0 / basket placement.')
                 self.DEPOSIT_ENABLED = False
+        # census AFTER the deposit pose is known: it seeds IK from home AND deposit
+        self._census_reachable_from_home()
         return obs, info
+
+    def _census_ik_mask(self):
+        """TWO-SEED IK for the current target (census only). Per approach: skip IK if
+        the pose is outside the workspace sphere (cheap reject); otherwise try IK seeded
+        from the CURRENT joints (home, at reset), and if that fails, seeded from the
+        DEPOSIT pose -- where every attempt after the first actually starts. Feasible if
+        either finds a valid solution. A single seeded solve with a 0.6 s limit can miss
+        a solution that exists (1 false 'unreachable' per sanity run), and since
+        unreachable fruit are never selectable, a miss would cost a real fruit.
+        Returns (mask, rescued) -- rescued = approaches only the deposit seed solved."""
+        seeds = [None]
+        if getattr(self, "_deposit_joints", None) is not None:
+            seeds.append(self._deposit_joints)
+        mask = np.zeros(self.N_POSES, dtype=bool)
+        rescued = 0
+        for k in range(self.N_POSES):
+            pose = self._get_candidate_pose(k)
+            if not self._pose_in_workspace(pose):
+                continue
+            q = self._get_approach_orientation(pose)
+            for s_idx, seed in enumerate(seeds):
+                sol = self._solve_ik_seeded(pose, *q, timeout_sec=0.6, log_debug=False,
+                                            seed_joints=seed)
+                if sol is not None and (not hasattr(self, "_goal_config_valid")
+                                        or self._goal_config_valid(sol)):
+                    mask[k] = True
+                    rescued += int(s_idx > 0)
+                    break
+        return mask, rescued
 
     # ── collection basket + deposit ───────────────────────────────
     def _ensure_basket(self):
@@ -1237,10 +1267,12 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
                 o["reachable_from_home"] = True
             return
         saved_target, saved_pos = self.target_idx, self.orange_position
+        self._census_rescued = 0       # approaches only the deposit seed could solve
         for i, o in enumerate(self.oranges):
             self.target_idx = i
             self.orange_position = o["pos"].astype(np.float32)
-            mask = self._compute_ik_feasibility_mask()
+            mask, rescued = self._census_ik_mask()      # two-seed IK (home + deposit)
+            self._census_rescued += rescued
             # cache per-pose IK (existence is ~independent of the arm's start pose):
             # the high level's per-decision accessibility reuses it instead of re-solving
             o["ik_mask"] = np.array(mask[:self.N_POSES], dtype=bool).copy()

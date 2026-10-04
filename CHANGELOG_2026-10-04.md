@@ -95,6 +95,31 @@ The old rules tagged both blocker types `blocked` and revived them after any pic
 | forced skips | 37% of steps (unreachable fruit, which the base env still targets; masked in the hierarchical env) |
 | picked but census said unreachable | 1 (56 picked vs 55 reachable-and-picked) |
 
+## Addendum 3: smoke results, cycle-time scoring, two-seed census
+
+**Second sanity run (taller trunk).**
+- Per-reachable 96% (50/52), per-total 47%, reachable share 48%.
+- Front-180 down to 88%: the full-height trunk now blocks some approaches behind the centre of the tree.
+- **Planning failures 52% of pose attempts** (from 47%).
+- 1 census false negative again (2 across both runs, ~2% of reachable fruit).
+
+**Smoke train + eval (Gazebo).** The whole pipeline ran: training, saving, loading, all metrics.
+- 5.3–5.7 options per episode, with 88–94% of options ending in a pick (v3: 9.5 options with many hopeless attempts).
+- Modelled cycle time ~35–50 s per pick. The untrained smoke model and λ 1.0 picked identical fruit but took 246 s vs 173 s. Same clearance, different time, partly from planner randomness amplified by the ×5 / ×10 real-speed rescaling. Real comparisons need many episodes on the same trees.
+
+**Two-seed census** (`cluster_full_tree_env.py`, `cluster_orange_approach_env.py`).
+- `_solve_ik_seeded(..., seed_joints=None)` accepts an explicit seed.
+- `_census_ik_mask()`: per approach, skip IK if outside the workspace sphere; else IK seeded from home, then from the **deposit pose** if that fails.
+- Reset now solves the deposit pose before the census.
+- `env._census_rescued` counts approaches only the deposit seed solved; `sanity_full_tree.py` prints it.
+
+**Cycle-time scoring.**
+- Hierarchical env: `TIME_BUDGET` (None = unlimited) and `_pick_log` (modelled completion time and fruit of each pick). Reaching the budget **truncates** the episode as a time-out, so the TD target still bootstraps.
+- `run_hier_experiments.py`: `TIME_BUDGET_S` (None until calibrated) and `BUDGET_TARGET = 0.80`, plus helpers `clearance_at(curves, T)`, `time_to_frac`, `calibrate_budget`. `evaluate()` records per-episode reachable-pick times and reports time to 50/80/90% of reachable.
+- `run_hier_eval_only.py`: evaluates with **no** budget (full curves), calibrates the budget at which the best heuristic reaches 75/80/85% of reachable, prints a **CLEAR@T** column (the comparison metric) plus picks/min and t80 in the summary, and saves all curves to `eval_curves[_smoke].json`.
+
+**Verification.** `check_failure_handling.py`: 38 checks pass, including deposit-seed rescue, pick log, budget truncation, and the curve and calibration helpers. `check_learner_fixes.py`: 5/5.
+
 ## Next
 
 1. **User:** rebuild, then `sanity_full_tree.py` and `run_hier_experiments.py --smoke`. Check reset time with ~15 rigid objects, that picks happen on the left side, the reachable-from-home %, plus everything listed in the 10-02 log.
