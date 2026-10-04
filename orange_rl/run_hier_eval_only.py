@@ -25,9 +25,10 @@ from orange_rl.masked_dqn import SequencerDDQN
 from orange_rl.run_hier_experiments import (
     evaluate, _masked_greedy, _nearest_first, _lambda_heuristic, _keystone_first,
     make_env, load_low_level, LOW_LEVEL_CKPT, EVAL_EPISODES, LAMBDA_EVAL, OUT_DIR,
+    SEEDS, MODEL_PREFIX,
 )
-
-SEEDS = [0, 1, 2]
+# NOTE: run with --smoke to evaluate the smoke model on 3 episodes per arm (the
+# imported run_hier_experiments reads --smoke from sys.argv too).
 
 
 def _show(tag, r):
@@ -67,7 +68,7 @@ def main():
     # ---- learned: PER SEED (each seed is a different trained sequencer) ----
     learned = {'clearance': [], 'front': [], 'reachable': [], 'unlock': [], 'opt': []}
     for seed in SEEDS:
-        ckpt = os.path.join(OUT_DIR, f'hier_sequencer_seed{seed}.zip')
+        ckpt = os.path.join(OUT_DIR, f'{MODEL_PREFIX}_seed{seed}.zip')
         if not os.path.exists(ckpt):
             print(f'[skip] no model for seed {seed}: {ckpt}')
             continue

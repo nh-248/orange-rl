@@ -83,6 +83,8 @@ def make_policy_kwargs(env):
                 alive_index=u.HL_FEATURES - 1,   # alive flag is the LAST slot feature
                 net_arch=[SET_HIDDEN])
 
+MODEL_PREFIX = 'hier_sequencer'           # saved models: <prefix>_seed<N>.zip
+
 if SMOKE:
     SEEDS = [0]
     TOTAL_TIMESTEPS = 60
@@ -91,6 +93,7 @@ if SMOKE:
     CSV_NAME = 'results_hier_smoke.csv'   # isolate smoke -> never poisons the real run's resume
     JSON_NAME = 'results_hier_smoke.json'
     TB_DIR = os.path.join(OUT_DIR, 'tb_hier_smoke')
+    MODEL_PREFIX = 'hier_smoke'           # never overwrite real hier_sequencer_* models
     print('### SMOKE: 1 seed, 60 high-level steps, learning_starts=20, 3 eval episodes ###')
 
 os.makedirs(OUT_DIR, exist_ok=True)
@@ -313,15 +316,22 @@ def main():
     if not rclpy.ok():
         rclpy.init()
     ll_model = load_low_level(LOW_LEVEL_CKPT)
-    done = load_completed()   # seeds with a final train-marker row
+    # seeds with a final train-marker row; a smoke run ALWAYS trains fresh (an old smoke
+    # CSV would otherwise mark seed 0 done and silently skip training)
+    done = set() if SMOKE else load_completed()
 
     for seed in SEEDS:
         if seed in done:
             print(f'[skip -- already trained] seed={seed}')
             continue
-        final_stem = os.path.join(OUT_DIR, f'hier_sequencer_seed{seed}')
-        ckpt_stem  = os.path.join(OUT_DIR, f'hier_ckpt_seed{seed}')
-        buf_stem   = os.path.join(OUT_DIR, f'hier_ckpt_seed{seed}_buffer')
+        final_stem = os.path.join(OUT_DIR, f'{MODEL_PREFIX}_seed{seed}')
+        ckpt_stem  = os.path.join(OUT_DIR, f'{MODEL_PREFIX}_ckpt_seed{seed}')
+        buf_stem   = os.path.join(OUT_DIR, f'{MODEL_PREFIX}_ckpt_seed{seed}_buffer')
+        if SMOKE:   # fresh: drop any previous smoke model / checkpoint / best-reward sidecar
+            for p in (final_stem + '.zip', final_stem + '_bestreward.txt',
+                      ckpt_stem + '.zip', buf_stem + '.pkl'):
+                if os.path.exists(p):
+                    os.remove(p)
         ckpt_file, buf_file = ckpt_stem + '.zip', buf_stem + '.pkl'
 
         np.random.seed(seed)
