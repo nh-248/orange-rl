@@ -38,6 +38,8 @@ ranges in `cluster_full_tree_env.py` if the tree falls outside.
 ## Pending (Claude)
 
 - Planner benchmark on the current tree (before the overnight budget calibration).
+  Script ready: `orange_rl/planner_benchmark.py` (`--quick` first, then full). Then set
+  `PLANNER_ID` / `PLANNING_TIME` in `cluster_orange_approach_env.py` AND on the real picker.
 - Full baseline eval -> set `TIME_BUDGET_S`.
 - Perception stack (offline first; camera-placement study).
 - Retrain the low level once the env is final (+ low-level Q-value affordance, time-discounted LL).
