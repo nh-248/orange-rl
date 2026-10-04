@@ -41,9 +41,10 @@ def _show(tag, r):
           f"options/ep {r['option_len_mean']:.2f}  "
           f"time/ep {r.get('ep_time_mean', 0.0):.0f}s  "
           f"picks/min {r.get('picks_per_min', 0.0):.2f}")
-    print(f"  {'':>10}  time to 50/80/90% of reachable: "
-          f"{r['t50_mean']:.0f} / {r['t80_mean']:.0f} / {r['t90_mean']:.0f} s  "
-          f"(80% reached in {100 * r['reached80_frac']:.0f}% of episodes)")
+    print(f"  {'':>10}  time to reach X% of reachable (mean over the episodes that got there "
+          f"| share that got there): " + "  ".join(
+              f"{x}%: {r[f't{x}_mean']:.0f} s | {100 * r[f'reached{x}_frac']:.0f}%"
+              for x in (50, 80, 90)))
     of = r.get('outcome_frac')
     if of:
         print(f"  {'':>10}  options spent on: " +

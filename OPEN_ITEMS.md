@@ -42,5 +42,18 @@ ranges in `cluster_full_tree_env.py` if the tree falls outside.
   `PLANNER_ID` / `PLANNING_TIME` in `cluster_orange_approach_env.py` AND on the real picker.
 - Full baseline eval -> set `TIME_BUDGET_S`.
 - Perception stack (offline first; camera-placement study).
-- Retrain the low level once the env is final (+ low-level Q-value affordance, time-discounted LL).
+- Retrain the low level once the env is final (+ time-discounted LL).
+
+### 📌 To evaluate later: stronger low -> high feedback (pinned 2026-10-04)
+What the high level still cannot see is PLANNABILITY (MoveIt fails on ~45-52% of pose
+attempts that pass IK + corridor); it only learns about it after a failure.
+1. **Low-level Q-value as an affordance feature** -- for each candidate fruit, build the
+   low-level observation with that fruit as target (cached IK, current arm state) and take
+   the masked max Q: the low level's own estimate of how well an attempt would go from
+   here. One batched forward pass for all fruit. Only meaningful AFTER the low level is
+   retrained (the frozen one never saw left-side poses).
+2. **Per-fruit failed-pose count** -- number of pose attempts on this fruit that failed to
+   plan (across options, including options that eventually succeeded, which today leave no
+   trace). A direct plannability hint.
+Evaluate each as an ablation (with vs without) once the low level is retrained.
 - Cluster parameter `p` (when the user has counted).

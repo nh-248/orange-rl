@@ -275,8 +275,11 @@ def evaluate(env, n_episodes, chooser):
         **{f"t{int(f * 100)}_mean": (float(np.nanmean(v)) if np.any(~np.isnan(v)) else np.nan)
            for f in (0.5, 0.8, 0.9)
            for v in [np.array([time_to_frac(c, f) for c in curves if c["n_reach"]])]},
-        reached80_frac=float(np.mean([not np.isnan(time_to_frac(c, 0.8))
-                                      for c in curves if c["n_reach"]])) if curves else 0.0,
+        # share of episodes that reached each level (each tXX mean covers only those)
+        **{f"reached{int(f * 100)}_frac": (float(np.mean([not np.isnan(time_to_frac(c, f))
+                                                          for c in curves if c["n_reach"]]))
+                                           if any(c["n_reach"] for c in curves) else 0.0)
+           for f in (0.5, 0.8, 0.9)},
         curves=curves,
         # what the options were spent on (answers "what are the extra options?")
         outcome_frac={k: outcomes.count(k) / max(len(outcomes), 1)

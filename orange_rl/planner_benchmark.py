@@ -38,10 +38,73 @@ import sys
 import time
 
 import numpy as np
-import rclpy
-from moveit_msgs.action import MoveGroup
-from moveit_msgs.msg import Constraints, JointConstraint
-from moveit_msgs.srv import GetPositionFK
+try:        # ROS only needed to RUN the benchmark; the pure helpers (summarize, ...) are
+            # also imported by plot_planner_benchmark.py, which must work without ROS
+    import rclpy
+    from moveit_msgs.action import MoveGroup
+    from moveit_msgs.msg import Constraints, JointConstraint
+    from moveit_msgs.srv import GetPositionFK
+except ImportError:                     # pragma: no cover
+    rclpy = None
+
+try:                                    # TensorBoard logging is optional
+    from torch.utils.tensorboard import SummaryWriter
+except Exception:                       # pragma: no cover
+    SummaryWriter = None
+
+
+class PlannerTB:
+    """One TensorBoard run per (planner, time limit) under tb_root, so TensorBoard
+    overlays the planners: per-call scalars + running success rate / expected s per
+    pick (Scalars tab), and distributions of planning time, trajectory duration and
+    clearance (Histograms / Distributions tabs)."""
+
+    def __init__(self, tb_root):
+        self.root, self.w, self.n, self.acc = tb_root, {}, {}, {}
+
+    def log(self, row):
+        if SummaryWriter is None:
+            return
+        key = (row["planner"], row["time_limit"])
+        if key not in self.w:
+            name = f"{row['planner'].replace('kConfigDefault', '')}_{row['time_limit']:g}s"
+            self.w[key] = SummaryWriter(os.path.join(self.root, name))
+            self.n[key], self.acc[key] = 0, []
+        self.n[key] += 1
+        n, w = self.n[key], self.w[key]
+        self.acc[key].append(row)
+        w.add_scalar("per_call/success", float(row["success"]), n)
+        w.add_scalar("per_call/plan_s", row["plan_s"], n)
+        if row["success"]:
+            w.add_scalar("per_call/traj_real_s", row["traj_real_s"], n)
+            w.add_scalar("per_call/collides", float(row["collides"]), n)
+            if np.isfinite(row["clearance"]):
+                w.add_scalar("per_call/clearance_cm", 100 * row["clearance"], n)
+        rs = self.acc[key]
+        ok = [r for r in rs if r["success"]]
+        p = len(ok) / len(rs)
+        w.add_scalar("running/success_rate", p, n)
+        if ok:
+            exp_s = np.mean([r["plan_s"] for r in rs]) / p + np.mean([r["traj_real_s"] for r in ok])
+            w.add_scalar("running/expected_s_per_pick", exp_s, n)
+
+    def close(self, summary):
+        if SummaryWriter is None:
+            return
+        for key, w in self.w.items():
+            rs = self.acc[key]
+            ok = [r for r in rs if r["success"]]
+            w.add_histogram("dist/plan_s", np.array([r["plan_s"] for r in rs]), 0)
+            if ok:
+                w.add_histogram("dist/traj_real_s", np.array([r["traj_real_s"] for r in ok]), 0)
+                clr = [100 * r["clearance"] for r in ok if np.isfinite(r["clearance"])]
+                if clr:
+                    w.add_histogram("dist/clearance_cm", np.array(clr), 0)
+            s = next((s for s in summary if (s["planner"], s["time_limit"]) == key), None)
+            if s is not None:
+                w.add_text("summary", "  \n".join(f"{k}: {v}" for k, v in s.items()), 0)
+            w.flush()
+            w.close()
 
 ALL_PLANNERS = ["RRTConnectkConfigDefault", "ESTkConfigDefault", "KPIECEkConfigDefault",
                 "BKPIECEkConfigDefault", "LBKPIECEkConfigDefault", "SBLkConfigDefault",
@@ -279,6 +342,8 @@ def main():
         print("WARNING: /compute_fk unavailable -> clearance will be NaN")
     rng = np.random.default_rng(a.seed_base)
     rows, tag = [], time.strftime("%Y%m%d_%H%M")
+    tb_root = os.path.join(a.out_dir, "tb_planner_benchmark", tag)
+    tb = PlannerTB(tb_root)
     t_start = time.time()
     for t in range(a.trees):
         env.reset(seed=a.seed_base + t)
@@ -314,6 +379,7 @@ def main():
                                  traj_real_s=traj_s * real_scale,
                                  path_len=path_length(wps) if ok else np.nan,
                                  collides=bool(collides), clearance=clr))
+                tb.log(rows[-1])
     env.close()
     if not rows:
         return
@@ -325,6 +391,7 @@ def main():
         w.writeheader()
         w.writerows(rows)
     summ = summarize(rows, a.min_clearance)
+    tb.close(summ)
     with open(os.path.join(a.out_dir, f"planner_benchmark_{tag}_summary.json"), "w") as fh:
         json.dump(dict(git=git_hash(), args=vars(a), real_traj_scale=real_scale,
                        summary=summ), fh, indent=1, default=float)
@@ -346,6 +413,8 @@ def main():
           "10% of path excluded); eligible = 0% collisions and clr p10 >= "
           f"{100 * a.min_clearance:.0f} cm. Top eligible row = recommended PLANNER_ID.")
     print(f"raw: {raw}")
+    print(f"tensorboard: tensorboard --logdir {os.path.dirname(tb_root)}")
+    print(f"figure:      python3 {os.path.join(os.path.dirname(os.path.abspath(__file__)), 'plot_planner_benchmark.py')} {raw}")
 
 
 if __name__ == "__main__":
