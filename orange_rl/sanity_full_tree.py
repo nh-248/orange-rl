@@ -56,6 +56,7 @@ def main():
     cleared_counts = []        # oranges picked per episode (aligned with orange_counts)
     reach_counts = []          # oranges within reach per episode (the gettable set)
     cleared_reach_counts = []  # reachable oranges that were picked
+    census_missed = []         # picked although the census said unreachable
     reach_r = getattr(env, "REACH_PROXY", 0.85)   # geometric reach proxy (radial <= this)
 
     # ── per-attempt outcome diagnosis (the mask-vs-execution gap) ──
@@ -148,6 +149,11 @@ def main():
                             if o["picked"] and o["reachable_from_home"])
         reach_counts.append(n_reach)
         cleared_reach_counts.append(cleared_reach)
+        # picked although the census said unreachable = census FALSE NEGATIVES (e.g. a
+        # spurious seeded-IK failure at reset). In the hierarchical env such fruit are
+        # never selectable, so this measures fruit the high level would lose.
+        census_missed.append(sum(1 for o in env.oranges
+                                 if o["picked"] and not o["reachable_from_home"]))
         ep_reach_rate = (cleared_reach / n_reach) if n_reach else 0.0
         print(f'  steps taken      : {step + 1}')
         print(f'  oranges cleared  : {cleared}/{n_oranges_this_ep} overall '
@@ -186,8 +192,11 @@ def main():
     front_rate = (front_cleared / front_total) if front_total else 0.0
     print(f'    FRONT-180 (accessible, robot-facing): {front_cleared}/{front_total} '
           f'= {100 * front_rate:.0f}%   [the REAL accessible-side metric]')
-    print(f'    OCCLUSION: reachable-from-home : {total_reach}/{total_oranges} '
-          f'= {100 * reachable_from_home_frac:.0f}%   [pinned ~100% by spawn gate -- ignore]')
+    print(f'    REACHABLE SHARE (census)       : {total_reach}/{total_oranges} '
+          f'= {100 * reachable_from_home_frac:.0f}%   [workspace+IK+wood-clear; the '
+          f'per-reachable denominator; offline prediction ~50%]')
+    print(f'    census false negatives         : {sum(census_missed)} picked fruit the '
+          f'census called unreachable   [should be ~0]')
     dr_rate = (defer_return_total / picked_total) if picked_total else 0.0
     print(f'    DEFER-AND-RETURN (deferred->picked): {defer_return_total}/{picked_total} '
           f'= {100 * dr_rate:.0f}% of picked fruit   [the REAL foresight metric]')

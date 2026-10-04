@@ -74,6 +74,27 @@ The old rules tagged both blocker types `blocked` and revived them after any pic
 
 **Verification.** `check_failure_handling.py` rewritten for the new semantics: 32 checks pass. The real `_access` code on 300 sampled trees reproduces 47% / 49% / 3%, with selectable fruit identical to accessible fruit. Cost: 57 ms mean, 134 ms max per decision.
 
+## Addendum 2: after the first sanity run in Gazebo
+
+**Trunk.** Reverted the "trunk ends above the top scaffold" cut, which looked like a stump in Gazebo. `TRUNK_HEIGHT_RANGE` is back to the original (1.2, 1.4). So that the taller trunk doesn't lift the canopy out of reach, scaffold insertion is now an **absolute** height, `PRIMARY_INSERTION_Z_RANGE = (0.40, 0.88)` m above the platform. That's where the scaffolds sat in the verified geometry. It used to be a fraction (0.40–0.68) of trunk height. Offline re-check (300 trees): fruit 0.45–0.90 m, 12.2 per tree, 53% with a usable pose, symmetric left/right, 4% blocked only by fruit. Essentially unchanged.
+
+**Spawn order** is parent before child again: trunk → each scaffold and its laterals → fruit. Fruit come after all the wood because the fair 20-fruit allocation needs every lateral first. Teardown stays fruit → laterals → scaffolds → trunk.
+
+**`sanity_full_tree.py`.** The reachable-share line no longer says "pinned ~100%, ignore". It's now the per-reachable denominator. A new line counts **census false negatives**: picked fruit the census called unreachable.
+
+**Sanity results (10 episodes, masked-random low level, base env, Gazebo).**
+
+| metric | value |
+|---|---|
+| per-reachable clearance | **55/57 = 96%** |
+| per-total clearance | 56/113 = 50% |
+| front-180 clearance | 93% |
+| reachable share (census) | 50% (offline prediction ~50%) |
+| fruit / scaffolds per tree | 8–15 / 3–5 |
+| pose attempts: success / plan-fail / infeasible / collision | 52% / **47%** / 1% / 0% |
+| forced skips | 37% of steps (unreachable fruit, which the base env still targets; masked in the hierarchical env) |
+| picked but census said unreachable | 1 (56 picked vs 55 reachable-and-picked) |
+
 ## Next
 
 1. **User:** rebuild, then `sanity_full_tree.py` and `run_hier_experiments.py --smoke`. Check reset time with ~15 rigid objects, that picks happen on the left side, the reachable-from-home %, plus everything listed in the 10-02 log.

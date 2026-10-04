@@ -108,12 +108,11 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
     # Rigid (collision) = trunk, scaffolds, laterals. Thin fruiting twigs and
     # leaves flex in reality -> not rigid obstacles (twig folded into the stem
     # offset; leaves belong to the perception model).
-    TRUNK_HEIGHT_RANGE  = (1.0, 1.3)      # TREE HEIGHT scale, capped at 1.3 m above the
-                                          # platform (dwarf/mini citrus). Scaffolds emerge
-                                          # in PRIMARY_SCAFFOLD_BAND of it; the VISIBLE trunk
-                                          # then ends TRUNK_TOP_MARGIN above the highest
-                                          # scaffold (no bare pole above the canopy).
-    TRUNK_TOP_MARGIN    = 0.08
+    TRUNK_HEIGHT_RANGE  = (1.2, 1.4)      # full trunk height above the platform (original
+                                          # range; a 1.0-1.3 m trunk cut at the top scaffold
+                                          # looked like a stump -- reverted 2026-10-04).
+                                          # Independent of the canopy height: scaffolds use
+                                          # the ABSOLUTE PRIMARY_INSERTION_Z_RANGE below.
     TRUNK_RADIUS_RANGE  = (0.03, 0.05)    # narrowed -- 0.04-0.08 looked too thick in practice
     # Tree stands DIRECTLY IN FRONT of the robot along +y (the robot's own
     # forward/reach axis in this sim -- confirmed against Gazebo). x is a small
@@ -173,12 +172,13 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
                                             # (was 2-3, taken from web images, robot-facing fan)
     PRIMARY_AZIM_JITTER_DEG = 20.0          # scaffolds EVENLY spaced around 360 deg
                                             # (random phase per tree) +/- this jitter
-    PRIMARY_SCAFFOLD_BAND  = (0.40, 0.68)   # fraction of trunk height where primaries emerge
-                                            # (~0.48-0.95 m absolute -- a WIDE spread from a
-                                            # low reachable band up to near the reach limit).
-                                            # NOTE: the high end is mostly UNREACHABLE, so
-                                            # expect fewer reachable fruit + more reach-retries
-                                            # (slower resets); canopy-HEIGHT knob for comparisons.
+    PRIMARY_INSERTION_Z_RANGE = (0.40, 0.88)  # ABSOLUTE height (m above the platform) where
+                                            # scaffolds leave the trunk = the canopy-height knob.
+                                            # Absolute (was a fraction of trunk height) so trunk
+                                            # height and canopy height vary independently, and
+                                            # it is directly measurable on a real tree (lowest /
+                                            # highest scaffold). 0.40-0.88 = where scaffolds sat
+                                            # in the verified 2026-10-04 geometry.
     PRIMARY_LENGTH_RANGE   = (0.38, 0.55)
     PRIMARY_RADIUS         = 0.020          # thicker than feeder branches
     PRIMARY_TILT_RANGE_DEG = (50.0, 72.0)   # from vertical -- reach back toward the robot
@@ -600,7 +600,8 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
             # branches reported.
             self._teardown_previous()
 
-            if not self._place_trunk(spawn=False):
+            # parent before child: trunk -> each scaffold then its laterals -> fruit
+            if not self._place_trunk():
                 continue   # trunk itself failed placement -- retry whole tree
 
             n_primary = int(self.np_random.integers(
@@ -621,19 +622,6 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
                     feeder = self._place_feeder_branch(primary, len(self.branches))
                     if feeder is not None:
                         self.branches.append(feeder)
-
-            # visible trunk ends just above the highest scaffold (dwarf citrus: the
-            # trunk divides into scaffolds; no bare pole above the canopy)
-            if self.primary_branches:
-                top_z = max(float(p["insertion"][2]) for p in self.primary_branches) \
-                    + self.TRUNK_TOP_MARGIN
-                h = min(top_z - float(self.trunk["base"][2]), self.trunk["height"])
-                self.trunk["height"] = h
-                self.trunk["top"] = self.trunk["base"] + np.array([0.0, 0.0, h], dtype=np.float32)
-            if not self._spawn_trunk(self.trunk["name"], self.trunk["base"],
-                                     self.trunk["height"], self.trunk["radius"]):
-                continue
-            self.trunk["spawned"] = True
 
             # 2) FRUIT: draw a count per lateral; if the tree exceeds MAX_TOTAL_FRUIT,
             #    remove fruit at random, keeping >= 1 per lateral where possible (so
@@ -896,8 +884,9 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         length = float(self.np_random.uniform(*self.PRIMARY_LENGTH_RANGE))
 
         for attempt in range(40):
-            frac = self.np_random.uniform(*self.PRIMARY_SCAFFOLD_BAND)
-            insertion_z = trunk["base"][2] + frac * trunk["height"]
+            insertion_z = trunk["base"][2] + min(
+                float(self.np_random.uniform(*self.PRIMARY_INSERTION_Z_RANGE)),
+                trunk["height"] - 0.05)              # never above the trunk top
 
             # Scaffolds EVENLY spaced around the full 360 deg (as trees grow and
             # citrus is trained), with a random per-tree phase and small jitter --
