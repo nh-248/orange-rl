@@ -386,18 +386,24 @@ class ClusterOrangeApproachEnv(gym.Env):
         ]).astype(np.float32)
 
     # ── Geometry (unchanged) ─────────────────────────────────────
+    def _approach_azimuths(self):
+        """The 4 horizontal approach directions (rad) for the current target, in the
+        order of poses 0-3 (repeated for the +0.10 m and -0.10 m rings). Base: FIXED in
+        the robot frame (0, 90, 180, 270 deg). The full-tree env can override this with
+        tree-relative directions (APPROACH_FRAME)."""
+        return [k * np.pi / 2 for k in range(4)]
+
     def _get_candidate_pose(self, action_index):
         approach_dist = 0.22
-        poses_per_ring = 4
-        angle_step = 2 * np.pi / poses_per_ring
+        az = self._approach_azimuths()
         if action_index < 4:
-            angle = angle_step * action_index
+            angle = az[action_index]
             pose_z = self.orange_position[2]
         elif action_index < 8:
-            angle = angle_step * (action_index - 4)
+            angle = az[action_index - 4]
             pose_z = self.orange_position[2] + 0.10
         else:
-            angle = angle_step * (action_index - 8)
+            angle = az[action_index - 8]
             pose_z = self.orange_position[2] - 0.10
         pose_x = self.orange_position[0] + approach_dist * np.cos(angle)
         pose_y = self.orange_position[1] + approach_dist * np.sin(angle)

@@ -73,11 +73,14 @@ def main():
             if np.linalg.norm(fruit - SHOULDER) > UR5E_REACH:
                 continue
             e.target_idx, e.orange_position = i, o["pos"].astype(np.float32)
-            if not checked:       # the 'world' variant must reproduce the env exactly
-                env_c = [e._get_candidate_pose(k) for k in range(12)]
-                mine = candidates(e, fruit, azims_for("world", fruit, txy))
-                assert all(np.allclose(x, y, atol=1e-5) for x, y in zip(env_c, mine)), \
-                    "candidate geometry does not match the env"
+            if not checked:       # every variant must reproduce the env's own geometry
+                for frame, var in (("world", "world"), ("outward", "outward"), ("outbot", "out+bot")):
+                    e.APPROACH_FRAME = frame
+                    env_c = [e._get_candidate_pose(k) for k in range(12)]
+                    mine = candidates(e, fruit, azims_for(var, fruit, txy))
+                    assert all(np.allclose(x, y, atol=1e-5) for x, y in zip(env_c, mine)), \
+                        f"candidate geometry ({frame}) does not match the env"
+                e.APPROACH_FRAME = "world"
                 checked = True
             r_fruit = np.linalg.norm(fruit[:2] - txy)
             for v in variants:

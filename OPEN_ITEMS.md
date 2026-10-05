@@ -41,9 +41,10 @@ ranges in `cluster_full_tree_env.py` if the tree falls outside.
   two-stage PARKED (no success gain, +27% motion time); PLANNER_ID = RRTConnect; deposit-pose
   validity check + regeneration added. NEXT: rebuild + `--quick` (direct) -> read the
   "deposit start state" lines and the INSIDE vs OUTSIDE success split.
-  RESULT (15 trees): inside approaches solvable 52% vs outside 81% (~3.6 SE) -> decide between
-  masking inside approaches (quick, keeps action meaning) and tree-relative directions
-  (more options; changes the low level's actions -> with the LL retrain). RRTConnect confirmed.
+  RESULT (15 trees): inside approaches solvable 52% vs outside 81% (~3.6 SE). RRTConnect confirmed.
+  DECIDED: test tree-relative directions -- `planner_benchmark.py --trees 15 --planners
+  RRTConnectkConfigDefault --approach-frame outbot` vs the world-frame run (69%). If better ->
+  set APPROACH_FRAME and retrain the low level with it. Fallbacks pinned below.
 - 📌 Real robot: same OMPL resolution (0.001) and RRTConnect on the real picker (now RRT* 15 s);
   revisit the two-stage approach there (its ~11-12 cm clearance margin may matter on a real tree).
 - Planner benchmark on the current tree (before the overnight budget calibration).
@@ -52,6 +53,20 @@ ranges in `cluster_full_tree_env.py` if the tree falls outside.
 - Full baseline eval -> set `TIME_BUDGET_S`.
 - Perception stack (offline first; camera-placement study).
 - Retrain the low level once the env is final (+ time-discounted LL).
+
+### 📌 Fallback options for trunk-side approaches (pinned 2026-10-05)
+Chosen first: TREE-RELATIVE approach directions (`APPROACH_FRAME`, benchmark first). If they
+don't deliver, or as complements, the alternatives discussed:
+1. **Hard mask** -- trunk-side approaches (pre-grasp closer to the trunk axis than the fruit)
+   always forbidden. Simplest; loses a fallback that plans ~52% of the time.
+2. **Outside-first fallback** -- trunk-side approaches masked WHILE any outside approach is
+   still available; allowed once the outside ones are infeasible / have failed (reuses the
+   failed-pose masking). Keeps every fruit reachable, no extra learning burden.
+3. **Let the low level learn it** -- no mask; give it the information it currently lacks
+   (it does not know where the trunk is): a per-pose "trunk-side" flag (12 values) or the
+   fruit's position relative to the trunk axis (2-3 values) in its observation. Principled,
+   but slower to learn and it pays for 52%-odds attempts while learning.
+All need the trunk position (real robot: measure the pot centre, or estimate from depth).
 
 ### 📌 To evaluate later: stronger low -> high feedback (pinned 2026-10-04)
 What the high level still cannot see is PLANNABILITY (MoveIt fails on ~45-52% of pose

@@ -85,3 +85,12 @@ Two causes:
 - **Planner settled: RRTConnect.** Same success, fastest plans, best expected time per pick, and the only planner with zero recheck collisions (EST returned one colliding path, even at 0.001).
 - **Approach direction matters.** Problems solvable at all: **outside 71/88 (81%) vs inside (trunk side) 28/54 (52%)**. That's a 29-point gap, ~3.6 standard errors at the problem level. 38% of sampled problems were inside approaches. With world-fixed azimuths, approaches from the trunk side are about **2.5× as likely to be unplannable** (48% vs 19%).
 - 0% self-rejections across all 15 trees: the deposit-pose check holds.
+
+## Addendum 3: tree-relative approach directions (setting added, default unchanged)
+
+- `ClusterOrangeApproachEnv._approach_azimuths()`: the 4 approach directions now come from this one method (base: world-fixed 0/90/180/270°, identical to before).
+- `ClusterFullTreeEnv.APPROACH_FRAME`: `"world"` (default, unchanged), `"outward"` (fan centred on trunk → fruit) or `"outbot"` (fan centred halfway between outward and fruit → robot). Fan `APPROACH_FAN_DEG = (-67.5, -22.5, 22.5, 67.5)`; same 3 heights. Masks, census and high-level accessibility all use `_get_candidate_pose`, so they follow the frame automatically.
+- **A frame other than `world` changes what the low level's 12 actions mean** → adopt it together with the low-level retrain.
+- `planner_benchmark.py --approach-frame world|outward|outbot`; the CSV name carries the frame.
+- `compare_approach_frames.py` now asserts the env reproduces its geometry for all three frames: OK.
+- The fallback options (hard mask, outside-first fallback, letting the low level learn) are pinned in OPEN_ITEMS.md.

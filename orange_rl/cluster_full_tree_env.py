@@ -169,6 +169,19 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
                                 # rescales its planned duration to REAL_VEL_SCALE
     REAL_VEL_SCALE   = 0.1      # real picker's max_velocity_scaling_factor
     APPROACH_VEL     = 0.5      # sim velocity/acceleration scaling of approach + retreat
+
+    # ── APPROACH DIRECTION FRAME (2026-10-05) ──
+    # 'world'  : the 4 approach azimuths fixed in the robot frame (+x, +y, -x, -y) for every
+    #            fruit -> ~45% of candidates come from the TRUNK side (gripper between fruit
+    #            and trunk), which planned at 52% vs 81% from outside (15-tree benchmark).
+    # 'outward': a fan centred on the direction from the trunk axis through the fruit.
+    # 'outbot' : a fan centred halfway between 'outward' and 'from the fruit toward the
+    #            robot' (best offline: most usable candidates, 13% trunk-side).
+    # Fan offsets APPROACH_FAN_DEG around the centre; same 3 heights as before. Changing the
+    # frame changes what the low level's 12 actions MEAN -> retrain the low level with it.
+    # Needs the trunk position (real robot: measure the pot centre, or estimate from depth).
+    APPROACH_FRAME   = "world"      # default unchanged until the Gazebo benchmark decides
+    APPROACH_FAN_DEG = (-67.5, -22.5, 22.5, 67.5)
     CART_MAX_STEP    = 0.01     # m between Cartesian waypoints (collision-checked each)
     CART_MIN_FRACTION = 0.99    # Cartesian move counts only if (almost) all of it is feasible
 
@@ -302,6 +315,22 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         # census AFTER the deposit pose is known: it seeds IK from home AND deposit
         self._census_reachable_from_home()
         return obs, info
+
+    def _approach_azimuths(self):
+        """Approach directions for the current target per APPROACH_FRAME (see constants)."""
+        if (self.APPROACH_FRAME == "world" or self.trunk is None
+                or self.orange_position is None):
+            return super()._approach_azimuths()
+        f = np.asarray(self.orange_position, dtype=float)
+        t = np.asarray(self.trunk["base"], dtype=float)
+        centre = np.arctan2(f[1] - t[1], f[0] - t[0])            # outward from the trunk
+        if self.APPROACH_FRAME == "outbot":
+            to_robot = np.arctan2(-f[1], -f[0])                    # robot base at the origin
+            centre = np.arctan2(np.sin(centre) + np.sin(to_robot),
+                                np.cos(centre) + np.cos(to_robot))
+        elif self.APPROACH_FRAME != "outward":
+            raise ValueError(f"unknown APPROACH_FRAME {self.APPROACH_FRAME!r}")
+        return [centre + np.deg2rad(d) for d in self.APPROACH_FAN_DEG]
 
     def _census_ik_mask(self):
         """TWO-SEED IK for the current target (census only). Per approach: skip IK if
