@@ -94,3 +94,27 @@ Two causes:
 - `planner_benchmark.py --approach-frame world|outward|outbot`; the CSV name carries the frame.
 - `compare_approach_frames.py` now asserts the env reproduces its geometry for all three frames: OK.
 - The fallback options (hard mask, outside-first fallback, letting the low level learn) are pinned in OPEN_ITEMS.md.
+
+## Addendum 4: tree-relative directions benchmarked: worse as implemented
+
+15 trees, RRTConnect, `--approach-frame outbot` vs the world-frame run:
+
+| frame | success | timeout | E[s]/pick | motion s (real) | median joint path |
+|---|---|---|---|---|---|
+| world | **69%** | 30% | **20.9** | 19.0 | **4.3 rad** |
+| outbot | 56% | 44% | 29.8 | 26.6 | 10.4 rad |
+
+By approach slot:
+- **World:** from the robot side (−y) 79% / 3.7 rad; from the sides 64–72% / 4.2–6.0 rad; from behind (+y) 22% / 9.4 rad.
+- **Outbot:** every fan slot has long paths (median 6.7–12.1 rad), including the central slots that point roughly at the robot.
+
+Trunk-side approaches are still worse in both frames (outbot: 43% vs 61%).
+
+**Likely cause: the gripper ROLL convention, not the directions.** `_get_approach_orientation` uses the minimal rotation from +z onto the approach line, so the roll about the approach axis depends on the azimuth:
+- approaches along ±y: tool x horizontal (fingers close sideways);
+- approaches along ±x: tool x vertical;
+- diagonal approaches: tilted in between.
+
+The 2FG7's fingers close along its base_link x (`onrobot_2fg7.xacro`, prismatic axes ±x). Diagonal approaches therefore demand arbitrary wrist rolls, hence the long joint paths, more timeouts and longer motions. Note that the real picker's frontal orientation (−0.7071, 0, 0, 0.7071) keeps tool x horizontal.
+
+**Decision:** keep `APPROACH_FRAME = "world"`. Next test: a roll convention that keeps the fingers horizontal for every approach direction, benchmarked for both frames.
