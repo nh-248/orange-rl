@@ -354,12 +354,33 @@ def make_problems(env, rng, per_fruit, max_per_tree, mode, cart_client, vel):
                     n_cart_fail += 1
                     continue
             cands.append((k, list(goal), cart_s))
+        # INSIDE = the pre-grasp lies closer to the trunk axis than the fruit, i.e. the
+        # approach comes from the trunk side, through the canopy (world-fixed azimuths
+        # produce ~45% of these, compare_approach_frames.py)
+        txy = np.asarray(env.trunk["base"][:2], dtype=float) if env.trunk is not None else None
+        r_fruit = np.linalg.norm(o["pos"][:2] - txy) if txy is not None else 0.0
         for j in rng.permutation(len(cands))[:per_fruit]:
+            pose = env._get_candidate_pose(cands[j][0])
+            inside = bool(txy is not None and np.linalg.norm(np.asarray(pose[:2]) - txy) < r_fruit)
             probs.append(dict(fruit=i, pose=cands[j][0], start=list(start), goal=cands[j][1],
-                              cart_s=cands[j][2]))
+                              cart_s=cands[j][2], inside=inside))
     env.target_idx = env.orange_position = None
     rng.shuffle(probs)
     return probs[:max_per_tree], n_cart_fail
+
+
+def print_inside_split(rows):
+    """Planning success for approaches from INSIDE the canopy (trunk side) vs OUTSIDE,
+    all planners pooled -- tests whether world-fixed approach directions are the problem."""
+    if not rows or "inside" not in rows[0]:
+        return
+    for label, flag in (("from OUTSIDE the canopy", False), ("from INSIDE (trunk side)", True)):
+        rs = [r for r in rows if bool(r["inside"]) == flag]
+        if rs:
+            ok = sum(1 for r in rs if r["success"])
+            probs = {(r.get("tree"), r.get("problem")) for r in rs}
+            print(f"  approaches {label:<26}: {len(probs):>3} problems, planning success "
+                  f"{100 * ok / len(rs):.0f}% of {len(rs)} calls")
 
 
 def print_summary(summ, a, n_calls, header):
@@ -416,14 +437,16 @@ def main():
                     help="also require clearance p10 >= --min-clearance for eligibility "
                          "(off by default: the capsule clearance is an approximation)")
     ap.add_argument("--from-csv", help="re-summarize an existing benchmark CSV (no planning)")
-    ap.add_argument("--mode", choices=["two_stage", "direct"], default="two_stage",
-                    help="two_stage = plan to a stand-off then straight Cartesian in (as the env "
-                         "executes); direct = plan straight to the pre-grasp (old behaviour)")
+    ap.add_argument("--mode", choices=["two_stage", "direct"], default="direct",
+                    help="direct = plan straight to the pre-grasp (as the env executes, "
+                         "TWO_STAGE=False); two_stage = plan to a stand-off then straight in")
     a = ap.parse_args()
     if a.from_csv:
         from orange_rl.plot_planner_benchmark import load
-        print_summary(summarize(load(a.from_csv), a.min_clearance, a.gate_clearance), a,
-                      n_calls=sum(1 for _ in open(a.from_csv)) - 1, header=a.from_csv)
+        rows = load(a.from_csv)
+        print_summary(summarize(rows, a.min_clearance, a.gate_clearance), a,
+                      n_calls=len(rows), header=a.from_csv)
+        print_inside_split(rows)
         return
     if a.quick:
         a.trees, a.repeats = 3, 1
@@ -460,6 +483,9 @@ def main():
         probs, n_cart_fail = make_problems(env, rng, a.per_fruit, a.max_problems_per_tree,
                                            a.mode, cart_client, a.vel)
         n_cart_fail_total += n_cart_fail
+        dep_ok = env._goal_config_valid(env._deposit_joints)
+        print(f"[tree {t + 1}/{a.trees}] deposit start state {'free' if dep_ok else 'BLOCKED'} "
+              f"(layouts regenerated for blocking it so far: {getattr(env, '_deposit_blocked', 0)})")
         print(f"[tree {t + 1}/{a.trees}] {len(env.oranges)} fruit, {len(probs)} problems"
               + (f", {n_cart_fail} approaches dropped (straight-in move infeasible)"
                  if a.mode == "two_stage" else "")
@@ -487,7 +513,7 @@ def main():
                 rows.append(dict(tree=t, problem=pi, fruit=pr["fruit"], pose=pr["pose"],
                                  planner=pl, time_limit=tl, repeat=rep, success=bool(ok),
                                  error_code=int(code), plan_s=plan_s, traj_s=traj_s,
-                                 cart_s=pr["cart_s"],
+                                 cart_s=pr["cart_s"], inside=pr["inside"],
                                  traj_real_s=(traj_s + pr["cart_s"]) * real_scale,
                                  path_len=path_length(wps) if ok else np.nan,
                                  collides=bool(collides), clearance=clr))
@@ -514,6 +540,7 @@ def main():
     if a.mode == "two_stage":
         print(f"approaches dropped because the straight-in Cartesian move was infeasible: "
               f"{n_cart_fail_total} (planner-independent)")
+    print_inside_split(rows)
     print(f"raw: {raw}")
     print(f"tensorboard: tensorboard --logdir {os.path.dirname(tb_root)}")
     print(f"figure:      python3 {os.path.join(os.path.dirname(os.path.abspath(__file__)), 'plot_planner_benchmark.py')} {raw}")

@@ -37,11 +37,13 @@ ranges in `cluster_full_tree_env.py` if the tree falls outside.
 
 ## Pending (Claude)
 
-- **Quick benchmark (2026-10-04) found the bottleneck is the problems, not the planner.**
-  DONE 2026-10-05 (see CHANGELOG_2026-10-05.md): (a) `longest_valid_segment_fraction` 0.005 ->
-  0.001; (b) two-stage approach. TO VERIFY in Gazebo: rebuild orange_rl + ur_moveit_config,
-  restart MoveIt, `--quick --mode direct`, `--quick` (two-stage), sanity -> THEN full benchmark.
-- 📌 Real robot: mirror both on the real picker (same OMPL resolution; stand-off + straight-in).
+- 2026-10-05 (CHANGELOG_2026-10-05.md): finer collision checking KEPT (0 recheck collisions);
+  two-stage PARKED (no success gain, +27% motion time); PLANNER_ID = RRTConnect; deposit-pose
+  validity check + regeneration added. NEXT: rebuild + `--quick` (direct) -> read the
+  "deposit start state" lines and the INSIDE vs OUTSIDE success split.
+  If inside approaches plan much worse -> tree-relative approach directions (with LL retrain).
+- 📌 Real robot: same OMPL resolution (0.001) and RRTConnect on the real picker (now RRT* 15 s);
+  revisit the two-stage approach there (its ~11-12 cm clearance margin may matter on a real tree).
 - Planner benchmark on the current tree (before the overnight budget calibration).
   Script ready: `orange_rl/planner_benchmark.py` (`--quick` first, then full). Then set
   `PLANNER_ID` / `PLANNING_TIME` in `cluster_orange_approach_env.py` AND on the real picker.

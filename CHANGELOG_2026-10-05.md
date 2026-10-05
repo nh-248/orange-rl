@@ -41,6 +41,33 @@ Two causes:
 
 **Offline checks:** new `check_two_stage.py` (14 pass: geometry, execution flow and timing, retreat, time model). `check_failure_handling.py` runs single-stage (its stub poses are artificial): 38 pass. `check_planner_benchmark.py`: 13 pass. `check_learner_fixes.py`: pass.
 
+## Addendum: results of the Gazebo checks, and follow-up changes
+
+**Results.**
+- **Finer checking (0.001), direct mode:** recheck collisions 12–25% → **0%**; MoveIt self-rejections 27–32% → 10–20%; success 27–36% → 40%.
+- **Two-stage:** success unchanged at **40%**. Sanity pose-attempt success 51% → 38%, per-reachable 96% → 89%. Motion time about **+27% per pick** (RRTConnect 19.7 → 25.1 s at real speed). Its only benefit is clearance (median ~11–12 cm vs ~2 cm).
+- **Planners:** all solved the same problems. RRTConnect had the fastest successful plans (0.07 s) and the best expected time per pick in both modes.
+- **Tree 3 of 3: no problem solvable in either mode.** Suspected cause: the tree blocking the arm at its **deposit pose**, which is the start of every plan.
+
+**Changes.**
+- `TWO_STAGE = False` (code kept; revisit on the real robot for its clearance margin).
+- `PLANNER_ID = "RRTConnectkConfigDefault"`. Use the same on the real picker, which currently runs RRT* with 15 s, i.e. ~15 s of planning per pick.
+- **Deposit pose:**
+  - its IK is now solved inside `_spawn_cluster`, right after teardown, with **no tree in the scene**. A tree can no longer make it fail and disable the deposit for a whole run;
+  - every new layout is checked with `/check_state_validity` at the deposit configuration and **regenerated if the tree blocks it**, as for the home pose. `_deposit_blocked` counts these;
+  - the benchmark prints "deposit start state free/BLOCKED" per tree. Offline stub test: the IK is solved once with 0 branches present, and 2 blocked layouts lead to 2 regenerations.
+- **Benchmark:** `--mode` now defaults to `direct` (matches the env). Each problem records `inside` (the pre-grasp is closer to the trunk axis than the fruit, i.e. the approach comes from the trunk side), and the summary prints planning success **inside vs outside**.
+
+**Global vs local approach directions** (`offline_checks/compare_approach_frames.py`, 200 trees, 939 in-reach fruit, geometry only):
+
+| directions | from inside canopy | usable cands | usable / fruit | fruit ≥1 usable (from outside) | fruit ≥1 free of fruit |
+|---|---|---|---|---|---|
+| world-fixed (today) | **45%** | 70% | 8.4 | 96% (96%) | 94% |
+| outward fan | 0% | 75% | 9.0 | 96% (96%) | 88% |
+| outward + robot fan | 13% | 81% | 9.8 | 96% (96%) | 91% |
+
+45% of today's candidates come from the trunk side. Coverage is *not* the issue, though: 96% of in-reach fruit already have a usable approach from outside. Local frames add options but not coverage. **Decisive test:** the next benchmark's inside/outside success split. If inside approaches plan far worse, switching to tree-relative directions (a low-level action change, with the low-level retrain) is justified.
+
 ## To verify in Gazebo
 
 1. Rebuild **both** packages and **restart MoveIt**, because the OMPL config is read at launch.

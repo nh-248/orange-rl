@@ -35,6 +35,7 @@ def make_env(seed):
     e.trunk, e.primary_branches, e.branches, e.oranges = None, [], [], []
     e._node, e.target_idx, e.orange_position, e.N_POSES = _Node(), None, None, 12
     e.BRANCH_LENGTH, e.BRANCH_RADIUS = 0.26, 0.010
+    e.DEPOSIT_ENABLED = False          # no MoveIt offline: skip deposit IK / validity check
     e.attempts = 0
     def teardown():
         e.attempts += 1

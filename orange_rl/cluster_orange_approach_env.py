@@ -87,7 +87,10 @@ class ClusterOrangeApproachEnv(gym.Env):
 
     # ── motion planning (shared by approach + deposit moves; the planner benchmark
     #    picks these, then the SAME values go on the real picker) ──
-    PLANNER_ID        = "ESTkConfigDefault"
+    # RRTConnect (2026-10-05, planner benchmark): all planners solved the same problems; it
+    # had the fastest successful plans (0.07 s) and the best expected time per pick in both
+    # modes. RRT* always spends the full limit. Use the same on the real picker.
+    PLANNER_ID        = "RRTConnectkConfigDefault"
     PLANNING_ATTEMPTS = 3
     PLANNING_TIME     = 4.0      # s (allowed_planning_time)
 

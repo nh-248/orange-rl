@@ -722,6 +722,13 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
             # branches reported.
             self._teardown_previous()
 
+            # Deposit-pose IK solved ONCE, here, while NO tree is in the planning scene
+            # (arm at home, just reset) -- so a tree can never make it fail and disable the
+            # deposit for the whole run. Each tree is then checked against it below.
+            if self.DEPOSIT_ENABLED and getattr(self, "_deposit_joints", None) is None:
+                self._deposit_joints = self._solve_ik_seeded(
+                    self.DEPOSIT_TOOL0, *self.DEPOSIT_QUAT, timeout_sec=1.0, log_debug=False)
+
             # parent before child: trunk -> each scaffold then its laterals -> fruit
             if not self._place_trunk():
                 continue   # trunk itself failed placement -- retry whole tree
@@ -765,6 +772,18 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
                 self._node.get_logger().warn(
                     f'tree attempt {tree_attempt + 1}/{MAX_TREE_ATTEMPTS}: home pose '
                     f'in collision with the placed tree -- regenerating whole layout')
+                continue
+
+            # DEPOSIT POSE must be free too: every attempt after the first starts there, so
+            # a branch through the arm's deposit configuration made EVERY plan from it fail
+            # (planner benchmark 2026-10-05: one tree 0/9 solvable in both modes). The basket
+            # keep-out box protects the basket, not the arm above it.
+            if (self.DEPOSIT_ENABLED and getattr(self, "_deposit_joints", None) is not None
+                    and not self._goal_config_valid(self._deposit_joints)):
+                self._deposit_blocked = getattr(self, "_deposit_blocked", 0) + 1
+                self._node.get_logger().warn(
+                    f'tree attempt {tree_attempt + 1}/{MAX_TREE_ATTEMPTS}: tree blocks the '
+                    f'arm at the DEPOSIT pose -- regenerating whole layout')
                 continue
 
             # RETRY-ON-ZERO: a home-safe layout that nonetheless bore no fruit

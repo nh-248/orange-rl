@@ -38,7 +38,8 @@ def load(path):
                 planner=r["planner"], time_limit=float(r["time_limit"]),
                 success=r["success"] == "True", collides=r["collides"] == "True",
                 plan_s=float(r["plan_s"]), traj_real_s=float(r["traj_real_s"]),
-                path_len=float(r["path_len"]), clearance=float(r["clearance"])))
+                path_len=float(r["path_len"]), clearance=float(r["clearance"]),
+                **({"inside": r["inside"] == "True"} if "inside" in r else {})))
     return rows
 
 

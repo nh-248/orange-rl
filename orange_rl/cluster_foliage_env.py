@@ -547,7 +547,11 @@ class ClusterFoliageEnv(ClusterOrangeApproachEnv):
     # (outside the canopy), then move straight in (Cartesian) along the corridor that the
     # mask has already checked. The corridor therefore starts at the stand-off point, and
     # the stand-off must itself be inside the workspace.
-    TWO_STAGE     = True
+    # PARKED 2026-10-05 (False): in Gazebo it did not raise planning success (benchmark 40%
+    # both ways), lowered sanity pose-attempt success (51% -> 38%) and cost ~+27% motion
+    # time per pick (two stops + slow straight-line move). Its one benefit -- ~11-12 cm
+    # median clearance vs ~2 cm -- may matter on the REAL tree; revisit there.
+    TWO_STAGE     = False
     STANDOFF_DIST = 0.15       # m, stand-off -> pre-grasp distance along the approach line
 
     def _standoff_point(self, pose):
