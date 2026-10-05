@@ -41,7 +41,9 @@ ranges in `cluster_full_tree_env.py` if the tree falls outside.
   two-stage PARKED (no success gain, +27% motion time); PLANNER_ID = RRTConnect; deposit-pose
   validity check + regeneration added. NEXT: rebuild + `--quick` (direct) -> read the
   "deposit start state" lines and the INSIDE vs OUTSIDE success split.
-  If inside approaches plan much worse -> tree-relative approach directions (with LL retrain).
+  RESULT (15 trees): inside approaches solvable 52% vs outside 81% (~3.6 SE) -> decide between
+  masking inside approaches (quick, keeps action meaning) and tree-relative directions
+  (more options; changes the low level's actions -> with the LL retrain). RRTConnect confirmed.
 - 📌 Real robot: same OMPL resolution (0.001) and RRTConnect on the real picker (now RRT* 15 s);
   revisit the two-stage approach there (its ~11-12 cm clearance margin may matter on a real tree).
 - Planner benchmark on the current tree (before the overnight budget calibration).

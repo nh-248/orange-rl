@@ -74,3 +74,14 @@ Two causes:
 2. Run `planner_benchmark.py --quick --mode direct`. Compare with 4 Oct to isolate the effect of the finer checking: expect fewer −2 rejections and recheck collisions, possibly longer planning.
 3. Run `planner_benchmark.py --quick` (two-stage). Expect far fewer "no path" problems.
 4. Run `sanity_full_tree.py`: it exercises the real two-stage execution and retreat. Watch planning failures per pose attempt, compared with 45–52% before.
+
+## Addendum 2: 15-tree benchmark (direct mode, RRTConnect vs EST, 568 calls, 142 problems)
+
+| planner | success | timeout | invalid | plan s (ok) | motion s (real) | E[s]/pick | collisions |
+|---|---|---|---|---|---|---|---|
+| **RRTConnect** | 69% | 30% | 0% | 0.08 | 19.0 | **20.9** | **0%** |
+| EST | 70% | 30% | 0% | 0.28 | 20.2 | 22.3 | 1% (1 path) |
+
+- **Planner settled: RRTConnect.** Same success, fastest plans, best expected time per pick, and the only planner with zero recheck collisions (EST returned one colliding path, even at 0.001).
+- **Approach direction matters.** Problems solvable at all: **outside 71/88 (81%) vs inside (trunk side) 28/54 (52%)**. That's a 29-point gap, ~3.6 standard errors at the problem level. 38% of sampled problems were inside approaches. With world-fixed azimuths, approaches from the trunk side are about **2.5× as likely to be unplannable** (48% vs 19%).
+- 0% self-rejections across all 15 trees: the deposit-pose check holds.
