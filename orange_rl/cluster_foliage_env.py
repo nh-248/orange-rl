@@ -540,16 +540,40 @@ class ClusterFoliageEnv(ClusterOrangeApproachEnv):
     POSE_MIN_Z     = 0.27      # flange floor margin above the platform surface
     POSE_MIN_RADIAL = 0.10     # flange must not be inside the robot's own column
 
+    # ── TWO-STAGE APPROACH (2026-10-05) ──
+    # Free-space planning straight to a grasp pose INSIDE the canopy failed for ~half of
+    # the approaches (planner benchmark --quick: no path in 4 s for any planner). Instead:
+    # plan in free space to a STAND-OFF pose STANDOFF_DIST back along the approach line
+    # (outside the canopy), then move straight in (Cartesian) along the corridor that the
+    # mask has already checked. The corridor therefore starts at the stand-off point, and
+    # the stand-off must itself be inside the workspace.
+    TWO_STAGE     = True
+    STANDOFF_DIST = 0.15       # m, stand-off -> pre-grasp distance along the approach line
+
+    def _standoff_point(self, pose):
+        """Flange position STANDOFF_DIST back from `pose` along the approach line (away
+        from the current target fruit). Returns `pose` itself if there is no target."""
+        p = np.asarray(pose[:3], dtype=np.float32)
+        if self.orange_position is None:
+            return p
+        d = np.asarray(self.orange_position, dtype=np.float32) - p
+        n = float(np.linalg.norm(d))
+        return p if n < 1e-6 else (p - d / n * self.STANDOFF_DIST).astype(np.float32)
+
     def _pose_in_workspace(self, pose):
         """Cheap SYMMETRIC workspace pre-filter before IK (2026-10-04). Replaces an
         axis-aligned box (x in (0.1, 0.85), |y| < 0.6, z in (0.27, 0.85)) inherited
         from the old foliage layout, whose cluster sat along +x: with the full tree
         along +y it made every pose for fruit left of x ~ -0.12 infeasible, i.e. the
-        whole left half of the canopy was unreachable before IK was even asked."""
-        p = np.asarray(pose[:3], dtype=np.float32)
-        return (p[2] >= self.POSE_MIN_Z
-                and float(np.linalg.norm(p - self.SHOULDER_POS)) <= self.REACH_MAX
-                and float(np.hypot(p[0], p[1])) >= self.POSE_MIN_RADIAL)
+        whole left half of the canopy was unreachable before IK was even asked.
+        With TWO_STAGE, the stand-off point must pass the same test."""
+        pts = [np.asarray(pose[:3], dtype=np.float32)]
+        if self.TWO_STAGE and self.orange_position is not None:
+            pts.append(self._standoff_point(pose))
+        return all(p[2] >= self.POSE_MIN_Z
+                   and float(np.linalg.norm(p - self.SHOULDER_POS)) <= self.REACH_MAX
+                   and float(np.hypot(p[0], p[1])) >= self.POSE_MIN_RADIAL
+                   for p in pts)
 
     def _sample_cluster_centre(self):
         for _ in range(200):

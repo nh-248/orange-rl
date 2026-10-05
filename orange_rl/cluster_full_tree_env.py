@@ -59,7 +59,9 @@ import numpy as np
 import rclpy
 from gazebo_msgs.srv import SpawnEntity, GetModelList
 from moveit_msgs.msg import PlanningScene, CollisionObject, Constraints, JointConstraint
-from moveit_msgs.action import MoveGroup
+from moveit_msgs.action import MoveGroup, ExecuteTrajectory
+from moveit_msgs.srv import GetCartesianPath
+from rclpy.action import ActionClient
 from geometry_msgs.msg import Pose
 from shape_msgs.msg import SolidPrimitive
 
@@ -166,6 +168,9 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
     DEPOSIT_VEL      = 1.0      # SIM-ONLY speed-up of the carry move; the modelled time
                                 # rescales its planned duration to REAL_VEL_SCALE
     REAL_VEL_SCALE   = 0.1      # real picker's max_velocity_scaling_factor
+    APPROACH_VEL     = 0.5      # sim velocity/acceleration scaling of approach + retreat
+    CART_MAX_STEP    = 0.01     # m between Cartesian waypoints (collision-checked each)
+    CART_MIN_FRACTION = 0.99    # Cartesian move counts only if (almost) all of it is feasible
 
     # ── primary (scaffold) branches ──────────────────────────────
     N_PRIMARY_RANGE        = (3, 5)         # citrus is trained to ~3-5 scaffold limbs
@@ -399,17 +404,104 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         return True
 
     def _after_pick(self):
-        """Carry the fruit to the basket: move to the cached deposit configuration, so
-        the next attempt starts there (as on the real rig). Timing is recorded in
+        """Carry the fruit to the basket: (TWO_STAGE) retreat straight back out to the
+        stand-off pose, then move to the cached deposit configuration, so the next
+        attempt starts there (as on the real rig). Timing is recorded in
         self._last_deposit for the high-level SMDP time model."""
         self._last_deposit = None
         if not self.DEPOSIT_ENABLED or getattr(self, "_deposit_joints", None) is None:
             return
+        r_plan, r_traj = 0.0, 0.0
+        stand = getattr(self, "_last_standoff", None)
+        if self.TWO_STAGE and stand is not None:
+            ok_r, r_plan, r_traj = self._cartesian_move(stand[0], stand[1], self.APPROACH_VEL)
+            if not ok_r:
+                r_traj = 0.0
+                self._node.get_logger().warn('retreat to stand-off failed -> planning '
+                                             'to the basket directly')
+        self._last_standoff = None
         ok, plan_s, traj_s = self._move_to_joints(self._deposit_joints, vel=self.DEPOSIT_VEL)
-        self._last_deposit = {"ok": ok, "plan_s": plan_s, "traj_s": traj_s,
-                              "vel": self.DEPOSIT_VEL}
+        self._last_deposit = {"ok": ok, "plan_s": plan_s + r_plan, "traj_s": traj_s,
+                              "vel": self.DEPOSIT_VEL, "retreat_s": r_traj}
         if not ok:
             self._node.get_logger().warn('deposit move failed -> arm stays at pick pose')
+
+    # ── two-stage approach (see ClusterFoliageEnv.TWO_STAGE) ──
+    def _execute_approach(self, pose):
+        """TWO_STAGE: (1) IK for the stand-off pose (same orientation, STANDOFF_DIST back
+        along the approach line), free-space plan + execute to it; (2) straight Cartesian
+        move into the pre-grasp pose along the already-checked corridor. Records timing in
+        self._last_exec: plan_s (both planning steps), traj_s/exec_s (motion actually
+        executed, including the stand-off move when stage 2 then fails)."""
+        if not self.TWO_STAGE:
+            return super()._execute_approach(pose)
+        qx, qy, qz, qw = self._get_approach_orientation(pose)
+        self._last_exec = {"planned": False, "plan_s": 0.0, "traj_s": 0.0, "exec_s": 0.0}
+        stand = self._standoff_point(pose)
+        j_stand = self._solve_ik_seeded(stand, qx, qy, qz, qw, timeout_sec=0.6)
+        if j_stand is None or not self._goal_config_valid(j_stand):
+            return False, False                       # stand-off unreachable -> plan fail
+        self._last_exec["planned"] = True
+        ok1, p1, t1 = self._move_to_joints(j_stand, vel=self.APPROACH_VEL)
+        self._last_exec["plan_s"] += p1
+        if not ok1:
+            return False, False
+        self._last_exec["exec_s"] += t1
+        self._last_exec["traj_s"] += t1
+        self._last_standoff = (stand, (qx, qy, qz, qw))
+        ok2, p2, t2 = self._cartesian_move(pose, (qx, qy, qz, qw), self.APPROACH_VEL)
+        self._last_exec["plan_s"] += p2
+        if ok2:
+            self._last_exec["exec_s"] += t2
+            self._last_exec["traj_s"] += t2
+        return ok2, False
+
+    def _cartesian_move(self, xyz, quat, vel):
+        """Straight-line tool0 move from the CURRENT state to (xyz, quat) via MoveIt's
+        /compute_cartesian_path (collision-checked every CART_MAX_STEP), executed with
+        /execute_trajectory. Returns (success, planning_s, trajectory_s)."""
+        if getattr(self, "_cart_client", None) is None:
+            self._cart_client = self._node.create_client(GetCartesianPath, '/compute_cartesian_path')
+            self._exec_client = ActionClient(self._node, ExecuteTrajectory, '/execute_trajectory')
+        if not self._cart_client.wait_for_service(timeout_sec=3.0):
+            self._node.get_logger().error('/compute_cartesian_path unavailable')
+            return False, 0.0, 0.0
+        req = GetCartesianPath.Request()
+        req.header.frame_id = "base_link"
+        req.header.stamp = self._node.get_clock().now().to_msg()
+        req.group_name, req.link_name = "ur_manipulator", "tool0"
+        p = Pose()
+        p.position.x, p.position.y, p.position.z = (float(v) for v in xyz[:3])
+        p.orientation.x, p.orientation.y, p.orientation.z, p.orientation.w = (float(v) for v in quat)
+        req.waypoints = [p]
+        req.max_step = float(self.CART_MAX_STEP)
+        req.jump_threshold = 0.0
+        req.avoid_collisions = True
+        req.max_velocity_scaling_factor = req.max_acceleration_scaling_factor = float(vel)
+        t0 = time.time()
+        fut = self._cart_client.call_async(req)
+        rclpy.spin_until_future_complete(self._node, fut, timeout_sec=5.0)
+        plan_s = time.time() - t0
+        res = fut.result()
+        if res is None or res.fraction < self.CART_MIN_FRACTION:
+            return False, plan_s, 0.0
+        pts = res.solution.joint_trajectory.points
+        traj_s = (float(pts[-1].time_from_start.sec) + 1e-9 * float(pts[-1].time_from_start.nanosec)
+                  if pts else 0.0)
+        if not self._exec_client.wait_for_server(timeout_sec=3.0):
+            self._node.get_logger().error('/execute_trajectory unavailable')
+            return False, plan_s, 0.0
+        goal = ExecuteTrajectory.Goal()
+        goal.trajectory = res.solution
+        gf = self._exec_client.send_goal_async(goal)
+        rclpy.spin_until_future_complete(self._node, gf, timeout_sec=10.0)
+        gh = gf.result()
+        if gh is None or not gh.accepted:
+            return False, plan_s, 0.0
+        rf = gh.get_result_async()
+        rclpy.spin_until_future_complete(self._node, rf, timeout_sec=traj_s + 15.0)
+        ok = rf.result() is not None and rf.result().result.error_code.val == 1
+        return ok, plan_s, traj_s
 
     def _move_to_joints(self, joints, vel=1.0):
         """Plan + execute a joint-space goal with the shared planner settings.
@@ -1202,7 +1294,9 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         # WRIST_RADIUS first.
         if self.orange_position is None:
             return True
-        a = np.asarray(pose[:3], dtype=np.float32)
+        # TWO_STAGE: the straight Cartesian approach starts at the stand-off point
+        a = (self._standoff_point(pose) if self.TWO_STAGE
+             else np.asarray(pose[:3], dtype=np.float32))
         b = np.asarray(self.orange_position, dtype=np.float32)
         # A fruit is NOT occluded by the primary it hangs from -- skip its own
         # parent primary, else every fruit's own scaffold branch walls it and

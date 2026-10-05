@@ -26,6 +26,10 @@ FRUIT_BLK = {(E, 6): {A}, (E, 7): {A}}                               # fruit in 
 SUCCEED = {(A, 1), (D, 5), (E, 6)}                                   # (fruit, pose) that work
 
 # --- minimal state the real code reads ---
+# The stub poses below are artificial (they encode a pose index in z), so their stand-off
+# points are meaningless: this suite tests sequencing/failure logic with the single-stage
+# approach; the two-stage geometry and execution have their own check_two_stage.py.
+e.TWO_STAGE = False
 e.N_POSES, e.use_ik_mask, e._reach_mode = 12, True, 'proxy'
 e.target_idx, e.orange_position, e.trunk = None, None, None
 e._joint_positions = np.zeros(6, np.float32); e._mask_config = None

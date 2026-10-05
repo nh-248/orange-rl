@@ -173,8 +173,10 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
         return [i for i, o in enumerate(self.oranges[:self.N_MAX_FRUIT]) if not o["picked"]]
 
     def _approach_blockers(self, i, pose, known):
-        """Known fruit (other than i) inside the approach corridor pose -> fruit i."""
-        a = np.asarray(pose[:3], dtype=np.float32)
+        """Known fruit (other than i) inside the approach corridor pose -> fruit i (from
+        the stand-off point with TWO_STAGE; orange_position must be fruit i)."""
+        a = (self._standoff_point(pose) if self.TWO_STAGE
+             else np.asarray(pose[:3], dtype=np.float32))
         b = np.asarray(self.oranges[i]["pos"], dtype=np.float32)
         r = self.WRIST_RADIUS + self.ORANGE_RADIUS
         return {j for j in known if j != i and
@@ -233,13 +235,16 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
         ex = getattr(self, "_last_exec", None)
         if ex is not None and ex.get("planned"):
             dt += float(ex.get("plan_s", 0.0))
-            if picked:
-                dt += float(ex.get("traj_s", 0.0)) * self.REAL_TRAJ_SCALE
+            # motion actually EXECUTED (two-stage: includes the stand-off move even if
+            # the straight-in move then failed); single-stage: only on success
+            moved = ex.get("exec_s", ex.get("traj_s", 0.0) if picked else 0.0)
+            dt += float(moved) * self.REAL_TRAJ_SCALE
         if picked:
             dep = getattr(self, "_last_deposit", None)       # set by _after_pick
             if dep is not None:
                 dt += float(dep["plan_s"]) + \
-                    float(dep["traj_s"]) * float(dep["vel"]) / self.REAL_VEL_SCALE
+                    float(dep["traj_s"]) * float(dep["vel"]) / self.REAL_VEL_SCALE + \
+                    float(dep.get("retreat_s", 0.0)) * self.REAL_TRAJ_SCALE
             else:
                 dt += self.T_DEPOSIT_FALLBACK
             dt += self.T_GRASP_RELEASE

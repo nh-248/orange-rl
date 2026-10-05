@@ -43,7 +43,8 @@ try:        # ROS only needed to RUN the benchmark; the pure helpers (summarize,
     import rclpy
     from moveit_msgs.action import MoveGroup
     from moveit_msgs.msg import Constraints, JointConstraint
-    from moveit_msgs.srv import GetPositionFK
+    from moveit_msgs.srv import GetPositionFK, GetCartesianPath
+    from geometry_msgs.msg import Pose
 except ImportError:                     # pragma: no cover
     rclpy = None
 
@@ -295,10 +296,40 @@ def tree_obstacles(env, target_idx):
     return wood, fruit
 
 
-def make_problems(env, rng, per_fruit, max_per_tree):
-    """Accessible approaches to reachable fruit, goal joints solved from the deposit pose."""
+def cartesian_check(env, client, start_joints, xyz, quat, vel):
+    """Plan-only straight tool0 move from start_joints to (xyz, quat). Returns
+    (feasible, duration_s). Planner-independent (MoveIt's Cartesian interpolation)."""
+    req = GetCartesianPath.Request()
+    req.header.frame_id = "base_link"
+    req.start_state.joint_state.name = list(env.JOINT_NAMES)
+    req.start_state.joint_state.position = [float(q) for q in start_joints]
+    req.group_name, req.link_name = "ur_manipulator", "tool0"
+    p = Pose()
+    p.position.x, p.position.y, p.position.z = (float(v) for v in xyz[:3])
+    p.orientation.x, p.orientation.y, p.orientation.z, p.orientation.w = (float(v) for v in quat)
+    req.waypoints = [p]
+    req.max_step, req.jump_threshold, req.avoid_collisions = float(env.CART_MAX_STEP), 0.0, True
+    req.max_velocity_scaling_factor = req.max_acceleration_scaling_factor = float(vel)
+    fut = client.call_async(req)
+    rclpy.spin_until_future_complete(env._node, fut, timeout_sec=5.0)
+    res = fut.result()
+    if res is None or res.fraction < env.CART_MIN_FRACTION:
+        return False, 0.0
+    pts = res.solution.joint_trajectory.points
+    return True, (float(pts[-1].time_from_start.sec) + 1e-9 * float(pts[-1].time_from_start.nanosec)
+                  if pts else 0.0)
+
+
+def make_problems(env, rng, per_fruit, max_per_tree, mode, cart_client, vel):
+    """Accessible approaches to reachable fruit; start = deposit pose.
+    mode 'two_stage' (as the env executes): goal = the STAND-OFF pose's IK solution, and the
+      straight Cartesian move stand-off -> pre-grasp must be feasible (checked once per
+      problem; its duration is added to every planner's motion time).
+    mode 'direct': goal = the pre-grasp pose itself (the old single-stage execution).
+    Returns (problems, n_cartesian_infeasible)."""
     start = env._deposit_joints
-    probs = []
+    env.TWO_STAGE = (mode == "two_stage")
+    probs, n_cart_fail = [], 0
     for i, o in enumerate(env.oranges):
         if not o.get("reachable_from_home"):
             continue
@@ -311,15 +342,24 @@ def make_problems(env, rng, per_fruit, max_per_tree):
             if not (env._pose_in_workspace(pose) and env._corridor_clear(pose)):
                 continue
             q = env._get_approach_orientation(pose)
-            goal = env._solve_ik_seeded(pose, *q, timeout_sec=0.6, log_debug=False,
+            target = env._standoff_point(pose) if mode == "two_stage" else pose
+            goal = env._solve_ik_seeded(target, *q, timeout_sec=0.6, log_debug=False,
                                         seed_joints=start)
-            if goal is not None and env._goal_config_valid(goal):
-                cands.append((k, list(goal)))
+            if goal is None or not env._goal_config_valid(goal):
+                continue
+            cart_s = 0.0
+            if mode == "two_stage":
+                ok, cart_s = cartesian_check(env, cart_client, goal, pose, q, vel)
+                if not ok:
+                    n_cart_fail += 1
+                    continue
+            cands.append((k, list(goal), cart_s))
         for j in rng.permutation(len(cands))[:per_fruit]:
-            probs.append(dict(fruit=i, pose=cands[j][0], start=list(start), goal=cands[j][1]))
+            probs.append(dict(fruit=i, pose=cands[j][0], start=list(start), goal=cands[j][1],
+                              cart_s=cands[j][2]))
     env.target_idx = env.orange_position = None
     rng.shuffle(probs)
-    return probs[:max_per_tree]
+    return probs[:max_per_tree], n_cart_fail
 
 
 def print_summary(summ, a, n_calls, header):
@@ -376,6 +416,9 @@ def main():
                     help="also require clearance p10 >= --min-clearance for eligibility "
                          "(off by default: the capsule clearance is an approximation)")
     ap.add_argument("--from-csv", help="re-summarize an existing benchmark CSV (no planning)")
+    ap.add_argument("--mode", choices=["two_stage", "direct"], default="two_stage",
+                    help="two_stage = plan to a stand-off then straight Cartesian in (as the env "
+                         "executes); direct = plan straight to the pre-grasp (old behaviour)")
     a = ap.parse_args()
     if a.from_csv:
         from orange_rl.plot_planner_benchmark import load
@@ -395,9 +438,15 @@ def main():
     if not rclpy.ok():
         rclpy.init()
     env = ClusterFullTreeEnv(use_ik_mask=True, with_foliage=True)
+    env.TWO_STAGE = (a.mode == "two_stage")   # before any reset: census uses the same rule
     fk_client = env._node.create_client(GetPositionFK, "/compute_fk")
     if not fk_client.wait_for_service(timeout_sec=5.0):
         print("WARNING: /compute_fk unavailable -> clearance will be NaN")
+    cart_client = env._node.create_client(GetCartesianPath, "/compute_cartesian_path")
+    if a.mode == "two_stage" and not cart_client.wait_for_service(timeout_sec=5.0):
+        print("/compute_cartesian_path unavailable -> cannot run two_stage mode; aborting")
+        return
+    n_cart_fail_total = 0
     rng = np.random.default_rng(a.seed_base)
     rows, tag = [], time.strftime("%Y%m%d_%H%M")
     tb_root = os.path.join(a.out_dir, "tb_planner_benchmark", tag)
@@ -408,9 +457,13 @@ def main():
         if env._deposit_joints is None:
             print("deposit pose unavailable -> cannot build problems; aborting")
             break
-        probs = make_problems(env, rng, a.per_fruit, a.max_problems_per_tree)
-        print(f"[tree {t + 1}/{a.trees}] {len(env.oranges)} fruit, {len(probs)} problems "
-              f"(elapsed {(time.time() - t_start) / 60:.1f} min)")
+        probs, n_cart_fail = make_problems(env, rng, a.per_fruit, a.max_problems_per_tree,
+                                           a.mode, cart_client, a.vel)
+        n_cart_fail_total += n_cart_fail
+        print(f"[tree {t + 1}/{a.trees}] {len(env.oranges)} fruit, {len(probs)} problems"
+              + (f", {n_cart_fail} approaches dropped (straight-in move infeasible)"
+                 if a.mode == "two_stage" else "")
+              + f" (elapsed {(time.time() - t_start) / 60:.1f} min)")
         for pi, pr in enumerate(probs):
             wood, fruit = tree_obstacles(env, pr["fruit"])
             jobs = [(pl, tl, rep) for pl in planners for tl in tlims for rep in range(a.repeats)]
@@ -434,7 +487,8 @@ def main():
                 rows.append(dict(tree=t, problem=pi, fruit=pr["fruit"], pose=pr["pose"],
                                  planner=pl, time_limit=tl, repeat=rep, success=bool(ok),
                                  error_code=int(code), plan_s=plan_s, traj_s=traj_s,
-                                 traj_real_s=traj_s * real_scale,
+                                 cart_s=pr["cart_s"],
+                                 traj_real_s=(traj_s + pr["cart_s"]) * real_scale,
                                  path_len=path_length(wps) if ok else np.nan,
                                  collides=bool(collides), clearance=clr))
                 tb.log(rows[-1])
@@ -443,7 +497,7 @@ def main():
         return
 
     os.makedirs(a.out_dir, exist_ok=True)
-    raw = os.path.join(a.out_dir, f"planner_benchmark_{tag}.csv")
+    raw = os.path.join(a.out_dir, f"planner_benchmark_{tag}_{a.mode}.csv")
     with open(raw, "w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=list(rows[0].keys()))
         w.writeheader()
@@ -454,8 +508,12 @@ def main():
         json.dump(dict(git=git_hash(), args=vars(a), real_traj_scale=real_scale,
                        summary=summ), fh, indent=1, default=float)
 
-    print_summary(summ, a, n_calls=len(rows), header=f"{a.trees} trees, attempts={a.attempts}, "
-                  f"vel={a.vel}, real-time scale x{real_scale}, git {git_hash()}")
+    print_summary(summ, a, n_calls=len(rows), header=f"mode={a.mode}, {a.trees} trees, "
+                  f"attempts={a.attempts}, vel={a.vel}, real-time scale x{real_scale}, "
+                  f"git {git_hash()}")
+    if a.mode == "two_stage":
+        print(f"approaches dropped because the straight-in Cartesian move was infeasible: "
+              f"{n_cart_fail_total} (planner-independent)")
     print(f"raw: {raw}")
     print(f"tensorboard: tensorboard --logdir {os.path.dirname(tb_root)}")
     print(f"figure:      python3 {os.path.join(os.path.dirname(os.path.abspath(__file__)), 'plot_planner_benchmark.py')} {raw}")
