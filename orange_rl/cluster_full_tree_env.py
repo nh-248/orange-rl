@@ -182,6 +182,14 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
     # Needs the trunk position (real robot: measure the pot centre, or estimate from depth).
     APPROACH_FRAME   = "world"      # default unchanged until the Gazebo benchmark decides
     APPROACH_FAN_DEG = (-67.5, -22.5, 22.5, 67.5)
+    # ── GRIPPER ROLL about the approach axis (2026-10-05) ──
+    # 'min_rotation'      : shortest rotation from +z onto the approach line (current) -> the
+    #                       roll depends on the azimuth: 2FG7 fingers (close along tool x)
+    #                       sideways for +-y approaches, up/down for +-x, tilted for diagonals.
+    # 'fingers_horizontal': tool x kept horizontal for EVERY approach (fingers close sideways),
+    #                       as for the robot-side approach and the real picker's frontal
+    #                       orientation (-0.7071, 0, 0, 0.7071) -- identical for that case.
+    APPROACH_ROLL    = "min_rotation"   # default unchanged until the Gazebo benchmark decides
     CART_MAX_STEP    = 0.01     # m between Cartesian waypoints (collision-checked each)
     CART_MIN_FRACTION = 0.99    # Cartesian move counts only if (almost) all of it is feasible
 
@@ -331,6 +339,44 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         elif self.APPROACH_FRAME != "outward":
             raise ValueError(f"unknown APPROACH_FRAME {self.APPROACH_FRAME!r}")
         return [centre + np.deg2rad(d) for d in self.APPROACH_FAN_DEG]
+
+    def _get_approach_orientation(self, pose):
+        """Gripper orientation (tool z along the approach line toward the fruit) with the
+        roll set by APPROACH_ROLL. Used by every IK call (mask sweep, census, execution)."""
+        if self.APPROACH_ROLL == "min_rotation":
+            return super()._get_approach_orientation(pose)
+        if self.APPROACH_ROLL != "fingers_horizontal":
+            raise ValueError(f"unknown APPROACH_ROLL {self.APPROACH_ROLL!r}")
+        z = np.asarray(self.orange_position, dtype=float) - np.asarray(pose[:3], dtype=float)
+        n = np.linalg.norm(z)
+        if n < 1e-6:
+            return 0.0, 0.0, 0.0, 1.0
+        z /= n
+        x = np.cross(z, [0.0, 0.0, 1.0])               # horizontal, perpendicular to approach
+        if np.linalg.norm(x) < 1e-6:                   # (near-vertical approach: any roll)
+            return super()._get_approach_orientation(pose)
+        x /= np.linalg.norm(x)
+        y = np.cross(z, x)
+        return self._quat_from_axes(x, y, z)
+
+    @staticmethod
+    def _quat_from_axes(x, y, z):
+        """Quaternion (x, y, z, w) of the rotation whose columns are the axes x, y, z."""
+        m = np.column_stack([x, y, z])
+        t = np.trace(m)
+        if t > 0:
+            s = 2.0 * np.sqrt(t + 1.0)
+            w, qx, qy, qz = 0.25 * s, (m[2, 1] - m[1, 2]) / s, (m[0, 2] - m[2, 0]) / s, (m[1, 0] - m[0, 1]) / s
+        elif m[0, 0] > m[1, 1] and m[0, 0] > m[2, 2]:
+            s = 2.0 * np.sqrt(1.0 + m[0, 0] - m[1, 1] - m[2, 2])
+            w, qx, qy, qz = (m[2, 1] - m[1, 2]) / s, 0.25 * s, (m[0, 1] + m[1, 0]) / s, (m[0, 2] + m[2, 0]) / s
+        elif m[1, 1] > m[2, 2]:
+            s = 2.0 * np.sqrt(1.0 + m[1, 1] - m[0, 0] - m[2, 2])
+            w, qx, qy, qz = (m[0, 2] - m[2, 0]) / s, (m[0, 1] + m[1, 0]) / s, 0.25 * s, (m[1, 2] + m[2, 1]) / s
+        else:
+            s = 2.0 * np.sqrt(1.0 + m[2, 2] - m[0, 0] - m[1, 1])
+            w, qx, qy, qz = (m[1, 0] - m[0, 1]) / s, (m[0, 2] + m[2, 0]) / s, (m[1, 2] + m[2, 1]) / s, 0.25 * s
+        return float(qx), float(qy), float(qz), float(w)
 
     def _census_ik_mask(self):
         """TWO-SEED IK for the current target (census only). Per approach: skip IK if

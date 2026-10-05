@@ -45,6 +45,11 @@ ranges in `cluster_full_tree_env.py` if the tree falls outside.
   DECIDED: test tree-relative directions -- `planner_benchmark.py --trees 15 --planners
   RRTConnectkConfigDefault --approach-frame outbot` vs the world-frame run (69%). If better ->
   set APPROACH_FRAME and retrain the low level with it. Fallbacks pinned below.
+  OUTBOT RESULT: worse (56% vs 69%, joint paths 2.4x longer) -> suspected gripper ROLL.
+  TIME-BOXED LAST TEST (user, 2026-10-05): world+fingers_horizontal and outbot+fingers_horizontal
+  in one unattended run. RULE: adopt a combination only if it beats 69% by >= 5 points; else
+  keep world + min_rotation and CLOSE this topic -> back to the main line (LL retrain ->
+  budget calibration -> HL training -> perception).
 - 📌 Real robot: same OMPL resolution (0.001) and RRTConnect on the real picker (now RRT* 15 s);
   revisit the two-stage approach there (its ~11-12 cm clearance margin may matter on a real tree).
 - Planner benchmark on the current tree (before the overnight budget calibration).

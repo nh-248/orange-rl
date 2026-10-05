@@ -118,3 +118,10 @@ Trunk-side approaches are still worse in both frames (outbot: 43% vs 61%).
 The 2FG7's fingers close along its base_link x (`onrobot_2fg7.xacro`, prismatic axes ±x). Diagonal approaches therefore demand arbitrary wrist rolls, hence the long joint paths, more timeouts and longer motions. Note that the real picker's frontal orientation (−0.7071, 0, 0, 0.7071) keeps tool x horizontal.
 
 **Decision:** keep `APPROACH_FRAME = "world"`. Next test: a roll convention that keeps the fingers horizontal for every approach direction, benchmarked for both frames.
+
+## Addendum 5: gripper roll setting
+
+- `ClusterFullTreeEnv.APPROACH_ROLL`: `"min_rotation"` (default, unchanged) or `"fingers_horizontal"` (tool x kept horizontal for every approach, so the 2FG7 fingers close sideways). The robot-side case is identical to today and to the real picker's frontal orientation. Used by every IK call through `_get_approach_orientation`.
+- `planner_benchmark.py --approach-roll`; the CSV name carries frame and roll.
+- `offline_checks/check_approach_roll.py`: 6 checks pass (identical robot-side orientation; gripper points at the fruit, finger axis horizontal and right-handed for 72 directions; smooth roll; confirms min_rotation makes side approaches close vertically).
+- **Time-boxed (user):** one unattended run of world+horizontal and outbot+horizontal. Adopt only if one beats 69% success by ≥ 5 points; otherwise keep world + min_rotation and close the topic.

@@ -440,6 +440,9 @@ def main():
     ap.add_argument("--approach-frame", choices=["world", "outward", "outbot"], default="world",
                     help="approach directions: world-fixed (current), outward from the trunk, "
                          "or outward+toward the robot (see ClusterFullTreeEnv.APPROACH_FRAME)")
+    ap.add_argument("--approach-roll", choices=["min_rotation", "fingers_horizontal"],
+                    default="min_rotation",
+                    help="gripper roll about the approach axis (ClusterFullTreeEnv.APPROACH_ROLL)")
     ap.add_argument("--mode", choices=["two_stage", "direct"], default="direct",
                     help="direct = plan straight to the pre-grasp (as the env executes, "
                          "TWO_STAGE=False); two_stage = plan to a stand-off then straight in")
@@ -466,6 +469,7 @@ def main():
     env = ClusterFullTreeEnv(use_ik_mask=True, with_foliage=True)
     env.TWO_STAGE = (a.mode == "two_stage")   # before any reset: census uses the same rule
     env.APPROACH_FRAME = a.approach_frame     # (same for the approach directions)
+    env.APPROACH_ROLL = a.approach_roll       # (and the gripper roll)
     fk_client = env._node.create_client(GetPositionFK, "/compute_fk")
     if not fk_client.wait_for_service(timeout_sec=5.0):
         print("WARNING: /compute_fk unavailable -> clearance will be NaN")
@@ -527,7 +531,8 @@ def main():
         return
 
     os.makedirs(a.out_dir, exist_ok=True)
-    raw = os.path.join(a.out_dir, f"planner_benchmark_{tag}_{a.mode}_{a.approach_frame}.csv")
+    raw = os.path.join(a.out_dir, f"planner_benchmark_{tag}_{a.mode}_{a.approach_frame}_"
+                                  f"{a.approach_roll}.csv")
     with open(raw, "w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=list(rows[0].keys()))
         w.writeheader()
@@ -539,7 +544,7 @@ def main():
                        summary=summ), fh, indent=1, default=float)
 
     print_summary(summ, a, n_calls=len(rows), header=f"mode={a.mode}, approach "
-                  f"frame={a.approach_frame}, {a.trees} trees, "
+                  f"frame={a.approach_frame}, roll={a.approach_roll}, {a.trees} trees, "
                   f"attempts={a.attempts}, vel={a.vel}, real-time scale x{real_scale}, "
                   f"git {git_hash()}")
     if a.mode == "two_stage":
