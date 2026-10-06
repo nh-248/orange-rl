@@ -39,3 +39,20 @@ The frozen low level (`lowlevel_diagnostic_lambda0.0_seed1`, "v1") was trained b
   - the trainer config;
   - an end-to-end `MaskedDQN` run on a fake 13-action env (only legal poses taken; discounts and masks stored).
 - **Existing checks** still pass: `check_learner_fixes`, `check_failure_handling` (38), `check_two_stage` (14), `check_planner_benchmark` (13) and `check_approach_roll` (6).
+
+## Addendum 1: smoke run → file-extension fix
+
+The smoke run trained 300 steps in 28 min and evaluated 3 trees. It surfaced one bug: names like `lowlevel_smoke_lambda0.0_seed0` contain a dot. SB3 adds `.zip`/`.pkl` only when a name has no suffix, and it read `.0_seed0` as one. As a result:
+- the checkpoint, buffer and models were saved without extensions;
+- the trainer's `.zip` lookups failed, so resume would never have triggered;
+- evaluation fell back to the final model and overwrote the best one;
+- the checkpoint was never cleaned up.
+
+**Fix:** explicit extensions in `training_callbacks.py` and in every save/load in `run_fulltree_diagnostic.py`. The high-level names have no dot, so they were unaffected and still save to the same files. Regression checks were added to `check_lowlevel_v2.py` (20/20 pass).
+
+**Smoke numbers** (an essentially untrained model; learning starts at step 200):
+- 100% of census-reachable fruit picked;
+- 44% of spawned fruit picked;
+- 267 s modelled per tree;
+- 1.12 picks/min;
+- 68% pose-attempt success.

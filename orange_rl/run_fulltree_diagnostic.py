@@ -240,10 +240,10 @@ def train_and_eval(occlusion_lambda, seed):
 
     t0 = time.time()
     if os.path.exists(ckpt_file):
-        model = MaskedDQN.load(ckpt_stem, env=env, tensorboard_log=TB_DIR)
+        model = MaskedDQN.load(ckpt_file, env=env, tensorboard_log=TB_DIR)
         if os.path.exists(buf_file):
             try:
-                model.load_replay_buffer(buf_stem)
+                model.load_replay_buffer(buf_file)
             except Exception as e:
                 print(f'  (replay buffer not restored: {e})')
         remaining = max(0, TOTAL_TIMESTEPS - model.num_timesteps)
@@ -256,14 +256,16 @@ def train_and_eval(occlusion_lambda, seed):
                           tensorboard_log=TB_DIR, **HYPERPARAMS)
         model.learn(total_timesteps=TOTAL_TIMESTEPS, tb_log_name=run_name, callback=cb)
     train_s = time.time() - t0
-    model.save(final_stem)
-    model.save(ckpt_stem)            # num_timesteps == TOTAL -> a rerun goes straight to eval
+    # explicit .zip everywhere: SB3 appends it only to names WITHOUT a suffix, and
+    # 'lambda0.0_seed0' has one ('.0_seed0') -> files were saved without an extension
+    model.save(final_stem + '.zip')
+    model.save(ckpt_file)            # num_timesteps == TOTAL -> a rerun goes straight to eval
 
     # evaluate the BEST model (SaveBestModel); fall back to the final one
     if os.path.exists(best_stem + '.zip'):
-        eval_model, evaluated = MaskedDQN.load(best_stem, env=env), 'best'
+        eval_model, evaluated = MaskedDQN.load(best_stem + '.zip', env=env), 'best'
     else:
-        model.save(best_stem)
+        model.save(best_stem + '.zip')
         eval_model, evaluated = model, 'final'
     print(f'  trained {train_s / 60:.1f} min this session; evaluating the {evaluated} model '
           f'on {EVAL_EPISODES} held-out trees')

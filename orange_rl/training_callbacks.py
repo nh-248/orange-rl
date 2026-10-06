@@ -28,8 +28,10 @@ class ResumeCheckpoint(BaseCallback):
 
     def _on_step(self):
         if self.n_calls % self.save_freq == 0:
-            self.model.save(self.model_stem)
-            self.model.save_replay_buffer(self.buffer_stem)
+            # explicit extensions: SB3 adds .zip/.pkl only if the name has no suffix, and
+            # a stem like 'lowlevel_v2_lambda0.0_seed0' has one ('.0_seed0')
+            self.model.save(self.model_stem + '.zip')
+            self.model.save_replay_buffer(self.buffer_stem + '.pkl')
         return True
 
 
@@ -57,7 +59,7 @@ class SaveBestModel(BaseCallback):
             mean_r = float(np.mean([e['r'] for e in self.model.ep_info_buffer]))
             if mean_r > self.best:
                 self.best = mean_r
-                self.model.save(self.best_stem)
+                self.model.save(self.best_stem + '.zip')   # explicit: see ResumeCheckpoint
                 with open(self._sidecar, 'w') as f:
                     f.write(str(self.best))
         return True

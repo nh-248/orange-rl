@@ -145,4 +145,28 @@ show("learner: buffer stores per-transition time discounts (no NaN fallback)",
      and np.allclose(rb.discounts[:n, 0], 0.95 ** ((2.0 + acts) / 10)))
 show("learner: buffer stores the 13-dim next-state masks",
      rb.next_masks.shape[-1] == 13 and np.array_equal(rb.next_masks[0, 0], MASK))
+
+# 9. checkpoint files keep their extensions even for dotted stems (smoke-run bug 2026-10-06:
+#    'lambda0.0_seed0' looked like suffix '.0_seed0' to SB3 -> saved without .zip/.pkl ->
+#    resume and best-model lookup silently failed)
+import os, tempfile
+from orange_rl.training_callbacks import ResumeCheckpoint, SaveBestModel
+d = tempfile.mkdtemp()
+stem = os.path.join(d, 'lowlevel_v2_ckpt_lambda0.0_seed0')
+best = os.path.join(d, 'lowlevel_v2_lambda0.0_seed0')
+m.learn(40, reset_num_timesteps=False,
+        callback=[ResumeCheckpoint(stem, stem + '_buffer', save_freq=20),
+                  SaveBestModel(best, check_freq=20)])
+show(f"dotted stems: checkpoint + buffer + best saved as .zip/.pkl (dir: {sorted(os.listdir(d))})",
+     os.path.exists(stem + '.zip') and os.path.exists(stem + '_buffer.pkl')
+     and os.path.exists(best + '.zip'))
+m2 = MaskedDQN.load(stem + '.zip', env=FakeLL())
+m2.load_replay_buffer(stem + '_buffer.pkl')
+show(f"resume: reloaded at step {m2.num_timesteps} with its SMDP buffer "
+     f"({type(m2.replay_buffer).__name__}, {m2.replay_buffer.pos} transitions)",
+     m2.num_timesteps > 0 and isinstance(m2.replay_buffer, SMDPMaskedReplayBuffer))
+tsrc = open('/home/eue/agri_ws/src/orange_rl/orange_rl/run_fulltree_diagnostic.py').read()
+show("trainer: no save/load on a bare stem", all(x not in tsrc for x in
+     ('.save(final_stem)', '.save(best_stem)', '.save(ckpt_stem)', '.load(ckpt_stem',
+      '.load(best_stem,', 'load_replay_buffer(buf_stem)')))
 print("\nALL CHECKS PASSED")
