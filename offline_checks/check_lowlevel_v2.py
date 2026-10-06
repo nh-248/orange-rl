@@ -169,4 +169,23 @@ tsrc = open('/home/eue/agri_ws/src/orange_rl/orange_rl/run_fulltree_diagnostic.p
 show("trainer: no save/load on a bare stem", all(x not in tsrc for x in
      ('.save(final_stem)', '.save(best_stem)', '.save(ckpt_stem)', '.load(ckpt_stem',
       '.load(best_stem,', 'load_replay_buffer(buf_stem)')))
+
+# 10. TensorBoard harvest metrics from the training episodes
+import glob
+from orange_rl.training_callbacks import HarvestTimeLogger
+from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
+tb = tempfile.mkdtemp()
+m3 = MaskedDQN("MlpPolicy", FakeLL(), learning_starts=20, buffer_size=500,
+               replay_buffer_class=SMDPMaskedReplayBuffer, policy_kwargs=dict(net_arch=[16]),
+               tensorboard_log=tb, verbose=0, seed=0)
+m3.learn(100, tb_log_name='lambda0.0_seed0', callback=HarvestTimeLogger())
+ea = EventAccumulator(glob.glob(os.path.join(tb, 'lambda0.0_seed0_1', '*'))[0]); ea.Reload()
+tags = ea.Tags()['scalars']
+want = {'harvest/ep_time_s', 'harvest/picks_per_ep', 'harvest/picks_per_min',
+        'harvest/pose_success', 'rollout/ep_rew_mean'}
+show(f"TensorBoard: harvest/* logged next to rollout/* (tags {sorted(t for t in tags if '/' in t)})",
+     want <= set(tags))
+ep_t = ea.Scalars('harvest/ep_time_s')[-1].value
+show(f"TensorBoard: episode time = sum of info dt over 10 steps, in [20, 50] s (got {ep_t:.1f})",
+     20.0 <= ep_t <= 50.0)
 print("\nALL CHECKS PASSED")

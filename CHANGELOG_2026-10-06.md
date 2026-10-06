@@ -56,3 +56,13 @@ The smoke run trained 300 steps in 28 min and evaluated 3 trees. It surfaced one
 - 267 s modelled per tree;
 - 1.12 picks/min;
 - 68% pose-attempt success.
+
+## Addendum 2: harvest metrics in TensorBoard
+
+`training_callbacks.HarvestTimeLogger` is now wired into the low-level trainer. Next to SB3's `rollout/*` and `train/*` curves, it logs four per-episode training metrics, averaged per log dump (every 4 episodes):
+- `harvest/ep_time_s` (sum of `info["dt"]`);
+- `harvest/picks_per_ep`;
+- `harvest/picks_per_min`;
+- `harvest/pose_success`.
+
+The reward curve alone does not show time. 22/22 checks pass.

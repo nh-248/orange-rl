@@ -52,7 +52,7 @@ from stable_baselines3.common.monitor import Monitor
 
 from orange_rl.cluster_full_tree_seqbias_env import ClusterFullTreeSeqBiasEnv
 from orange_rl.masked_dqn import MaskedDQN, SMDPMaskedReplayBuffer
-from orange_rl.training_callbacks import ResumeCheckpoint, SaveBestModel
+from orange_rl.training_callbacks import ResumeCheckpoint, SaveBestModel, HarvestTimeLogger
 
 SMOKE = '--smoke' in sys.argv
 
@@ -236,7 +236,8 @@ def train_and_eval(occlusion_lambda, seed):
     set_global_seeds(seed)
     env = make_env(seed, occlusion_lambda=occlusion_lambda)
     cb = CallbackList([ResumeCheckpoint(ckpt_stem, buf_stem, save_freq=SAVE_FREQ),
-                       SaveBestModel(best_stem, check_freq=SAVE_FREQ)])
+                       SaveBestModel(best_stem, check_freq=SAVE_FREQ),
+                       HarvestTimeLogger()])      # TensorBoard: harvest/ep_time_s, picks_per_min, ...
 
     t0 = time.time()
     if os.path.exists(ckpt_file):
@@ -356,6 +357,8 @@ def main():
     if done:
         print(f'[resume] {len(done)} cell(s) already completed -- will skip them.')
     print(f'[tensorboard] tensorboard --logdir {TB_DIR}')
+    print('[tensorboard]   rollout/* = reward & episode length; harvest/* = modelled time, '
+          'picks/min, pose success (the SMDP objective)')
 
     grand_t0 = time.time()
     for occlusion_lambda in LAMBDA_VALUES:

@@ -35,6 +35,40 @@ class ResumeCheckpoint(BaseCallback):
         return True
 
 
+class HarvestTimeLogger(BaseCallback):
+    """Logs the HARVEST metrics per training episode to TensorBoard ('harvest/...'),
+    averaged over the episodes between two log dumps: modelled real-robot seconds
+    (sum of info["dt"]), picks, picks/min and pose-attempt success. The reward curve
+    alone does not show time -- these are what the SMDP objective optimises.
+    Low-level env only (a pick = reward >= 9; a skip = info["skipped"])."""
+    def __init__(self):
+        super().__init__()
+        self._t = self._picks = self._attempts = None
+
+    def _on_training_start(self):
+        n = self.training_env.num_envs
+        self._t, self._picks, self._attempts = [0.0] * n, [0] * n, [0] * n
+
+    def _on_step(self):
+        for i, (info, r, done) in enumerate(zip(self.locals["infos"], self.locals["rewards"],
+                                                self.locals["dones"])):
+            self._t[i] += float(info.get("dt", 0.0))
+            if not info.get("skipped"):
+                self._attempts[i] += 1
+                if r >= 9.0:
+                    self._picks[i] += 1
+            if done:
+                t, p, a = self._t[i], self._picks[i], self._attempts[i]
+                self.logger.record_mean("harvest/ep_time_s", t)
+                self.logger.record_mean("harvest/picks_per_ep", p)
+                if t > 0:
+                    self.logger.record_mean("harvest/picks_per_min", 60.0 * p / t)
+                if a > 0:
+                    self.logger.record_mean("harvest/pose_success", p / a)
+                self._t[i], self._picks[i], self._attempts[i] = 0.0, 0, 0
+        return True
+
+
 class SaveBestModel(BaseCallback):
     """Early-stopping-style save-best: every `check_freq` steps, read the recent rollout
     mean reward (self.model.ep_info_buffer) and overwrite `best_stem` whenever it
