@@ -189,7 +189,9 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
     # 'fingers_horizontal': tool x kept horizontal for EVERY approach (fingers close sideways),
     #                       as for the robot-side approach and the real picker's frontal
     #                       orientation (-0.7071, 0, 0, 0.7071) -- identical for that case.
-    APPROACH_ROLL    = "min_rotation"   # default unchanged until the Gazebo benchmark decides
+    # DECIDED 2026-10-06 (15-tree benchmarks, RRTConnect): world + fingers_horizontal 77% success
+    # vs world + min_rotation 69%; it also closed the trunk-side gap (76% vs 78% solvable).
+    APPROACH_ROLL    = "fingers_horizontal"
     CART_MAX_STEP    = 0.01     # m between Cartesian waypoints (collision-checked each)
     CART_MIN_FRACTION = 0.99    # Cartesian move counts only if (almost) all of it is feasible
 

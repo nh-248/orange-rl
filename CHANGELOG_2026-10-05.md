@@ -125,3 +125,17 @@ The 2FG7's fingers close along its base_link x (`onrobot_2fg7.xacro`, prismatic 
 - `planner_benchmark.py --approach-roll`; the CSV name carries frame and roll.
 - `offline_checks/check_approach_roll.py`: 6 checks pass (identical robot-side orientation; gripper points at the fruit, finger axis horizontal and right-handed for 72 directions; smooth roll; confirms min_rotation makes side approaches close vertically).
 - **Time-boxed (user):** one unattended run of world+horizontal and outbot+horizontal. Adopt only if one beats 69% success by ≥ 5 points; otherwise keep world + min_rotation and close the topic.
+
+## Addendum 6 (6 Oct): roll benchmark → DECISION, topic closed
+
+| frame | roll | success | E[s]/pick | median joint path | trunk-side solvable | colliding paths |
+|---|---|---|---|---|---|---|
+| world | min_rotation | 69% | 20.9 | 4.3 rad | 52% | 0 |
+| outbot | min_rotation | 56% | 29.8 | 10.4 rad | (43% of calls) | 0 |
+| **world** | **fingers_horizontal** | **77%** | 22.0 | 4.5 rad | **76%** | 2 / 230 |
+| outbot | fingers_horizontal | 74% | 22.9 | 4.0 rad | 72% | 0 / 228 |
+
+- **Roll hypothesis confirmed.** The trunk-side gap was mostly a ROLL effect: with fingers horizontal it is 76% vs 78% solvable, versus 52% vs 81% before.
+- **Decision rule (≥ 74%):** world + fingers_horizontal passes clearly and is best → **`APPROACH_ROLL = "fingers_horizontal"`, `APPROACH_FRAME = "world"`** (defaults; benchmark default updated too). This keeps the low level's 12 actions world-fixed, and the real robot needs **no** trunk position.
+- 2 of 230 successful paths collide on the 0.05 rad recheck (0.9%). Noted; options if needed on the real robot: `longest_valid_segment_fraction` 0.0005, or a pre-execution recheck.
+- Real robot: confirm how the 2FG7 is mounted on the flange (finger axis = tool0 x?) so that "fingers horizontal" maps correctly.

@@ -441,7 +441,7 @@ def main():
                     help="approach directions: world-fixed (current), outward from the trunk, "
                          "or outward+toward the robot (see ClusterFullTreeEnv.APPROACH_FRAME)")
     ap.add_argument("--approach-roll", choices=["min_rotation", "fingers_horizontal"],
-                    default="min_rotation",
+                    default="fingers_horizontal",
                     help="gripper roll about the approach axis (ClusterFullTreeEnv.APPROACH_ROLL)")
     ap.add_argument("--mode", choices=["two_stage", "direct"], default="direct",
                     help="direct = plan straight to the pre-grasp (as the env executes, "
