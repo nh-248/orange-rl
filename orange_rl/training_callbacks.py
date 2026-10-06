@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""
+training_callbacks.py -- SB3 callbacks shared by the low-level (run_fulltree_diagnostic.py)
+and high-level (run_hier_experiments.py) trainers.
+
+  ResumeCheckpoint : overwrite ONE per-seed checkpoint (model + replay buffer) every
+                     save_freq steps -> a Gazebo wedge mid-run is recoverable (relaunch,
+                     rerun, training continues with reset_num_timesteps=False).
+  SaveBestModel    : keep the model with the best recent rollout mean reward (DQN reward
+                     tends to peak then regress) -> the saved model is the peak, not the
+                     final one. A sidecar file keeps 'best' across a resume.
+"""
+import os
+
+import numpy as np
+from stable_baselines3.common.callbacks import BaseCallback
+
+
+class ResumeCheckpoint(BaseCallback):
+    """Overwrite ONE per-seed checkpoint (model + replay buffer) every save_freq steps,
+    so a Gazebo wedge mid-seed is recoverable: relaunch Gazebo, rerun, and training
+    CONTINUES from here (reset_num_timesteps=False). One fixed file per seed."""
+    def __init__(self, model_stem, buffer_stem, save_freq=500):
+        super().__init__()
+        self.model_stem = model_stem
+        self.buffer_stem = buffer_stem
+        self.save_freq = save_freq
+
+    def _on_step(self):
+        if self.n_calls % self.save_freq == 0:
+            self.model.save(self.model_stem)
+            self.model.save_replay_buffer(self.buffer_stem)
+        return True
+
+
+class SaveBestModel(BaseCallback):
+    """Early-stopping-style save-best: every `check_freq` steps, read the recent rollout
+    mean reward (self.model.ep_info_buffer) and overwrite `best_stem` whenever it
+    improves. Captures the mid-training PEAK instead of the (often degraded) final model.
+    Proxy metric is the training reward (exploration ~0.05 by then, so close to greedy);
+    a true greedy eval mid-training isn't possible on a single shared Gazebo. Writes the
+    best reward to a sidecar so 'best' survives a resume-after-wedge."""
+    def __init__(self, best_stem, check_freq=500):
+        super().__init__()
+        self.best_stem = best_stem
+        self.check_freq = check_freq
+        self._sidecar = best_stem + '_bestreward.txt'
+        self.best = -1e18
+        if os.path.exists(self._sidecar):
+            try:
+                self.best = float(open(self._sidecar).read().strip())
+            except Exception:
+                pass
+
+    def _on_step(self):
+        if self.n_calls % self.check_freq == 0 and len(self.model.ep_info_buffer) > 0:
+            mean_r = float(np.mean([e['r'] for e in self.model.ep_info_buffer]))
+            if mean_r > self.best:
+                self.best = mean_r
+                self.model.save(self.best_stem)
+                with open(self._sidecar, 'w') as f:
+                    f.write(str(self.best))
+        return True

@@ -93,19 +93,12 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
 
     # ── SMDP TIME DISCOUNT (2026-10-02; replaces flat per-decision gamma) ──
     # Bellman target per option: R + gamma^(dt/T0) * max Q(s',.), dt = option duration
-    # in SECONDS (Sutton, Precup & Singh 1999, continuous-time form). Primitive-step
-    # count is the wrong clock: a masked skip takes ~0 s, a plan+pick tens of seconds.
-    # Objective ~= discounted throughput. Rewards stay POSITIVE-ONLY (no per-second
+    # in SECONDS = sum of the primitive steps' info["dt"]. The time model itself
+    # (SMDP_GAMMA, SMDP_T0, T_DECISION, REAL_TRAJ_SCALE, T_GRASP_RELEASE,
+    # T_DEPOSIT_FALLBACK, _primitive_dt) lives in ClusterFullTreeEnv since 2026-10-06,
+    # so both levels run on the same clock. Rewards stay POSITIVE-ONLY (no per-second
     # cost) so a late pick is still worth taking -> time is prioritised without
     # incentivising abandonment of reachable fruit.
-    SMDP_GAMMA      = 0.95  # discount per SMDP_T0 seconds -> value halves after ~135 s
-    SMDP_T0         = 10.0  # seconds
-    T_DECISION      = 0.5   # per low-level decision: feasibility sweep / compute
-                            # (measured masking overhead ~0.42 s)
-    REAL_TRAJ_SCALE = 5.0   # sim plans at velocity scaling 0.5, real picker runs at 0.1
-                            # -> real trajectories ~5x longer (velocity-limited approx.)
-    T_GRASP_RELEASE = 4.0   # gripper close + open around a pick (real picker's sleeps alone
-                            # = 3.5 s). CALIBRATE on the real rig.
     # PER-TREE TIME BUDGET (s, modelled real-robot time): the platform moves on along
     # the row, so what counts is how much is harvested within the budget. None = no
     # limit (needed to record full clearance-over-time curves for calibration). Set it
@@ -113,10 +106,6 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
     # run_hier_eval_only.py). Hitting it TRUNCATES the episode (a time-out, so the TD
     # target still bootstraps -- the learner optimises discounted throughput).
     TIME_BUDGET = None
-    T_DEPOSIT_FALLBACK = 4.0  # carry-to-basket time if no deposit move was recorded
-                              # (deposit disabled); otherwise the MEASURED carry move is
-                              # used: planning time + planned duration rescaled to the
-                              # real velocity scaling (see ClusterFullTreeEnv.DEPOSIT_VEL)
 
     def __init__(self, n_oranges=5, cluster_radius=0.12, use_ik_mask=True,
                  with_foliage=True, low_level_model=None, reachability='proxy'):
@@ -226,30 +215,7 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
         """Census flag (set at reset): workspace + IK + wood-clear approach exists."""
         return bool(o.get("reachable_from_home", True))
 
-    # ── SMDP time model ──
-    def _primitive_dt(self, picked):
-        """Modelled real-robot seconds for ONE low-level step, from the timing that
-        _execute_approach recorded in self._last_exec (None if no plan was attempted,
-        e.g. a masked skip or a pre-motion infeasible pose)."""
-        dt = self.T_DECISION
-        ex = getattr(self, "_last_exec", None)
-        if ex is not None and ex.get("planned"):
-            dt += float(ex.get("plan_s", 0.0))
-            # motion actually EXECUTED (two-stage: includes the stand-off move even if
-            # the straight-in move then failed); single-stage: only on success
-            moved = ex.get("exec_s", ex.get("traj_s", 0.0) if picked else 0.0)
-            dt += float(moved) * self.REAL_TRAJ_SCALE
-        if picked:
-            dep = getattr(self, "_last_deposit", None)       # set by _after_pick
-            if dep is not None:
-                dt += float(dep["plan_s"]) + \
-                    float(dep["traj_s"]) * float(dep["vel"]) / self.REAL_VEL_SCALE + \
-                    float(dep.get("retreat_s", 0.0)) * self.REAL_TRAJ_SCALE
-            else:
-                dt += self.T_DEPOSIT_FALLBACK
-            dt += self.T_GRASP_RELEASE
-        return dt
-
+    # ── SMDP time model (_primitive_dt: see ClusterFullTreeEnv) ──
     def _smdp_info(self, dt, tau):
         """Per-transition info consumed by SMDPMaskedReplayBuffer: the option's time
         discount and the NEXT state's high-level action mask (masked DDQN target)."""
@@ -395,12 +361,9 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
             ll_obs = ClusterFullTreeEnv._get_observation(self)   # 28-dim low-level obs
             ll_mask = self._pose_masks()                         # 13-dim low-level mask
             pose_action = self._ll_predict(ll_obs, ll_mask)
-            self._last_exec = None                               # set by _execute_approach
-            self._last_deposit = None                            # set by _after_pick
-            n_before = sum(1 for o in self.oranges if o["picked"])
-            ClusterFullTreeSeqBiasEnv.step(self, pose_action)    # one primitive step
-            dt += self._primitive_dt(
-                sum(1 for o in self.oranges if o["picked"]) > n_before)
+            # one primitive step; ClusterFullTreeEnv.step reports its duration
+            _o, _r, _t, _tr, p_info = ClusterFullTreeSeqBiasEnv.step(self, pose_action)
+            dt += p_info["dt"]
             tau += 1
             if self.target_idx is None:                          # fruit resolved or skipped
                 break

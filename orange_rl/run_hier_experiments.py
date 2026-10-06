@@ -31,7 +31,8 @@ import rclpy
 import torch
 
 from stable_baselines3.common.monitor import Monitor
-from stable_baselines3.common.callbacks import BaseCallback, CallbackList
+from stable_baselines3.common.callbacks import CallbackList
+from orange_rl.training_callbacks import ResumeCheckpoint, SaveBestModel
 
 from orange_rl.cluster_full_tree_hier_env import ClusterFullTreeHierEnv
 from orange_rl.masked_dqn import MaskedDQN, SequencerDDQN, SMDPMaskedReplayBuffer
@@ -52,6 +53,10 @@ LAMBDA_EVAL      = [0.5, 1.0]    # heuristic-baseline arms (score = dist - lam*o
                                  # EVAL-ONLY on the frozen low level (nearest-first == lam=0)
 
 OUT_DIR = os.path.expanduser('~/agri_ws/experiment_results')
+# v1 low level: trained on the RAW 'fruit remaining' count (0-20); since 2026-10-06 the
+# env feeds the fraction (0-1), so v1 now sees an input it never saw. Switch to the
+# retrained v2 model (run_fulltree_diagnostic.py) as soon as it exists:
+#   LOW_LEVEL_CKPT = os.path.join(OUT_DIR, 'lowlevel_v2_lambda0.0_seed0')
 LOW_LEVEL_CKPT = os.path.join(OUT_DIR, 'lowlevel_diagnostic_lambda0.0_seed1')
 CSV_NAME  = 'results_hier_sequencer_v4.csv'   # v4 = v3 geometry + SAVE-BEST (keep peak, not final)
 JSON_NAME = 'results_hier_sequencer_v4.json'
@@ -310,53 +315,8 @@ def append_row(row):
 SAVE_FREQ = 500   # checkpoint every N high-level steps (to survive a Gazebo wedge)
 
 
-class ResumeCheckpoint(BaseCallback):
-    """Overwrite ONE per-seed checkpoint (model + replay buffer) every SAVE_FREQ
-    steps, so a Gazebo wedge mid-seed is recoverable: relaunch Gazebo, rerun, and
-    training CONTINUES from here (reset_num_timesteps=False). One fixed file per
-    seed -- no step-suffixed clutter to hunt through."""
-    def __init__(self, model_stem, buffer_stem, save_freq=SAVE_FREQ):
-        super().__init__()
-        self.model_stem = model_stem
-        self.buffer_stem = buffer_stem
-        self.save_freq = save_freq
-
-    def _on_step(self):
-        if self.n_calls % self.save_freq == 0:
-            self.model.save(self.model_stem)
-            self.model.save_replay_buffer(self.buffer_stem)
-        return True
-
-
-class SaveBestModel(BaseCallback):
-    """Early-stopping-style save-best: every `check_freq` steps, read the recent
-    rollout mean reward (self.model.ep_info_buffer) and overwrite `best_stem` whenever
-    it improves. Captures the mid-training PEAK instead of the (often degraded) final
-    model -- DQN rollout reward tends to peak then wobble/regress. Proxy metric is the
-    training reward (exploration ~0.05 by then, so close to greedy); a true greedy
-    eval mid-training isn't possible on a single shared Gazebo. Writes best_reward to a
-    sidecar so the 'best' survives a resume-after-wedge instead of resetting to -inf."""
-    def __init__(self, best_stem, check_freq=500):
-        super().__init__()
-        self.best_stem = best_stem
-        self.check_freq = check_freq
-        self._sidecar = best_stem + '_bestreward.txt'
-        self.best = -1e18
-        if os.path.exists(self._sidecar):
-            try:
-                self.best = float(open(self._sidecar).read().strip())
-            except Exception:
-                pass
-
-    def _on_step(self):
-        if self.n_calls % self.check_freq == 0 and len(self.model.ep_info_buffer) > 0:
-            mean_r = float(np.mean([e['r'] for e in self.model.ep_info_buffer]))
-            if mean_r > self.best:
-                self.best = mean_r
-                self.model.save(self.best_stem)
-                with open(self._sidecar, 'w') as f:
-                    f.write(str(self.best))
-        return True
+# ResumeCheckpoint / SaveBestModel live in training_callbacks.py (shared with the
+# low-level trainer run_fulltree_diagnostic.py).
 
 
 def main():
@@ -389,7 +349,7 @@ def main():
         env = make_env(seed, ll_model)
         # ResumeCheckpoint -> wedge recovery (latest). SaveBestModel -> keep the PEAK
         # (final_stem), since rollout reward peaks ~mid-training then regresses.
-        cb = CallbackList([ResumeCheckpoint(ckpt_stem, buf_stem),
+        cb = CallbackList([ResumeCheckpoint(ckpt_stem, buf_stem, save_freq=SAVE_FREQ),
                            SaveBestModel(final_stem, check_freq=SAVE_FREQ)])
         t0 = time.time()
 

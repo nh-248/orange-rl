@@ -195,6 +195,28 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
     CART_MAX_STEP    = 0.01     # m between Cartesian waypoints (collision-checked each)
     CART_MIN_FRACTION = 0.99    # Cartesian move counts only if (almost) all of it is feasible
 
+    # ── SMDP TIME MODEL (2026-10-02 in the high level; moved here 2026-10-06 so the LOW
+    #    level is trained on the same clock) ──
+    # Bellman target: R + gamma^(dt/T0) * max Q(s',.), dt = duration of the transition in
+    # modelled real-robot SECONDS (Sutton, Precup & Singh 1999, continuous-time form).
+    # Every primitive step() reports info["dt"], info["discount"] and the next state's
+    # low-level mask info["action_mask"] (consumed by SMDPMaskedReplayBuffer). The high
+    # level sums dt over an option. A slow plan, a long carry or a failed plan therefore
+    # costs future value; a fast pick costs less -> the low level learns WHICH POSE is
+    # quickest, not just which one works. Rewards themselves are unchanged.
+    SMDP_GAMMA      = 0.95  # discount per SMDP_T0 seconds -> value halves after ~135 s
+    SMDP_T0         = 10.0  # seconds
+    T_DECISION      = 0.5   # per low-level decision: feasibility sweep / compute
+                            # (measured masking overhead ~0.42 s)
+    REAL_TRAJ_SCALE = 5.0   # sim plans at velocity scaling 0.5, real picker runs at 0.1
+                            # -> real trajectories ~5x longer (velocity-limited approx.)
+    T_GRASP_RELEASE = 4.0   # gripper close + open around a pick (real picker's sleeps alone
+                            # = 3.5 s). CALIBRATE on the real rig.
+    T_DEPOSIT_FALLBACK = 4.0  # carry-to-basket time if no deposit move was recorded
+                              # (deposit disabled); otherwise the MEASURED carry move is
+                              # used: planning time + planned duration rescaled to the
+                              # real velocity scaling (DEPOSIT_VEL / REAL_VEL_SCALE)
+
     # ── primary (scaffold) branches ──────────────────────────────
     N_PRIMARY_RANGE        = (3, 5)         # citrus is trained to ~3-5 scaffold limbs
                                             # (was 2-3, taken from web images, robot-facing fan)
@@ -503,6 +525,48 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         if not ok:
             self._node.get_logger().warn('deposit move failed -> arm stays at pick pose')
 
+    # ── primitive step + SMDP time model ──
+    def step(self, action):
+        """One LOW-LEVEL decision (ClusterFoliageEnv.step), plus the SMDP time info:
+        info["dt"] (modelled real-robot seconds), info["discount"] = gamma^(dt/T0) and
+        info["action_mask"] (the NEXT state's 13-dim pose mask, for the masked DDQN
+        target). The hierarchical env calls this per primitive and sums dt."""
+        self._last_exec = None                   # set by _execute_approach
+        self._last_deposit = None                # set by _after_pick
+        n_before = sum(1 for o in self.oranges if o["picked"])
+        obs, reward, terminated, truncated, info = super().step(action)
+        dt = self._primitive_dt(sum(1 for o in self.oranges if o["picked"]) > n_before)
+        info["dt"] = dt
+        info["discount"] = float(self.SMDP_GAMMA ** (dt / self.SMDP_T0))
+        if self.target_idx is not None and self.orange_position is not None:
+            info["action_mask"] = self._pose_masks().copy()    # cached; cheap
+        else:
+            info["action_mask"] = np.ones(self.N_POSES + 1, dtype=bool)
+        return obs, reward, terminated, truncated, info
+
+    def _primitive_dt(self, picked):
+        """Modelled real-robot seconds for ONE low-level step, from the timing that
+        _execute_approach recorded in self._last_exec (None if no plan was attempted,
+        e.g. a masked skip or a pre-motion infeasible pose)."""
+        dt = self.T_DECISION
+        ex = getattr(self, "_last_exec", None)
+        if ex is not None and ex.get("planned"):
+            dt += float(ex.get("plan_s", 0.0))
+            # motion actually EXECUTED (two-stage: includes the stand-off move even if
+            # the straight-in move then failed); single-stage: only on success
+            moved = ex.get("exec_s", ex.get("traj_s", 0.0) if picked else 0.0)
+            dt += float(moved) * self.REAL_TRAJ_SCALE
+        if picked:
+            dep = getattr(self, "_last_deposit", None)       # set by _after_pick
+            if dep is not None:
+                dt += float(dep["plan_s"]) + \
+                    float(dep["traj_s"]) * float(dep["vel"]) / self.REAL_VEL_SCALE + \
+                    float(dep.get("retreat_s", 0.0)) * self.REAL_TRAJ_SCALE
+            else:
+                dt += self.T_DEPOSIT_FALLBACK
+            dt += self.T_GRASP_RELEASE
+        return dt
+
     # ── two-stage approach (see ClusterFoliageEnv.TWO_STAGE) ──
     def _execute_approach(self, pose):
         """TWO_STAGE: (1) IK for the stand-off pose (same orientation, STANDOFF_DIST back
@@ -629,7 +693,8 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         feasible right now, 0.0 = not. Because the 12 poses are 4 azimuths x 3
         heights, this directly tells the agent which SIDES/HEIGHTS of the fruit
         are blocked -- real spatial awareness grounded in IK, not a stub.
-          [target_xyz(3), joints(6), pose_feasibility(12), nearest-2 offsets(6), remaining(1)]
+          [target_xyz(3), joints(6), pose_feasibility(12), nearest-2 offsets(6),
+           remaining fraction(1) = un-picked / MAX_TOTAL_FRUIT]
         """
         tgt = (np.asarray(self.orange_position, dtype=np.float32)
                if self.orange_position is not None else np.zeros(3, dtype=np.float32))
@@ -653,7 +718,10 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
             for i, o in enumerate(others[:2]):
                 neigh[i * 3:(i + 1) * 3] = (o["pos"] - tgt).astype(np.float32)
 
-        n_remaining = np.float32(sum(1 for o in self.oranges if not o["picked"]))
+        # fraction of the tree's capacity still hanging, in [0, 1] (was the raw count 0-20,
+        # ~20x the scale of every other input; 2026-10-06, low-level v2)
+        n_remaining = np.float32(sum(1 for o in self.oranges if not o["picked"])
+                                 / float(self.MAX_TOTAL_FRUIT))
         return np.concatenate(
             [tgt, joints, feas, neigh, [n_remaining]]).astype(np.float32)
 
