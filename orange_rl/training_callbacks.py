@@ -41,6 +41,8 @@ class HarvestTimeLogger(BaseCallback):
     (sum of info["dt"]), picks, picks/min and pose-attempt success. The reward curve
     alone does not show time -- these are what the SMDP objective optimises. Also
     harvest/flat_fallback_frac: share of episodes that got the flat cluster, not a tree.
+    ik/*: per planned approach, joint distance of the IK goal from the current posture
+    (all / successes / failures) and plan success -- is failure driven by distant goals?
     Low-level env only (a pick = reward >= 9; a skip = info["skipped"])."""
     def __init__(self):
         super().__init__()
@@ -54,6 +56,12 @@ class HarvestTimeLogger(BaseCallback):
         for i, (info, r, done) in enumerate(zip(self.locals["infos"], self.locals["rewards"],
                                                 self.locals["dones"])):
             self._t[i] += float(info.get("dt", 0.0))
+            if "ik_goal_dist" in info:              # IK-goal diagnostic, per planned attempt
+                ok = bool(info.get("plan_ok"))
+                self.logger.record_mean("ik/goal_dist", info["ik_goal_dist"])
+                self.logger.record_mean("ik/plan_success", float(ok))
+                self.logger.record_mean("ik/goal_dist_success" if ok else "ik/goal_dist_fail",
+                                        info["ik_goal_dist"])
             if not info.get("skipped"):
                 self._attempts[i] += 1
                 if r >= 9.0:

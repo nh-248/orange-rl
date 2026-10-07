@@ -68,3 +68,33 @@ The first test after Addendum 2 caught the sanity check firing: the home-seeded 
 **Open item noted:** approach goals also come from the same IK. If those land on random arm postures as well, that adds noise to the low level's pose outcomes. To measure: log the joint-space distance of each approach goal from the current configuration inside the env. A first probe with hand-built poses was inconclusive (2 of 3 poses unreachable).
 
 `check_deposit_seed.py` 7/7 (fixed configuration, no IK, DH-FK pose check, reach-around / in-collision refused, census seeds, homing waits for joint states). Other checks pass.
+
+## Addendum 4: smoke passes (trees + carries); IK-goal diagnostic added
+
+**Smoke after the fixed deposit pose:**
+- 22/22 episodes were real trees, 0 fallbacks.
+- Carries: `deposit_ok` 110, `deposit_failed` 1.
+- Layout rejections: 5 no-reach, 2 home collision, none at the deposit pose.
+- The deposit fix is confirmed.
+
+Same 3 eval trees as the 10-06 smoke, both models essentially untrained:
+
+| | 10-06 smoke | 10-07 smoke |
+|---|---|---|
+| reachable fruit picked | 15/15 | 11/15 |
+| plan failures per tree | 2.3 | 6.3 |
+| pose success | 68% | 37% |
+
+Every attempt after the first now really starts from the deposit configuration. Suspect: approach IK goals landing on distant arm branches (the deposit IK did so 10/12 times). Measured before the v3 training run.
+
+**IK-goal diagnostic:**
+- **Base env:** `_execute_approach` records in `_last_exec`:
+  - `goal_dist` (sum |q_goal - q_now| over the 6 joints);
+  - `goal_maxjoint`;
+  - MoveIt's `error_code`.
+- **Step info:** `ClusterFullTreeEnv.step` passes on `ik_goal_dist`, `ik_goal_maxjoint`, `plan_ok`, `plan_s`, `traj_s`, or `ik_failed` when live IK found no goal.
+- **TensorBoard** (`HarvestTimeLogger`): `ik/goal_dist`, `ik/plan_success`, `ik/goal_dist_success`, `ik/goal_dist_fail`.
+- **Eval:** a table of plan success, median motion time, median planning time and the share with a single-joint change > π, by goal distance (0–3, 3–6, 6–10, > 10 rad). New CSV columns: `planned_success_rate`, `ik_failed_attempts`, `goal_dist_median`, `goal_dist_median_success`, `goal_dist_median_fail`. Per-attempt detail goes in the JSON.
+- **`--episodes N`** for shorter eval-only runs.
+
+**Checks:** `offline_checks/check_ik_goal_diag.py` 6/6 (real `_execute_approach` with MoveIt stubbed). All other checks pass.

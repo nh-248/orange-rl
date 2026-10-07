@@ -44,6 +44,7 @@ Launch:
       python3 run_fulltree_diagnostic.py                (SEEDS below)
   Eval only (no training; same 30 held-out trees; -> results_lowlevel_baselines.csv):
       python3 run_fulltree_diagnostic.py --baseline random          (random legal pose)
+      python3 run_fulltree_diagnostic.py --baseline random --episodes 15   (shorter)
       python3 run_fulltree_diagnostic.py --eval-model ~/agri_ws/experiment_results/lowlevel_v3_lambda0.0_seed0_final.zip
 """
 import os
@@ -80,7 +81,7 @@ LAMBDA_VALUES    = [0.0]    # target selection nearest-first (lambda=0) during L
 FIXED_GAMMA      = 0.95     # FALLBACK only: transitions carry gamma^(dt/T0) in info["discount"]
 TOTAL_TIMESTEPS  = 5_000
 SAVE_FREQ        = 500      # checkpoint + save-best check every N steps
-EVAL_EPISODES    = 30
+EVAL_EPISODES    = int(_arg('--episodes', '30'))   # held-out eval trees
 N_ORANGES        = 5        # only used by the with_foliage=False fallback path;
 CLUSTER_RADIUS   = 0.12     # ignored in tree mode (orange count is DERIVED)
 EVAL_SEED_BASE   = 9_000    # eval trees use FIXED seeds (EVAL_SEED_BASE+ep) -> every cell
@@ -164,6 +165,8 @@ def evaluate(act, env, n_episodes):
     ep_lens, ep_times, disc_picks, overheads, fallback = [], [], [], [], []
     fully = 0
     successes = skips = collisions = plan_fails = attempts = 0
+    planned = []          # IK-goal diagnostic: one dict per approach that reached the planner
+    ik_failed = 0         # approaches whose live IK found no goal at all
 
     for ep in range(n_episodes):
         obs, _ = env.reset(seed=EVAL_SEED_BASE + ep)   # FIXED held-out trees
@@ -177,6 +180,12 @@ def evaluate(act, env, n_episodes):
             obs, reward, terminated, truncated, info = env.step(action)
             steps += 1
             t += float(info.get("dt", 0.0))
+            if "ik_goal_dist" in info:
+                planned.append(dict(dist=round(info["ik_goal_dist"], 3),
+                                    maxj=round(info["ik_goal_maxjoint"], 3),
+                                    ok=bool(info["plan_ok"]), plan_s=round(info["plan_s"], 2),
+                                    traj_s=round(info["traj_s"], 2)))
+            ik_failed += int(bool(info.get("ik_failed")))
             if info.get("skipped"):
                 skips += 1
             else:
@@ -208,6 +217,11 @@ def evaluate(act, env, n_episodes):
 
     def m(x):
         return float(np.mean(x)) if x else 0.0
+
+    def med(x):
+        return float(np.median(x)) if x else 0.0
+    if planned:
+        print(ik_distance_table(planned, ik_failed))
 
     # REAL TREES ONLY (episodes that did not fall back to the flat cluster)
     tr = [i for i in range(n_episodes) if not fallback[i]]
@@ -245,7 +259,37 @@ def evaluate(act, env, n_episodes):
         per_episode_reachable=reachable,
         per_episode_time_s=[round(x, 1) for x in ep_times],
         per_episode_fallback=fallback,
+        planned_attempts=len(planned),
+        planned_success_rate=m([p["ok"] for p in planned]),
+        ik_failed_attempts=ik_failed,
+        goal_dist_median=med([p["dist"] for p in planned]),
+        goal_dist_median_success=med([p["dist"] for p in planned if p["ok"]]),
+        goal_dist_median_fail=med([p["dist"] for p in planned if not p["ok"]]),
+        planned_detail=planned,
     )
+
+
+GOAL_DIST_BINS = (0.0, 3.0, 6.0, 10.0, 1e9)   # rad, sum over the 6 joints
+
+
+def ik_distance_table(planned, ik_failed=0):
+    """Plan success + motion time by IK-goal distance: if success falls (and motion grows)
+    with distance, plan failures are driven by distant IK branches, not the chosen pose."""
+    lines = [f'    IK-goal diagnostic: {len(planned)} planned approaches, {ik_failed} with no IK '
+             f'goal | goal distance = sum |q_goal - q_now| over 6 joints',
+             f'      {"distance (rad)":>15} {"n":>5} {"plan ok":>8} {"median motion s":>16} '
+             f'{"median plan s":>14} {"max-joint >pi":>14}']
+    for lo, hi in zip(GOAL_DIST_BINS[:-1], GOAL_DIST_BINS[1:]):
+        b = [p for p in planned if lo <= p["dist"] < hi]
+        if not b:
+            continue
+        ok = [p for p in b if p["ok"]]
+        lab = f'{lo:.0f}-{hi:.0f}' if hi < 1e8 else f'>{lo:.0f}'
+        lines.append(f'      {lab:>15} {len(b):>5} {100 * len(ok) / len(b):>7.0f}% '
+                     f'{np.median([p["traj_s"] for p in ok]) if ok else 0:>16.1f} '
+                     f'{np.median([p["plan_s"] for p in b]):>14.1f} '
+                     f'{100 * np.mean([p["maxj"] > np.pi for p in b]):>13.0f}%')
+    return '\n'.join(lines)
 
 
 def train_and_eval(occlusion_lambda, seed):
@@ -334,7 +378,9 @@ CSV_KEYS = ['model', 'occlusion_lambda', 'seed', 'evaluated',
             'reachable_clearance', 'mean_episode_clearance', 'std_episode_clearance',
             'fully_cleared_reachable_frac', 'ep_time_s_mean', 'picks_per_min',
             'fallback_trees', 'trees_only_reachable_clearance', 'trees_only_ep_time_s_mean',
-            'trees_only_picks_per_min',
+            'trees_only_picks_per_min', 'planned_attempts', 'planned_success_rate',
+            'ik_failed_attempts', 'goal_dist_median', 'goal_dist_median_success',
+            'goal_dist_median_fail',
             'time_discounted_picks_mean', 'pose_success_rate', 'ep_len_mean', 'ep_len_std',
             'skips_per_episode', 'plan_fails_per_episode', 'collisions_per_episode',
             'oranges_cleared_mean', 'oranges_spawned_mean', 'oranges_reachable_mean',

@@ -709,6 +709,14 @@ class ClusterOrangeApproachEnv(gym.Env):
         # planner return GOAL_IN_COLLISION (-12) at plan time instead.
         if joint_solution is None:
             return False, False
+        # IK-GOAL DIAGNOSTIC (2026-10-07): how far the IK goal posture is from where the arm
+        # is (= the IK seed). MoveIt's IK restarts from random guesses when it does not
+        # converge, so the goal can land on a distant arm branch -> long/failed plans.
+        q_now = np.asarray(self._joint_positions, dtype=float)
+        q_goal = np.asarray(joint_solution, dtype=float)
+        self._last_exec.update(goal_dist=float(np.abs(q_goal - q_now).sum()),
+                               goal_maxjoint=float(np.abs(q_goal - q_now).max()),
+                               error_code=None)
 
         goal = MoveGroup.Goal()
         goal.request.group_name = "ur_manipulator"
@@ -757,6 +765,7 @@ class ClusterOrangeApproachEnv(gym.Env):
         except AttributeError:
             pass
 
+        self._last_exec["error_code"] = int(result.error_code.val)
         _verdict = ("success" if result.error_code.val == 1
                     else "collision" if result.error_code.val == -12
                     else "plan-fail")

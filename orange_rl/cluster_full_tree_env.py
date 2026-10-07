@@ -588,6 +588,15 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         info["dt"] = dt
         info["discount"] = float(self.SMDP_GAMMA ** (dt / self.SMDP_T0))
         info["tree_fallback"] = bool(getattr(self, "tree_fallback", False))
+        ex = self._last_exec or {}
+        if ex.get("planned") and "goal_dist" in ex:      # IK-goal diagnostic (base env)
+            info["ik_goal_dist"] = ex["goal_dist"]          # sum |q_goal - q_now| (rad)
+            info["ik_goal_maxjoint"] = ex["goal_maxjoint"]  # largest single-joint change
+            info["plan_ok"] = ex.get("error_code") == 1
+            info["plan_s"] = float(ex.get("plan_s", 0.0))
+            info["traj_s"] = float(ex.get("traj_s", 0.0))
+        elif self._last_exec is not None and not ex.get("planned"):
+            info["ik_failed"] = True                        # live IK found no goal at all
         if self.target_idx is not None and self.orange_position is not None:
             info["action_mask"] = self._pose_masks().copy()    # cached; cheap
         else:
