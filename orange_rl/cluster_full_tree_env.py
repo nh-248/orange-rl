@@ -346,6 +346,8 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
                 self.DEPOSIT_ENABLED = False
         # census AFTER the deposit pose is known: it seeds IK from home AND deposit
         self._census_reachable_from_home()
+        info["tree_fallback"] = bool(getattr(self, "tree_fallback", False))
+        info["tree_attempts"] = int(getattr(self, "tree_attempts", 0))
         return obs, info
 
     def _approach_azimuths(self):
@@ -538,6 +540,7 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         dt = self._primitive_dt(sum(1 for o in self.oranges if o["picked"]) > n_before)
         info["dt"] = dt
         info["discount"] = float(self.SMDP_GAMMA ** (dt / self.SMDP_T0))
+        info["tree_fallback"] = bool(getattr(self, "tree_fallback", False))
         if self.target_idx is not None and self.orange_position is not None:
             info["action_mask"] = self._pose_masks().copy()    # cached; cheap
         else:
@@ -857,7 +860,13 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
             return
 
         MAX_TREE_ATTEMPTS = 8
+        # FALLBACK TRACKING (2026-10-07): tree_fallback marks an episode that got the flat
+        # cluster instead of a tree (reported per episode in step info and by the trainer's
+        # eval); spawn_stats counts trees, fallbacks and WHY layouts were rejected.
+        self.tree_fallback = False
+        self._spawn_stat("episodes")
         for tree_attempt in range(MAX_TREE_ATTEMPTS):
+            self.tree_attempts = tree_attempt + 1
             # Tear down everything from the PREVIOUS attempt (or previous
             # episode, on the first iteration) in strict reverse-dependency
             # order, and BLOCK until Gazebo confirms it is all gone, before
@@ -876,6 +885,7 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
 
             # parent before child: trunk -> each scaffold then its laterals -> fruit
             if not self._place_trunk():
+                self._spawn_stat("reject_trunk")
                 continue   # trunk itself failed placement -- retry whole tree
 
             n_primary = int(self.np_random.integers(
@@ -917,6 +927,7 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
                 self._node.get_logger().warn(
                     f'tree attempt {tree_attempt + 1}/{MAX_TREE_ATTEMPTS}: home pose '
                     f'in collision with the placed tree -- regenerating whole layout')
+                self._spawn_stat("reject_home_collision")
                 continue
 
             # DEPOSIT POSE must be free too: every attempt after the first starts there, so
@@ -926,6 +937,7 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
             if (self.DEPOSIT_ENABLED and getattr(self, "_deposit_joints", None) is not None
                     and not self._goal_config_valid(self._deposit_joints)):
                 self._deposit_blocked = getattr(self, "_deposit_blocked", 0) + 1
+                self._spawn_stat("reject_deposit_blocked")
                 self._node.get_logger().warn(
                     f'tree attempt {tree_attempt + 1}/{MAX_TREE_ATTEMPTS}: tree blocks the '
                     f'arm at the DEPOSIT pose -- regenerating whole layout')
@@ -940,6 +952,7 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
                 self._node.get_logger().warn(
                     f'tree attempt {tree_attempt + 1}/{MAX_TREE_ATTEMPTS}: layout '
                     f'bore ZERO oranges -- regenerating whole layout')
+                self._spawn_stat("reject_zero_fruit")
                 continue
 
             # GUARANTEE >=1 REACHABLE orange: with the reach gate removed, fruit
@@ -953,9 +966,11 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
                 self._node.get_logger().warn(
                     f'tree attempt {tree_attempt + 1}/{MAX_TREE_ATTEMPTS}: no orange '
                     f'within reach ({self.REACH_PROXY:.2f} m) -- regenerating layout')
+                self._spawn_stat("reject_no_reach")
                 continue
 
             self.N_ORANGES = len(self.oranges)   # bookkeeping only -- DERIVED
+            self._spawn_stat("trees")
             return
 
         # All attempts exhausted -- tear down the last attempt's geometry
@@ -963,8 +978,16 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         self._node.get_logger().warn(
             f'full-tree spawn: no home-pose-safe layout found in '
             f'{MAX_TREE_ATTEMPTS} attempts -- falling back to flat cluster this episode')
+        self.tree_fallback = True
+        self._spawn_stat("fallbacks")
         self._teardown_previous()
         ClusterOrangeApproachEnv._spawn_cluster(self)
+
+    def _spawn_stat(self, key):
+        """Cumulative spawn counters (public: readable through gym wrappers)."""
+        if not hasattr(self, "spawn_stats"):
+            self.spawn_stats = {}
+        self.spawn_stats[key] = self.spawn_stats.get(key, 0) + 1
 
     def _home_state_valid(self):
         """Ask MoveIt directly (via /check_state_validity) whether the

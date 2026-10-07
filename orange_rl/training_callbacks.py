@@ -39,7 +39,8 @@ class HarvestTimeLogger(BaseCallback):
     """Logs the HARVEST metrics per training episode to TensorBoard ('harvest/...'),
     averaged over the episodes between two log dumps: modelled real-robot seconds
     (sum of info["dt"]), picks, picks/min and pose-attempt success. The reward curve
-    alone does not show time -- these are what the SMDP objective optimises.
+    alone does not show time -- these are what the SMDP objective optimises. Also
+    harvest/flat_fallback_frac: share of episodes that got the flat cluster, not a tree.
     Low-level env only (a pick = reward >= 9; a skip = info["skipped"])."""
     def __init__(self):
         super().__init__()
@@ -61,6 +62,9 @@ class HarvestTimeLogger(BaseCallback):
                 t, p, a = self._t[i], self._picks[i], self._attempts[i]
                 self.logger.record_mean("harvest/ep_time_s", t)
                 self.logger.record_mean("harvest/picks_per_ep", p)
+                # 1 if this episode got the flat-cluster fallback instead of a tree
+                self.logger.record_mean("harvest/flat_fallback_frac",
+                                        float(info.get("tree_fallback", False)))
                 if t > 0:
                     self.logger.record_mean("harvest/picks_per_min", 60.0 * p / t)
                 if a > 0:

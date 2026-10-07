@@ -136,13 +136,14 @@ def evaluate(model, env, n_episodes):
     u = env.unwrapped
     gamma, t0_s = u.SMDP_GAMMA, u.SMDP_T0
     cleared, spawned, reachable, cleared_reachable = [], [], [], []
-    ep_lens, ep_times, disc_picks, overheads = [], [], [], []
+    ep_lens, ep_times, disc_picks, overheads, fallback = [], [], [], [], []
     fully = 0
     successes = skips = collisions = plan_fails = attempts = 0
 
     for ep in range(n_episodes):
         obs, _ = env.reset(seed=EVAL_SEED_BASE + ep)   # FIXED held-out trees
         n_spawn = len(u.oranges)
+        fallback.append(bool(getattr(u, "tree_fallback", False)))   # flat cluster, no tree
         done, steps, t, dp = False, 0, 0.0, 0.0
         while not done:
             masks = u.action_masks()                   # low-level pose mask
@@ -181,11 +182,16 @@ def evaluate(model, env, n_episodes):
         if reach and all(o["picked"] for o in reach):
             fully += 1
         print(f'    eval tree {ep + 1}/{n_episodes}: picked {n_picked}/{n_spawn} '
-              f'(reachable {cleared_reachable[-1]}/{len(reach)}) in {t:.0f} s modelled')
+              f'(reachable {cleared_reachable[-1]}/{len(reach)}) in {t:.0f} s modelled'
+              + ('  [FLAT-CLUSTER FALLBACK, not a tree]' if fallback[-1] else ''))
 
     def m(x):
         return float(np.mean(x)) if x else 0.0
 
+    # REAL TREES ONLY (episodes that did not fall back to the flat cluster)
+    tr = [i for i in range(n_episodes) if not fallback[i]]
+    tr_reach = [cleared_reachable[i] / reachable[i] for i in tr if reachable[i] > 0]
+    tr_time = sum(ep_times[i] for i in tr)
     ep_rates = [c / s for c, s in zip(cleared, spawned) if s > 0]
     reach_rates = [cr / r for cr, r in zip(cleared_reachable, reachable) if r > 0]
     n_reach_eps = len(reach_rates)
@@ -197,6 +203,10 @@ def evaluate(model, env, n_episodes):
         std_episode_clearance=float(np.std(ep_rates)) if ep_rates else 0.0,
         fully_cleared_reachable_frac=(fully / n_reach_eps) if n_reach_eps else 0.0,
         ep_time_s_mean=m(ep_times),                            # modelled real-robot s/tree
+        fallback_trees=int(sum(fallback)),                     # eval episodes w/o a tree
+        trees_only_reachable_clearance=m(tr_reach),
+        trees_only_ep_time_s_mean=m([ep_times[i] for i in tr]),
+        trees_only_picks_per_min=(60.0 * sum(cleared[i] for i in tr) / tr_time) if tr_time else 0.0,
         picks_per_min=(60.0 * sum(cleared) / sum(ep_times)) if sum(ep_times) else 0.0,
         time_discounted_picks_mean=m(disc_picks),
         pose_success_rate=(successes / attempts) if attempts else 0.0,
@@ -213,6 +223,7 @@ def evaluate(model, env, n_episodes):
         per_episode_spawned=spawned,
         per_episode_reachable=reachable,
         per_episode_time_s=[round(x, 1) for x in ep_times],
+        per_episode_fallback=fallback,
     )
 
 
@@ -285,6 +296,14 @@ def train_and_eval(occlusion_lambda, seed):
           f'pose-success={100 * metrics["pose_success_rate"]:.0f}% '
           f'skips/ep={metrics["skips_per_episode"]:.1f} '
           f'coll/ep={metrics["collisions_per_episode"]:.2f}')
+    print(f'    flat-cluster fallbacks: {metrics["fallback_trees"]}/{EVAL_EPISODES} eval trees; '
+          f'real trees only: reachable={100 * metrics["trees_only_reachable_clearance"]:.0f}% '
+          f'time/tree={metrics["trees_only_ep_time_s_mean"]:.0f}s '
+          f'picks/min={metrics["trees_only_picks_per_min"]:.2f}')
+    stats = dict(getattr(env.unwrapped, "spawn_stats", {}))
+    metrics["spawn_stats_session"] = stats                  # JSON only (train + eval)
+    if stats:
+        print(f'    spawn stats this session (train+eval): {stats}')
     return metrics, (ckpt_file, buf_file, sidecar)
 
 
@@ -292,6 +311,8 @@ CSV_KEYS = ['model', 'occlusion_lambda', 'seed', 'evaluated',
             'mean_episode_reachable_clearance', 'std_episode_reachable_clearance',
             'reachable_clearance', 'mean_episode_clearance', 'std_episode_clearance',
             'fully_cleared_reachable_frac', 'ep_time_s_mean', 'picks_per_min',
+            'fallback_trees', 'trees_only_reachable_clearance', 'trees_only_ep_time_s_mean',
+            'trees_only_picks_per_min',
             'time_discounted_picks_mean', 'pose_success_rate', 'ep_len_mean', 'ep_len_std',
             'skips_per_episode', 'plan_fails_per_episode', 'collisions_per_episode',
             'oranges_cleared_mean', 'oranges_spawned_mean', 'oranges_reachable_mean',
