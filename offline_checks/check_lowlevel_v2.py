@@ -111,9 +111,9 @@ consts = {t.id: n.value for n in tree.body if isinstance(n, ast.Assign)
 hp = {k.arg for k in consts["HYPERPARAMS"].keywords}
 show("trainer: replay_buffer_class=SMDPMaskedReplayBuffer in HYPERPARAMS",
      "replay_buffer_class" in hp and "SMDPMaskedReplayBuffer" in tsrc)
-show("trainer: v2 output names (old results_diagnostic_10k.csv no longer skips every seed)",
-     ast.literal_eval(consts["CSV_NAME"]) == "results_lowlevel_v2.csv"
-     and ast.literal_eval(consts["MODEL_PREFIX"]) == "lowlevel_v2")
+show("trainer: v3 output names (never resumes the invalid v2 checkpoint)",
+     ast.literal_eval(consts["CSV_NAME"]) == "results_lowlevel_v3.csv"
+     and ast.literal_eval(consts["MODEL_PREFIX"]) == "lowlevel_v3")
 show("trainer: reachable = IK census flag, not the 0.85 m sphere",
      'reachable_from_home' in tsrc and 'REACH_PROXY' not in tsrc)
 show("trainer: checkpoint-resume + save-best callbacks",
@@ -247,7 +247,7 @@ rfd.OUT_DIR = d
 json.dump([dict(model="lowlevel_v2", seed=0, mean_episode_reachable_clearance=1.0,
                 ep_time_s_mean=80.0, picks_per_min=2.0, per_episode_cleared=[3, 5, 3],
                 per_episode_reachable=[3, 5, 3], per_episode_time_s=[60.0, 120.0, 60.0])],
-          open(os.path.join(d, 'results_lowlevel_v2.json'), 'w'))
+          open(os.path.join(d, 'results_lowlevel_v3.json'), 'w'))
 rfd.make_env = lambda seed, occlusion_lambda: env
 rfd.rclpy = types.SimpleNamespace(init=lambda: None, shutdown=lambda: None)
 buf = io.StringIO()
@@ -258,7 +258,7 @@ rows = json.load(open(os.path.join(d, 'results_lowlevel_baselines.json')))
 show("eval-only: row saved to results_lowlevel_baselines.* (training results untouched)",
      len(rows) == 1 and rows[0]['model'] == 'random_legal_pose'
      and os.path.exists(os.path.join(d, 'results_lowlevel_baselines.csv'))
-     and json.load(open(os.path.join(d, 'results_lowlevel_v2.json')))[0]['ep_time_s_mean'] == 80.0)
+     and json.load(open(os.path.join(d, 'results_lowlevel_v3.json')))[0]['ep_time_s_mean'] == 80.0)
 show("eval-only: v2 results recomputed on real trees with these flags (time 60 s, "
      "picks/min 60*6/120 = 3.00)", "1/3 eval trees were fallbacks" in out
      and "time/tree 60 s" in out.split("real trees only")[-1]

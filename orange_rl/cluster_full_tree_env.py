@@ -163,6 +163,12 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
     # rim 0.20 + ~0.14 gripper (real picker offset) + 0.04 held-fruit radius + ~0.07
     # margin. VERIFY against the real gripper length.
     DEPOSIT_TOOL0    = np.array([0.45, 0.15, 0.45], dtype=np.float32)
+    # HOME joint configuration (= _hard_reset_to_home). Explicit IK SEED for the deposit pose
+    # and the reachability census (2026-10-07): seeding from the joint RECORD was unsafe --
+    # right after start-up it can still be the initial all-zeros, and the deposit IK then
+    # returned a contorted reach-around solution (pan -2.53, lift 4.32) that blocked every
+    # tree and failed every carry -> v2 seed 0 trained on flat-cluster fallbacks.
+    HOME_JOINTS      = np.array([0.0, -1.5707, 0.0, -1.5707, 0.0, 0.0], dtype=np.float64)
     DEPOSIT_QUAT     = (1.0, 0.0, 0.0, 0.0)
     DEPOSIT_ENABLED  = True
     DEPOSIT_VEL      = 1.0      # SIM-ONLY speed-up of the carry move; the modelled time
@@ -336,9 +342,7 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         obs, info = ClusterOrangeApproachEnv.reset(self, seed=seed, options=options)
         self._ensure_basket()
         if self.DEPOSIT_ENABLED and self._deposit_joints is None:
-            # solved ONCE, seeded from HOME (reset just homed the arm) -> deterministic
-            self._deposit_joints = self._solve_ik_seeded(
-                self.DEPOSIT_TOOL0, *self.DEPOSIT_QUAT, timeout_sec=1.0, log_debug=False)
+            self._solve_deposit_joints()
             if self._deposit_joints is None:
                 self._node.get_logger().error(
                     'deposit pose IK FAILED -> deposit DISABLED (arm will stay at pick '
@@ -404,16 +408,55 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
             w, qx, qy, qz = (m[1, 0] - m[0, 1]) / s, (m[0, 2] + m[2, 0]) / s, (m[1, 2] + m[2, 1]) / s, 0.25 * s
         return float(qx), float(qy), float(qz), float(w)
 
+    def _solve_deposit_joints(self):
+        """Deposit configuration, solved ONCE per process with IK seeded from HOME_JOINTS
+        (never the joint record), while no tree is in the scene. Sanity: the solution must
+        be collision-free and stay close to home (no reach-around branch); otherwise the
+        deposit is DISABLED loudly rather than silently rejecting every tree."""
+        sol = self._solve_ik_seeded(self.DEPOSIT_TOOL0, *self.DEPOSIT_QUAT, timeout_sec=1.0,
+                                    log_debug=False, seed_joints=self.HOME_JOINTS)
+        log = self._node.get_logger()
+        if sol is None:
+            self._deposit_joints = None
+            return
+        sol = np.asarray(sol, dtype=np.float64)
+        dev = float(np.max(np.abs(sol[:3] - self.HOME_JOINTS[:3])))   # pan/lift/elbow
+        if dev > self.DEPOSIT_MAX_DEV or not self._goal_config_valid(sol):
+            log.error(f'deposit IK returned an unusable configuration {np.round(sol, 2)} '
+                      f'(max pan/lift/elbow deviation from home {dev:.2f} rad, limit '
+                      f'{self.DEPOSIT_MAX_DEV}) -> deposit DISABLED. Check DEPOSIT_TOOL0.')
+            self._deposit_joints = None
+            self.DEPOSIT_ENABLED = False
+            return
+        self._deposit_joints = sol
+        log.info(f'deposit configuration (IK seeded from home): {np.round(sol, 2)}')
+
+    DEPOSIT_MAX_DEV = 2.0   # rad; the home-seeded solution deviates ~1.2 rad (elbow)
+
+    def _hard_reset_to_home(self):
+        """Base homing (publish + sleep), then PROCESS the joint states until the record
+        matches home -- the base never spins here, so right after start-up the record
+        could still be the initial zeros, and anything seeded or cached from it (IK
+        masks, the mask cache key) would be wrong for the first episode."""
+        super()._hard_reset_to_home()
+        t_end = time.time() + 3.0
+        while time.time() < t_end:
+            self._spin_once()
+            if np.allclose(self._joint_positions, self.HOME_JOINTS, atol=0.02):
+                return
+        self._node.get_logger().warn(
+            f'joint record not at home after homing: {np.round(self._joint_positions, 2)}')
+
     def _census_ik_mask(self):
         """TWO-SEED IK for the current target (census only). Per approach: skip IK if
         the pose is outside the workspace sphere (cheap reject); otherwise try IK seeded
-        from the CURRENT joints (home, at reset), and if that fails, seeded from the
+        from HOME (HOME_JOINTS), and if that fails, seeded from the
         DEPOSIT pose -- where every attempt after the first actually starts. Feasible if
         either finds a valid solution. A single seeded solve with a 0.6 s limit can miss
         a solution that exists (1 false 'unreachable' per sanity run), and since
         unreachable fruit are never selectable, a miss would cost a real fruit.
         Returns (mask, rescued) -- rescued = approaches only the deposit seed solved."""
-        seeds = [None]
+        seeds = [self.HOME_JOINTS]          # explicit, not the joint record (see HOME_JOINTS)
         if getattr(self, "_deposit_joints", None) is not None:
             seeds.append(self._deposit_joints)
         mask = np.zeros(self.N_POSES, dtype=bool)
@@ -524,6 +567,7 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         ok, plan_s, traj_s = self._move_to_joints(self._deposit_joints, vel=self.DEPOSIT_VEL)
         self._last_deposit = {"ok": ok, "plan_s": plan_s + r_plan, "traj_s": traj_s,
                               "vel": self.DEPOSIT_VEL, "retreat_s": r_traj}
+        self._spawn_stat("deposit_ok" if ok else "deposit_failed")   # carry counter
         if not ok:
             self._node.get_logger().warn('deposit move failed -> arm stays at pick pose')
 
@@ -880,8 +924,7 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
             # (arm at home, just reset) -- so a tree can never make it fail and disable the
             # deposit for the whole run. Each tree is then checked against it below.
             if self.DEPOSIT_ENABLED and getattr(self, "_deposit_joints", None) is None:
-                self._deposit_joints = self._solve_ik_seeded(
-                    self.DEPOSIT_TOOL0, *self.DEPOSIT_QUAT, timeout_sec=1.0, log_debug=False)
+                self._solve_deposit_joints()
 
             # parent before child: trunk -> each scaffold then its laterals -> fruit
             if not self._place_trunk():

@@ -56,7 +56,7 @@ OUT_DIR = os.path.expanduser('~/agri_ws/experiment_results')
 # v1 low level: trained on the RAW 'fruit remaining' count (0-20); since 2026-10-06 the
 # env feeds the fraction (0-1), so v1 now sees an input it never saw. Switch to the
 # retrained v2 model (run_fulltree_diagnostic.py) as soon as it exists:
-#   LOW_LEVEL_CKPT = os.path.join(OUT_DIR, 'lowlevel_v2_lambda0.0_seed0')
+#   LOW_LEVEL_CKPT = os.path.join(OUT_DIR, 'lowlevel_v3_lambda0.0_seed0')
 LOW_LEVEL_CKPT = os.path.join(OUT_DIR, 'lowlevel_diagnostic_lambda0.0_seed1')
 CSV_NAME  = 'results_hier_sequencer_v4.csv'   # v4 = v3 geometry + SAVE-BEST (keep peak, not final)
 JSON_NAME = 'results_hier_sequencer_v4.json'

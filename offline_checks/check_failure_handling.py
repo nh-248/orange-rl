@@ -81,7 +81,8 @@ e._move_to_joints = move_to
 # census IK (two seeds): D's only wood-clear approach (pose 5) solves ONLY from the
 # deposit seed -> a single-seed census would wrongly call D unreachable
 def ik(pose, qx, qy, qz, qw, timeout_sec=1.0, log_debug=True, seed_joints=None):
-    if e.target_idx == D and pose_of(pose) == 5 and seed_joints is None:
+    home_seed = seed_joints is None or np.allclose(seed_joints, e.HOME_JOINTS)  # explicit since 10-07
+    if e.target_idx == D and pose_of(pose) == 5 and home_seed:
         return None
     return np.zeros(6)
 e._solve_ik_seeded = ik

@@ -7,6 +7,11 @@ target fruit chosen nearest-first, occlusion_lambda=0), then evaluates it greedi
 FIXED held-out trees. The trained model is what the hierarchical env runs, frozen,
 inside every high-level option (run_hier_experiments.py -> LOW_LEVEL_CKPT).
 
+LOW LEVEL v3 (2026-10-07) = v2 below + the deposit-IK seeding fix. The v2 seed-0 run
+(lowlevel_v2_*) is INVALID: its deposit configuration was a reach-around IK solution (seeded
+from a stale all-zero joint record), so nearly every episode was a flat-cluster fallback and
+every carry to the basket failed. Kept on disk as a record; never resume from it.
+
 LOW LEVEL v2 (2026-10-06) -- retrained on the CURRENT env, matching the high level:
   - SMDP TIME DISCOUNT: every primitive step reports its modelled real-robot duration
     (ClusterFullTreeEnv.step -> info["dt"]); the TD target uses gamma^(dt/T0) instead of
@@ -23,10 +28,10 @@ LOW LEVEL v2 (2026-10-06) -- retrained on the CURRENT env, matching the high lev
     plus modelled time per tree, picks/min and time-discounted picks.
 
 Outputs (~/agri_ws/experiment_results):
-  lowlevel_v2_lambda0.0_seed{S}.zip        best model (by rollout reward) -> use this
-  lowlevel_v2_lambda0.0_seed{S}_final.zip  model at the end of training
-  results_lowlevel_v2.csv / .json          one row per (lambda, seed), written after eval
-  tb_lowlevel_v2/                          TensorBoard (tensorboard --logdir <that dir>)
+  lowlevel_v3_lambda0.0_seed{S}.zip        best model (by rollout reward) -> use this
+  lowlevel_v3_lambda0.0_seed{S}_final.zip  model at the end of training
+  results_lowlevel_v3.csv / .json          one row per (lambda, seed), written after eval
+  tb_lowlevel_v3/                          TensorBoard (tensorboard --logdir <that dir>)
 
 Resume: rerun the same command. Finished seeds (row in the CSV) are skipped; an
 unfinished seed continues from its checkpoint (saved every SAVE_FREQ steps).
@@ -39,7 +44,7 @@ Launch:
       python3 run_fulltree_diagnostic.py                (SEEDS below)
   Eval only (no training; same 30 held-out trees; -> results_lowlevel_baselines.csv):
       python3 run_fulltree_diagnostic.py --baseline random          (random legal pose)
-      python3 run_fulltree_diagnostic.py --eval-model ~/agri_ws/experiment_results/lowlevel_v2_lambda0.0_seed0_final.zip
+      python3 run_fulltree_diagnostic.py --eval-model ~/agri_ws/experiment_results/lowlevel_v3_lambda0.0_seed0_final.zip
 """
 import os
 import sys
@@ -98,10 +103,10 @@ HYPERPARAMS = dict(
 
 OUT_DIR = os.path.expanduser('~/agri_ws/experiment_results')
 os.makedirs(OUT_DIR, exist_ok=True)
-MODEL_PREFIX = 'lowlevel_v2'
-CSV_NAME     = 'results_lowlevel_v2.csv'
-JSON_NAME    = 'results_lowlevel_v2.json'
-TB_DIR       = os.path.join(OUT_DIR, 'tb_lowlevel_v2')
+MODEL_PREFIX = 'lowlevel_v3'
+CSV_NAME     = 'results_lowlevel_v3.csv'
+JSON_NAME    = 'results_lowlevel_v3.json'
+TB_DIR       = os.path.join(OUT_DIR, 'tb_lowlevel_v3')
 
 if SMOKE:
     SEEDS = [0]
@@ -319,7 +324,8 @@ def train_and_eval(occlusion_lambda, seed):
     stats = dict(getattr(env.unwrapped, "spawn_stats", {}))
     metrics["spawn_stats_session"] = stats                  # JSON only (train + eval)
     if stats:
-        print(f'    spawn stats this session (train+eval): {stats}')
+        print(f'    env stats this session (train+eval; trees, fallbacks, layout rejections, '
+              f'carries to the basket): {stats}')
     return metrics, (ckpt_file, buf_file, sidecar)
 
 
@@ -394,7 +400,7 @@ def eval_only(kind, model_path):
     """Evaluate WITHOUT training on the same EVAL_EPISODES held-out trees as the trainer:
     kind='random' (uniformly random legal pose) or a saved model (model_path). Rows go to
     results_lowlevel_baselines.csv/.json (the training results file is untouched). The
-    per-tree fallback flags are then used to recompute results_lowlevel_v2.json on REAL
+    per-tree fallback flags are then used to recompute the training results JSON on REAL
     trees only (that run's own eval predates the fallback tracking)."""
     rclpy.init()
     env = make_env(EVAL_SEED_BASE, occlusion_lambda=0.0)
@@ -431,10 +437,10 @@ def eval_only(kind, model_path):
         w.writerows(rows)
     print(f'[saved] {OUT_DIR}/{BASELINE_CSV} ({len(rows)} rows)')
 
-    v2 = os.path.join(OUT_DIR, 'results_lowlevel_v2.json')
+    v2 = os.path.join(OUT_DIR, JSON_NAME)
     if os.path.exists(v2):
         from orange_rl.count_tree_fallbacks import apply_to_results
-        print('\n=== trained low level (results_lowlevel_v2.json) on the same trees ===')
+        print(f'\n=== trained low level ({JSON_NAME}) on the same trees ===')
         apply_to_results(v2, m["per_episode_fallback"])
     rclpy.shutdown()
 
