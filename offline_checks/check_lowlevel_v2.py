@@ -6,6 +6,7 @@ import sys
 sys.path.insert(0, '/home/eue/agri_ws/src/orange_rl')
 import numpy as np
 import gymnasium as gym
+import types
 from orange_rl.cluster_full_tree_env import ClusterFullTreeEnv
 from orange_rl.cluster_full_tree_hier_env import ClusterFullTreeHierEnv
 from orange_rl.masked_dqn import MaskedDQN, SMDPMaskedReplayBuffer
@@ -188,4 +189,78 @@ show(f"TensorBoard: harvest/* logged next to rollout/* (tags {sorted(t for t in 
 ep_t = ea.Scalars('harvest/ep_time_s')[-1].value
 show(f"TensorBoard: episode time = sum of info dt over 10 steps, in [20, 50] s (got {ep_t:.1f})",
      20.0 <= ep_t <= 50.0)
+
+# 11. eval-only mode: random legal-pose baseline, greedy wrapper, real-tree-only numbers,
+#     separate results file, v2 results recomputed with the baseline run's fallback flags
+import json, io, contextlib
+import orange_rl.run_fulltree_diagnostic as rfd
+class FakeTree(gym.Env):
+    """3 fruit; pose 0 picks (25 s), other legal poses fail (1 s); seed 9001 = fallback."""
+    observation_space = gym.spaces.Box(-np.inf, np.inf, (28,), np.float32)
+    action_space = gym.spaces.Discrete(13)
+    SMDP_GAMMA, SMDP_T0 = 0.95, 10.0
+    def reset(self, seed=None, options=None):
+        super().reset(seed=seed)
+        self.tree_fallback = (seed == 9001)
+        self.oranges = [dict(picked=False, reachable_from_home=True) for _ in range(3)]
+        self.seen = []
+        return np.zeros(28, np.float32), {}
+    def action_masks(self):
+        return MASK.copy()
+    def get_episode_masking_overhead(self):
+        return 0.0
+    def step(self, a):
+        self.seen.append(int(a))
+        if a == 0:
+            next(o for o in self.oranges if not o["picked"])["picked"] = True
+            r, dt = 10.0, 25.0
+        else:
+            r, dt = -0.1, 1.0
+        done = all(o["picked"] for o in self.oranges)
+        return np.zeros(28, np.float32), r, done, False, {"dt": dt}
+env = FakeTree()
+rfd.EVAL_EPISODES = 3
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf):
+    mr = rfd.evaluate(rfd.random_policy(0), env, 3)
+show(f"random baseline: only legal poses, all fruit eventually picked (pose success "
+     f"{mr['pose_success_rate']:.2f})", set(env.seen) <= {0, 1, 2}
+     and mr['mean_episode_reachable_clearance'] == 1.0 and 0 < mr['pose_success_rate'] < 1)
+class QStub:
+    device = 'cpu'
+    class policy:
+        @staticmethod
+        def q_net(x):
+            import torch
+            return torch.tensor([[0.0, 0.0, 0.0] + [9.0] * 10])   # illegal poses score highest
+with contextlib.redirect_stdout(buf):
+    mg = rfd.evaluate(rfd.greedy_policy(QStub), env, 3)
+show(f"greedy wrapper: argmax over LEGAL poses only (illegal ones had the highest Q) -> "
+     f"pose 0 every time, 100% pose success (got {mg['pose_success_rate']:.2f})",
+     mg['pose_success_rate'] == 1.0 and set(env.seen) == {0})
+show(f"fallback flags per eval tree: {mg['per_episode_fallback']} -> 1 fallback, real-tree "
+     f"time = 75 s (got {mg['trees_only_ep_time_s_mean']:.0f})",
+     mg['per_episode_fallback'] == [False, True, False] and mg['fallback_trees'] == 1
+     and abs(mg['trees_only_ep_time_s_mean'] - 75.0) < 1e-9)
+d = tempfile.mkdtemp()
+rfd.OUT_DIR = d
+json.dump([dict(model="lowlevel_v2", seed=0, mean_episode_reachable_clearance=1.0,
+                ep_time_s_mean=80.0, picks_per_min=2.0, per_episode_cleared=[3, 5, 3],
+                per_episode_reachable=[3, 5, 3], per_episode_time_s=[60.0, 120.0, 60.0])],
+          open(os.path.join(d, 'results_lowlevel_v2.json'), 'w'))
+rfd.make_env = lambda seed, occlusion_lambda: env
+rfd.rclpy = types.SimpleNamespace(init=lambda: None, shutdown=lambda: None)
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf):
+    rfd.eval_only('random', None)
+out = buf.getvalue()
+rows = json.load(open(os.path.join(d, 'results_lowlevel_baselines.json')))
+show("eval-only: row saved to results_lowlevel_baselines.* (training results untouched)",
+     len(rows) == 1 and rows[0]['model'] == 'random_legal_pose'
+     and os.path.exists(os.path.join(d, 'results_lowlevel_baselines.csv'))
+     and json.load(open(os.path.join(d, 'results_lowlevel_v2.json')))[0]['ep_time_s_mean'] == 80.0)
+show("eval-only: v2 results recomputed on real trees with these flags (time 60 s, "
+     "picks/min 60*6/120 = 3.00)", "1/3 eval trees were fallbacks" in out
+     and "time/tree 60 s" in out.split("real trees only")[-1]
+     and "picks/min 3.00" in out.split("real trees only")[-1])
 print("\nALL CHECKS PASSED")

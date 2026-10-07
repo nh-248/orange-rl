@@ -37,6 +37,9 @@ Launch:
   T3: python3 run_fulltree_diagnostic.py --smoke        (300 steps, 3 eval trees; always fresh)
       python3 run_fulltree_diagnostic.py --seeds 0      (one seed)
       python3 run_fulltree_diagnostic.py                (SEEDS below)
+  Eval only (no training; same 30 held-out trees; -> results_lowlevel_baselines.csv):
+      python3 run_fulltree_diagnostic.py --baseline random          (random legal pose)
+      python3 run_fulltree_diagnostic.py --eval-model ~/agri_ws/experiment_results/lowlevel_v2_lambda0.0_seed0_final.zip
 """
 import os
 import sys
@@ -129,8 +132,25 @@ def make_env(seed, occlusion_lambda):
     return env
 
 
-def evaluate(model, env, n_episodes):
-    """Greedy (masked) rollouts on FIXED-seed trees. Headline: per-tree REACHABLE
+def greedy_policy(model):
+    """act(obs, mask) for a trained MaskedDQN: argmax Q over legal poses."""
+    def act(obs, masks):
+        obs_t = torch.as_tensor(obs, device=model.device).float().unsqueeze(0)
+        with torch.no_grad():
+            q = model.policy.q_net(obs_t).cpu().numpy()[0]
+        q[~masks] = -1e9
+        return int(np.argmax(q))
+    return act
+
+
+def random_policy(seed=12345):
+    """act(obs, mask): uniformly random LEGAL pose (the mask alone, no learning)."""
+    rng = np.random.default_rng(seed)
+    return lambda obs, masks: int(rng.choice(np.flatnonzero(masks)))
+
+
+def evaluate(act, env, n_episodes):
+    """Rollouts of policy act(obs, mask) on FIXED-seed trees. Headline: per-tree REACHABLE
     clearance (census-reachable fruit picked), modelled time per tree and the
     time-discounted pick count sum_k gamma^(t_k/T0) (what the SMDP objective rewards)."""
     u = env.unwrapped
@@ -147,11 +167,7 @@ def evaluate(model, env, n_episodes):
         done, steps, t, dp = False, 0, 0.0, 0.0
         while not done:
             masks = u.action_masks()                   # low-level pose mask
-            obs_t = torch.as_tensor(obs, device=model.device).float().unsqueeze(0)
-            with torch.no_grad():
-                q = model.policy.q_net(obs_t).cpu().numpy()[0]
-            q[~masks] = -1e9
-            action = int(np.argmax(q))
+            action = act(obs, masks)
 
             obs, reward, terminated, truncated, info = env.step(action)
             steps += 1
@@ -281,7 +297,7 @@ def train_and_eval(occlusion_lambda, seed):
         eval_model, evaluated = model, 'final'
     print(f'  trained {train_s / 60:.1f} min this session; evaluating the {evaluated} model '
           f'on {EVAL_EPISODES} held-out trees')
-    metrics = evaluate(eval_model, env, n_episodes=EVAL_EPISODES)
+    metrics = evaluate(greedy_policy(eval_model), env, n_episodes=EVAL_EPISODES)
     metrics.update(occlusion_lambda=occlusion_lambda, seed=seed, model=MODEL_PREFIX,
                    evaluated=evaluated, gamma_fallback=FIXED_GAMMA,
                    smdp_gamma=env.unwrapped.SMDP_GAMMA, smdp_t0=env.unwrapped.SMDP_T0,
@@ -370,8 +386,66 @@ def summarize(results):
               f'{pm_m:>10.2f} {100 * ps_m:>10.0f} {len(rows):>3}')
 
 
+# ─────────────────── eval-only: baselines / other checkpoints ───────────────────
+BASELINE_CSV, BASELINE_JSON = 'results_lowlevel_baselines.csv', 'results_lowlevel_baselines.json'
+
+
+def eval_only(kind, model_path):
+    """Evaluate WITHOUT training on the same EVAL_EPISODES held-out trees as the trainer:
+    kind='random' (uniformly random legal pose) or a saved model (model_path). Rows go to
+    results_lowlevel_baselines.csv/.json (the training results file is untouched). The
+    per-tree fallback flags are then used to recompute results_lowlevel_v2.json on REAL
+    trees only (that run's own eval predates the fallback tracking)."""
+    rclpy.init()
+    env = make_env(EVAL_SEED_BASE, occlusion_lambda=0.0)
+    if kind == 'random':
+        act, name = random_policy(), 'random_legal_pose'
+    else:
+        path = os.path.expanduser(model_path)
+        act, name = greedy_policy(MaskedDQN.load(path, env=env)), os.path.basename(path)
+    print(f'=== EVAL ONLY: {name} on {EVAL_EPISODES} held-out trees (seeds '
+          f'{EVAL_SEED_BASE}-{EVAL_SEED_BASE + EVAL_EPISODES - 1}) ===')
+    t0 = time.time()
+    m = evaluate(act, env, n_episodes=EVAL_EPISODES)
+    m.update(model=name, occlusion_lambda=0.0, seed='', evaluated='eval-only',
+             smdp_gamma=env.unwrapped.SMDP_GAMMA, smdp_t0=env.unwrapped.SMDP_T0,
+             total_timesteps='', train_seconds=0.0, eval_seconds=time.time() - t0,
+             spawn_stats_session=dict(getattr(env.unwrapped, "spawn_stats", {})))
+    env.close()
+    print(f'    reachable={100 * m["mean_episode_reachable_clearance"]:.0f}% '
+          f'time/tree={m["ep_time_s_mean"]:.0f}s picks/min={m["picks_per_min"]:.2f} '
+          f'pose-success={100 * m["pose_success_rate"]:.0f}%')
+    print(f'    flat-cluster fallbacks: {m["fallback_trees"]}/{EVAL_EPISODES}; real trees only: '
+          f'reachable={100 * m["trees_only_reachable_clearance"]:.0f}% '
+          f'time/tree={m["trees_only_ep_time_s_mean"]:.0f}s '
+          f'picks/min={m["trees_only_picks_per_min"]:.2f}')
+
+    jp = os.path.join(OUT_DIR, BASELINE_JSON)
+    rows = json.load(open(jp)) if os.path.exists(jp) else []
+    rows.append(m)
+    with open(jp, 'w') as f:
+        json.dump(rows, f, indent=2)
+    with open(os.path.join(OUT_DIR, BASELINE_CSV), 'w', newline='') as f:
+        w = csv.DictWriter(f, fieldnames=CSV_KEYS + ['eval_seconds'], extrasaction='ignore')
+        w.writeheader()
+        w.writerows(rows)
+    print(f'[saved] {OUT_DIR}/{BASELINE_CSV} ({len(rows)} rows)')
+
+    v2 = os.path.join(OUT_DIR, 'results_lowlevel_v2.json')
+    if os.path.exists(v2):
+        from orange_rl.count_tree_fallbacks import apply_to_results
+        print('\n=== trained low level (results_lowlevel_v2.json) on the same trees ===')
+        apply_to_results(v2, m["per_episode_fallback"])
+    rclpy.shutdown()
+
+
 # ─────────────────────────── main ─────────────────────────────
 def main():
+    if '--baseline' in sys.argv or '--eval-model' in sys.argv:
+        kind = _arg('--baseline', None)
+        if kind not in (None, 'random'):
+            sys.exit('--baseline supports: random')
+        return eval_only('random' if kind else 'model', _arg('--eval-model', None))
     rclpy.init()
     results = [] if SMOKE else load_existing_rows()
     done = {(float(r['occlusion_lambda']), int(r['seed'])) for r in results}
