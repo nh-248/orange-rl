@@ -169,6 +169,14 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
     # returned a contorted reach-around solution (pan -2.53, lift 4.32) that blocked every
     # tree and failed every carry -> v2 seed 0 trained on flat-cluster fallbacks.
     HOME_JOINTS      = np.array([0.0, -1.5707, 0.0, -1.5707, 0.0, 0.0], dtype=np.float64)
+    # FIXED deposit configuration (a "taught" drop-off pose, as on the real robot), instead of
+    # solving IK at start-up: MoveIt's IK for the deposit pose returned the reach-around
+    # branch for 10 of 12 calls EVEN SEEDED FROM HOME (it restarts from random guesses when it
+    # does not converge). This one = elbow up, wrist down, near UR's 'ready' posture; live FK
+    # 2026-10-07: tool0 at (0.450, 0.150, 0.450), quat (1, 0, 0, 0) = DEPOSIT_TOOL0/DEPOSIT_QUAT;
+    # collision-free. Moving the basket/DEPOSIT_TOOL0 requires re-deriving it.
+    DEPOSIT_JOINTS   = np.array([0.0369, -1.6532, 1.7463, -1.6639, -1.5708, -1.5339],
+                                dtype=np.float64)
     DEPOSIT_QUAT     = (1.0, 0.0, 0.0, 0.0)
     DEPOSIT_ENABLED  = True
     DEPOSIT_VEL      = 1.0      # SIM-ONLY speed-up of the carry move; the modelled time
@@ -409,29 +417,24 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         return float(qx), float(qy), float(qz), float(w)
 
     def _solve_deposit_joints(self):
-        """Deposit configuration, solved ONCE per process with IK seeded from HOME_JOINTS
-        (never the joint record), while no tree is in the scene. Sanity: the solution must
-        be collision-free and stay close to home (no reach-around branch); otherwise the
-        deposit is DISABLED loudly rather than silently rejecting every tree."""
-        sol = self._solve_ik_seeded(self.DEPOSIT_TOOL0, *self.DEPOSIT_QUAT, timeout_sec=1.0,
-                                    log_debug=False, seed_joints=self.HOME_JOINTS)
+        """Deposit configuration = the FIXED DEPOSIT_JOINTS (no IK; see there), checked once
+        per process against the scene (no tree yet). Sanity: it must stay close to home and
+        be collision-free; otherwise the deposit is DISABLED loudly rather than silently
+        rejecting every tree. Logs the configuration once."""
+        sol = np.asarray(self.DEPOSIT_JOINTS, dtype=np.float64).copy()
         log = self._node.get_logger()
-        if sol is None:
-            self._deposit_joints = None
-            return
-        sol = np.asarray(sol, dtype=np.float64)
         dev = float(np.max(np.abs(sol[:3] - self.HOME_JOINTS[:3])))   # pan/lift/elbow
         if dev > self.DEPOSIT_MAX_DEV or not self._goal_config_valid(sol):
-            log.error(f'deposit IK returned an unusable configuration {np.round(sol, 2)} '
-                      f'(max pan/lift/elbow deviation from home {dev:.2f} rad, limit '
-                      f'{self.DEPOSIT_MAX_DEV}) -> deposit DISABLED. Check DEPOSIT_TOOL0.')
+            log.error(f'deposit configuration {np.round(sol, 2)} unusable (max pan/lift/elbow '
+                      f'deviation from home {dev:.2f} rad, limit {self.DEPOSIT_MAX_DEV}, or in '
+                      f'collision) -> deposit DISABLED. Check DEPOSIT_JOINTS / basket.')
             self._deposit_joints = None
             self.DEPOSIT_ENABLED = False
             return
         self._deposit_joints = sol
-        log.info(f'deposit configuration (IK seeded from home): {np.round(sol, 2)}')
+        log.info(f'deposit configuration (fixed DEPOSIT_JOINTS): {np.round(sol, 3)}')
 
-    DEPOSIT_MAX_DEV = 2.0   # rad; the home-seeded solution deviates ~1.2 rad (elbow)
+    DEPOSIT_MAX_DEV = 2.0   # rad; DEPOSIT_JOINTS deviates 1.75 rad (elbow) from home
 
     def _hard_reset_to_home(self):
         """Base homing (publish + sleep), then PROCESS the joint states until the record

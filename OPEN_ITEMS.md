@@ -86,3 +86,6 @@ attempts that pass IK + corridor); it only learns about it after a failure.
    trace). A direct plannability hint.
 Evaluate each as an ablation (with vs without) once the low level is retrained.
 - Cluster parameter `p` (when the user has counted).
+
+## Approach-IK randomness (noted 2026-10-07)
+MoveIt's IK for the deposit pose returned a reach-around arm configuration 10 of 12 times, even seeded from home (random restarts). Approach goals come from the same IK, seeded from the current configuration. If they also often land on distant branches, the outcome of a low-level pose choice is partly an IK coin toss: longer motions, more plan failures, noisier learning. Measure inside the env: per approach, the joint distance |q_goal - q_now| and how many solutions per pose differ by branch. Possible fixes: several IK calls per pose keeping the closest, or a consistency constraint (e.g. elbow-up). Check before concluding that "the low level learns nothing beyond the mask".
