@@ -184,7 +184,9 @@ def evaluate(act, env, n_episodes):
                 planned.append(dict(dist=round(info["ik_goal_dist"], 3),
                                     maxj=round(info["ik_goal_maxjoint"], 3),
                                     ok=bool(info["plan_ok"]), plan_s=round(info["plan_s"], 2),
-                                    traj_s=round(info["traj_s"], 2)))
+                                    traj_s=round(info["traj_s"], 2),
+                                    first=round(info.get("ik_first_dist", info["ik_goal_dist"]), 3),
+                                    calls=int(info.get("ik_calls", 1))))
             ik_failed += int(bool(info.get("ik_failed")))
             if info.get("skipped"):
                 skips += 1
@@ -265,6 +267,10 @@ def evaluate(act, env, n_episodes):
         goal_dist_median=med([p["dist"] for p in planned]),
         goal_dist_median_success=med([p["dist"] for p in planned if p["ok"]]),
         goal_dist_median_fail=med([p["dist"] for p in planned if not p["ok"]]),
+        goal_dist_first_median=med([p["first"] for p in planned]),
+        goal_far_share=m([p["dist"] > 10 for p in planned]),
+        goal_far_share_first=m([p["first"] > 10 for p in planned]),
+        ik_calls_median=med([p["calls"] for p in planned]),
         planned_detail=planned,
     )
 
@@ -275,8 +281,14 @@ GOAL_DIST_BINS = (0.0, 3.0, 6.0, 10.0, 1e9)   # rad, sum over the 6 joints
 def ik_distance_table(planned, ik_failed=0):
     """Plan success + motion time by IK-goal distance: if success falls (and motion grows)
     with distance, plan failures are driven by distant IK branches, not the chosen pose."""
+    first = [p.get("first", p["dist"]) for p in planned]
+    used = [p["dist"] for p in planned]
     lines = [f'    IK-goal diagnostic: {len(planned)} planned approaches, {ik_failed} with no IK '
              f'goal | goal distance = sum |q_goal - q_now| over 6 joints',
+             f'      closest-IK goal: a single IK call would have given median '
+             f'{np.median(first):.1f} rad ({100 * np.mean(np.array(first) > 10):.0f}% beyond 10 rad); '
+             f'used: median {np.median(used):.1f} rad ({100 * np.mean(np.array(used) > 10):.0f}% '
+             f'beyond 10 rad); median IK calls {np.median([p.get("calls", 1) for p in planned]):.0f}',
              f'      {"distance (rad)":>15} {"n":>5} {"plan ok":>8} {"median motion s":>16} '
              f'{"median plan s":>14} {"max-joint >pi":>14}']
     for lo, hi in zip(GOAL_DIST_BINS[:-1], GOAL_DIST_BINS[1:]):
@@ -380,7 +392,8 @@ CSV_KEYS = ['model', 'occlusion_lambda', 'seed', 'evaluated',
             'fallback_trees', 'trees_only_reachable_clearance', 'trees_only_ep_time_s_mean',
             'trees_only_picks_per_min', 'planned_attempts', 'planned_success_rate',
             'ik_failed_attempts', 'goal_dist_median', 'goal_dist_median_success',
-            'goal_dist_median_fail',
+            'goal_dist_median_fail', 'goal_dist_first_median', 'goal_far_share',
+            'goal_far_share_first', 'ik_calls_median',
             'time_discounted_picks_mean', 'pose_success_rate', 'ep_len_mean', 'ep_len_std',
             'skips_per_episode', 'plan_fails_per_episode', 'collisions_per_episode',
             'oranges_cleared_mean', 'oranges_spawned_mean', 'oranges_reachable_mean',

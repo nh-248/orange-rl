@@ -690,6 +690,11 @@ class ClusterOrangeApproachEnv(gym.Env):
         self.orange_position = saved_pos
         self._mask_config = None         
 
+    def _solve_approach_ik(self, pose, qx, qy, qz, qw):
+        """IK goal for an approach: ONE seeded solve here. ClusterFullTreeEnv overrides it
+        to pick the solution closest to the current posture (see there)."""
+        return self._solve_ik_seeded(pose, qx, qy, qz, qw, timeout_sec=0.6)
+
     def _execute_approach(self, pose):
         """Plan+execute to the seeded-IK joint solution for `pose`."""
         qx, qy, qz, qw = self._get_approach_orientation(pose)
@@ -699,7 +704,7 @@ class ClusterOrangeApproachEnv(gym.Env):
         # whether/how fast Gazebo executes it).
         self._last_exec = {"planned": False, "plan_s": 0.0, "traj_s": 0.0}
         _t_ik0 = time.time()
-        joint_solution = self._solve_ik_seeded(pose, qx, qy, qz, qw, timeout_sec=0.6)
+        joint_solution = self._solve_approach_ik(pose, qx, qy, qz, qw)
         _t_ik = time.time() - _t_ik0
 
         # NOTE on collision scoring: avoid_collisions=True means an in-collision

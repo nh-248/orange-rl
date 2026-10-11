@@ -51,9 +51,11 @@ reply["code"] = 99999
 e._solve_ik_seeded = lambda *a, **k: [-2.53, 4.32, -1.19, -4.70, -1.57, -4.11]
 ok, _ = e._execute_approach(np.array([0.3, 0.4, 0.6]))
 ex = e._last_exec
-show(f"reach-around IK goal: goal_dist {ex['goal_dist']:.1f} rad, max joint {ex['goal_maxjoint']:.2f} "
-     f"> pi, error_code 99999, failure", not ok and ex["goal_dist"] > 15
-     and ex["goal_maxjoint"] > np.pi and ex["error_code"] == 99999)
+show(f"reach-around IK answer: full-turn shift brings the goal from {e._last_ik['first_dist']:.1f} to "
+     f"{ex['goal_dist']:.1f} rad (recorded: single-call distance + used distance), error_code "
+     f"99999, failure", not ok and abs(e._last_ik["first_dist"] - 17.0) < 0.1
+     and abs(ex["goal_dist"] - 11.4) < 0.1 and ex["error_code"] == 99999
+     and e._last_ik["calls"] == e.IK_GOAL_SAMPLES)
 
 # 3. step info carries it (stub the foliage step: one execute, no pick)
 from orange_rl.cluster_foliage_env import ClusterFoliageEnv
@@ -69,8 +71,9 @@ reply["code"] = 1
 e._solve_ik_seeded = lambda *a, **k: [0.1, -1.5, 1.6, -1.7, -1.6, -1.4]
 _, _, _, _, info = e.step(0)
 show(f"step info: ik_goal_dist {info.get('ik_goal_dist'):.2f}, plan_ok {info.get('plan_ok')}, "
-     f"traj_s {info.get('traj_s')}", abs(info["ik_goal_dist"] - 0.4) < 1e-5 and info["plan_ok"] is True
-     and info["traj_s"] == 4.0 and info["plan_s"] == 0.7)
+     f"traj_s {info.get('traj_s')}, ik_calls {info.get('ik_calls')}", abs(info["ik_goal_dist"] - 0.4) < 1e-5
+     and info["plan_ok"] is True and info["traj_s"] == 4.0 and info["plan_s"] == 0.7
+     and info["ik_calls"] == 1 and abs(info["ik_first_dist"] - 0.4) < 1e-5)
 e._solve_ik_seeded = lambda *a, **k: None
 _, _, _, _, info = e.step(0)
 show("step info: live IK found no goal -> ik_failed, no distance",
@@ -96,13 +99,15 @@ show(f"TensorBoard: ik/goal_dist, ik/plan_success, ik/goal_dist_success|fail ({s
 
 # 5. eval table bins by distance
 import orange_rl.run_fulltree_diagnostic as rfd
-planned = ([dict(dist=1.0, maxj=0.5, ok=True, plan_s=0.5, traj_s=3.0)] * 8
-           + [dict(dist=2.0, maxj=0.8, ok=False, plan_s=4.0, traj_s=0.0)] * 2
-           + [dict(dist=15.0, maxj=4.0, ok=False, plan_s=4.0, traj_s=0.0)] * 3
-           + [dict(dist=12.0, maxj=3.5, ok=True, plan_s=1.0, traj_s=9.0)])
+planned = ([dict(dist=1.0, maxj=0.5, ok=True, plan_s=0.5, traj_s=3.0, first=17.0, calls=3)] * 8
+           + [dict(dist=2.0, maxj=0.8, ok=False, plan_s=4.0, traj_s=0.0, first=2.0, calls=1)] * 2
+           + [dict(dist=15.0, maxj=4.0, ok=False, plan_s=4.0, traj_s=0.0, first=15.0, calls=12)] * 3
+           + [dict(dist=12.0, maxj=3.5, ok=True, plan_s=1.0, traj_s=9.0, first=18.0, calls=12)])
 out = rfd.ik_distance_table(planned, ik_failed=2)
 print(out)
-rows = {l.split()[0]: l.split() for l in out.splitlines()[2:]}
+rows = {l.split()[0]: l.split() for l in out.splitlines()[3:]}
+show("table header: single-call vs used goal distance (86% vs 29% beyond 10 rad here)",
+     "86% beyond 10 rad" in out.splitlines()[1] and "29% beyond 10 rad" in out.splitlines()[1])
 show("table: 0-3 rad bin = 10 attempts, 80% ok, median motion 3.0 s; >10 bin = 4, 25% ok, 100% max-joint > pi",
      rows["0-3"][1] == "10" and rows["0-3"][2] == "80%" and rows["0-3"][3] == "3.0"
      and rows[">10"][1] == "4" and rows[">10"][2] == "25%" and rows[">10"][5] == "100%"

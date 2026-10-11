@@ -436,6 +436,66 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
 
     DEPOSIT_MAX_DEV = 2.0   # rad; DEPOSIT_JOINTS deviates 1.75 rad (elbow) from home
 
+    CORRIDOR_SKIP_OWN_BRANCHES = False   # see _corridor_clear (True = pre-2026-10-11 rule)
+
+    # ── CLOSEST IK GOAL (2026-10-11) ──
+    # MoveIt's IK restarts from random guesses when it does not converge from the seed, so
+    # ONE call often returns a distant arm posture, or the same posture with a joint one
+    # full turn away. Diagnostic (random legal poses, 15 trees, 128 planned approaches): 48%
+    # of goals were > 10 rad from the current posture; those planned at 45% (vs 95% nearer)
+    # and took twice as long; 92% of all plan failures had such a goal. So the approach goal
+    # is now chosen as: (1) each solution's joints shifted by +-2 pi where that is closer to
+    # the current posture and within limits (the SAME physical posture, exact, free);
+    # (2) up to IK_GOAL_SAMPLES IK calls, keep the closest, stop early once one is within
+    # IK_GOAL_NEAR; total time capped by IK_GOAL_BUDGET_S. An IK call takes milliseconds;
+    # a failed plan ~4 s and a long swing ~15 s of real time.
+    IK_GOAL_SAMPLES  = 12
+    IK_GOAL_NEAR     = 6.0     # rad (sum over joints): goals nearer than this planned at 95%
+    IK_GOAL_BUDGET_S = 1.0     # wall-clock cap on the extra IK calls of one approach
+    JOINT_LIMITS     = np.array([2 * np.pi, 2 * np.pi, np.pi, 2 * np.pi, 2 * np.pi, 2 * np.pi])
+                               # UR5e +-limits (elbow +-pi; ur_description joint_limits.yaml)
+
+    def _nearest_equivalent(self, q, q_ref):
+        """The same physical posture as q, with each joint shifted by a full turn where
+        that brings it closer to q_ref and stays within the joint's limits."""
+        q = np.asarray(q, dtype=float).copy()
+        for j in range(len(q)):
+            for k in (-1.0, 1.0):
+                c = q[j] + 2.0 * np.pi * k
+                if (abs(c) <= self.JOINT_LIMITS[j] + 1e-6
+                        and abs(c - q_ref[j]) < abs(q[j] - q_ref[j])):
+                    q[j] = c
+        return q
+
+    def _solve_approach_ik(self, pose, qx, qy, qz, qw):
+        """Approach goal = the IK solution CLOSEST to the current posture (see CLOSEST IK
+        GOAL above). Records self._last_ik: calls, solutions, first_dist (what the single
+        call used before would have given) and best_dist (what is used)."""
+        self._last_ik = None
+        first = self._solve_ik_seeded(pose, qx, qy, qz, qw, timeout_sec=0.6)
+        if first is None:
+            return None
+        q_now = np.asarray(self._joint_positions, dtype=float)
+        first = np.asarray(first, dtype=float)
+        best = self._nearest_equivalent(first, q_now)
+        best_d = float(np.abs(best - q_now).sum())
+        calls = sols = 1
+        t_end = time.time() + self.IK_GOAL_BUDGET_S
+        while (calls < self.IK_GOAL_SAMPLES and best_d > self.IK_GOAL_NEAR
+               and time.time() < t_end):
+            sol = self._solve_ik_seeded(pose, qx, qy, qz, qw, timeout_sec=0.1, log_debug=False)
+            calls += 1
+            if sol is None:
+                continue
+            sols += 1
+            cand = self._nearest_equivalent(sol, q_now)
+            d = float(np.abs(cand - q_now).sum())
+            if d < best_d:
+                best, best_d = cand, d
+        self._last_ik = dict(calls=calls, solutions=sols, best_dist=best_d,
+                             first_dist=float(np.abs(first - q_now).sum()))
+        return [float(v) for v in best]
+
     def _hard_reset_to_home(self):
         """Base homing (publish + sleep), then PROCESS the joint states until the record
         matches home -- the base never spins here, so right after start-up the record
@@ -582,6 +642,7 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         target). The hierarchical env calls this per primitive and sums dt."""
         self._last_exec = None                   # set by _execute_approach
         self._last_deposit = None                # set by _after_pick
+        self._last_ik = None                     # set by _solve_approach_ik
         n_before = sum(1 for o in self.oranges if o["picked"])
         obs, reward, terminated, truncated, info = super().step(action)
         dt = self._primitive_dt(sum(1 for o in self.oranges if o["picked"]) > n_before)
@@ -595,6 +656,10 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
             info["plan_ok"] = ex.get("error_code") == 1
             info["plan_s"] = float(ex.get("plan_s", 0.0))
             info["traj_s"] = float(ex.get("traj_s", 0.0))
+            ikd = getattr(self, "_last_ik", None)
+            if ikd is not None:                             # closest-IK-goal bookkeeping
+                info["ik_first_dist"] = ikd["first_dist"]   # what ONE call would have given
+                info["ik_calls"] = ikd["calls"]
         elif self._last_exec is not None and not ex.get("planned"):
             info["ik_failed"] = True                        # live IK found no goal at all
         if self.target_idx is not None and self.orange_position is not None:
@@ -1528,24 +1593,27 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
     def _corridor_clear(self, pose, include_fruit=True):
         # include_fruit=False -> only PERMANENT obstacles (wood) count; used by the
         # reachability census, since fruit occluders can be removed by picking.
-        # The straight pre-grasp -> fruit approach must clear the TRUNK, every
-        # SCAFFOLD and every woody LATERAL (except the target's own scaffold and
-        # lateral, which it hangs from) and -- unless include_fruit=False -- the
-        # other un-picked FRUIT. Cheap geometric pre-filter; MoveIt still plans
-        # against the full scene. If feasible poses collapse to ~0, relax
-        # WRIST_RADIUS first.
+        # The flange -> fruit corridor (where the wrist + gripper sit at the grasp pose) must
+        # clear the TRUNK, EVERY SCAFFOLD and EVERY woody LATERAL -- including, since
+        # 2026-10-11, the scaffold and lateral the target itself hangs from
+        # (CORRIDOR_SKIP_OWN_BRANCHES = False) -- and, unless include_fruit=False, the other
+        # un-picked FRUIT. Cheap geometric pre-filter; MoveIt still plans against the full
+        # scene. If feasible poses collapse to ~0, relax WRIST_RADIUS first.
         if self.orange_position is None:
             return True
         # TWO_STAGE: the straight Cartesian approach starts at the stand-off point
         a = (self._standoff_point(pose) if self.TWO_STAGE
              else np.asarray(pose[:3], dtype=np.float32))
         b = np.asarray(self.orange_position, dtype=np.float32)
-        # A fruit is NOT occluded by the primary it hangs from -- skip its own
-        # parent primary, else every fruit's own scaffold branch walls it and
-        # feasible poses collapse to ~0. Occlusion then comes only from OTHER
-        # primaries (the real signal).
+        # OWN BRANCHES: until 2026-10-11 the target's own scaffold and lateral were skipped
+        # (with fruit balled at twig tips every approach crossed them). Fruit now HANG 5-10 cm
+        # below their lateral and a median 17 cm from their scaffold, so they are counted
+        # like any other branch: on 200 sampled trees that removes 7.6% of corridor-clear
+        # poses (20% of the from-above ones, which come down through the lateral) and
+        # leaves 1.4% of fruit without a pose. MoveIt always treated them as obstacles.
         own_primary = None
-        if self.target_idx is not None and 0 <= self.target_idx < len(self.oranges):
+        if (self.CORRIDOR_SKIP_OWN_BRANCHES and self.target_idx is not None
+                and 0 <= self.target_idx < len(self.oranges)):
             own_primary = self.oranges[self.target_idx].get("parent_primary")
         for primary in self.primary_branches:
             if primary["name"] == own_primary:
@@ -1559,10 +1627,10 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
             if self._seg_seg_dist(a, b, self.trunk["base"], self.trunk["top"]) < (
                     self.WRIST_RADIUS + self.trunk["radius"]):
                 return False
-        # woody LATERALS (2026-10-04: now real secondary branches, not tip-twigs) --
-        # except the one the target hangs from (its stem attaches there).
+        # woody LATERALS (2026-10-04: now real secondary branches, not tip-twigs)
         own_feeder = None
-        if self.target_idx is not None and 0 <= self.target_idx < len(self.oranges):
+        if (self.CORRIDOR_SKIP_OWN_BRANCHES and self.target_idx is not None
+                and 0 <= self.target_idx < len(self.oranges)):
             own_feeder = self.oranges[self.target_idx].get("parent_feeder")
         for br in self.branches:
             if "base" not in br or br["name"] == own_feeder:
