@@ -68,6 +68,8 @@ from shape_msgs.msg import SolidPrimitive
 from orange_rl.cluster_foliage_env import ClusterFoliageEnv
 from orange_rl.cluster_orange_approach_env import ClusterOrangeApproachEnv
 from moveit_msgs.srv import GetStateValidity
+from moveit_msgs.srv import GetPlanningScene
+from moveit_msgs.msg import PlanningSceneComponents
 
 
 class ClusterFullTreeEnv(ClusterFoliageEnv):
@@ -881,10 +883,11 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
                    + [b["name"] for b in self.branches]
                    + [pb["name"] for pb in self.primary_branches]
                    + ([self.trunk["name"]] if self.trunk is not None else []))
-        self._delete_cluster()     # fruit   (Gazebo; scene self-heals by stable ID)
+        self._delete_cluster()     # fruit   (Gazebo only -- scene: see _purge_scene_objects)
         self._delete_branches()    # feeders (Gazebo + planning scene)
         self._delete_primaries()   # primaries (Gazebo + planning scene)
         self._delete_trunk()       # trunk   (Gazebo + planning scene)
+        self._purge_scene_objects()  # fruit + any leftover tree parts (planning scene)
         stray = self._list_present_tree_entities()   # untracked orphans, if any
         for name in stray:
             self._delete_entity(name)
@@ -895,6 +898,59 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         # Barrier on the union. If /get_model_list is unavailable, `stray` is []
         # and the barrier falls back to a fixed settle on the tracked names.
         self._wait_until_deleted(list(set(tracked) | set(stray)))
+
+    SCENE_TREE_PREFIXES = ("col_orange_", "col_feeder_", "col_primary_")
+
+    def _purge_scene_objects(self):
+        """Remove EVERY fruit / lateral / scaffold collision object from MoveIt's planning
+        scene before a new tree is built (2026-10-11).
+
+        Bug this fixes: fruit objects are named by index (col_orange_<i>) and were assumed
+        to 'self-heal by stable ID' -- the next tree's fruit <i> overwrites it. True only
+        while the fruit count never shrinks: when a tree with FEWER fruit follows, the
+        un-picked higher-index fruit of the old tree were never removed and stayed in
+        MoveIt as INVISIBLE obstacles (found live: tree with 13 fruit, col_orange_13..16
+        from an earlier 17-fruit tree, one of them inside the working volume) -> IK goals
+        and plans failed there, more so as bigger trees came and went.
+
+        Asks MoveIt which objects exist (so leftovers from an earlier PROCESS or a missed
+        removal are caught too); if that service is unavailable, removes the tracked fruit
+        and every possible fruit index blindly."""
+        ids = self._scene_object_ids()
+        if ids is None:
+            ids = ([f"col_{o['name']}" for o in self.oranges]
+                   + [f"col_orange_{i}" for i in range(2 * self.MAX_TOTAL_FRUIT)])
+        stale = sorted({i for i in ids if i.startswith(self.SCENE_TREE_PREFIXES)})
+        if not stale:
+            return 0
+        scene = PlanningScene()
+        scene.is_diff = True
+        for obj_id in stale:
+            obj = CollisionObject()
+            obj.header.frame_id = "base_link"
+            obj.id = obj_id
+            obj.operation = CollisionObject.REMOVE
+            scene.world.collision_objects.append(obj)
+        self._scene_pub.publish(scene)
+        self._spawn_stat("scene_objects_purged", len(stale))
+        return len(stale)
+
+    def _scene_object_ids(self):
+        """IDs of all world collision objects MoveIt currently holds (None if the
+        /get_planning_scene service is unavailable)."""
+        if getattr(self, "_get_scene_client", None) is None:
+            self._get_scene_client = self._node.create_client(
+                GetPlanningScene, '/get_planning_scene')
+        if not self._get_scene_client.wait_for_service(timeout_sec=2.0):
+            return None
+        req = GetPlanningScene.Request()
+        req.components.components = PlanningSceneComponents.WORLD_OBJECT_NAMES
+        future = self._get_scene_client.call_async(req)
+        rclpy.spin_until_future_complete(self._node, future, timeout_sec=3.0)
+        res = future.result()
+        if res is None:
+            return None
+        return [o.id for o in res.scene.world.collision_objects]
 
     def _wait_until_deleted(self, names, timeout=2.0):
         """Block until Gazebo reports none of `names` remain in the world.
@@ -1103,11 +1159,11 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         self._teardown_previous()
         ClusterOrangeApproachEnv._spawn_cluster(self)
 
-    def _spawn_stat(self, key):
+    def _spawn_stat(self, key, n=1):
         """Cumulative spawn counters (public: readable through gym wrappers)."""
         if not hasattr(self, "spawn_stats"):
             self.spawn_stats = {}
-        self.spawn_stats[key] = self.spawn_stats.get(key, 0) + 1
+        self.spawn_stats[key] = self.spawn_stats.get(key, 0) + n
 
     def _home_state_valid(self):
         """Ask MoveIt directly (via /check_state_validity) whether the

@@ -67,3 +67,24 @@ Rerun `run_fulltree_diagnostic.py --baseline random --episodes 15` and compare p
 - **Speed:** ~5.2 s wall-clock per step with GUI and RViz, so v3 (5000 steps + 30 eval trees) should take ~8 h.
 
 **Decision:** start low-level v3 seed 0.
+
+## Addendum 2: stale fruit collision objects in MoveIt (found during the first v3 start)
+
+**Symptom:** in the first v3 run, `ik/plan_success` was 1.00 / 0.97 / 1.00 for the first ~165 steps, then 0.74 and 0.63. The failures were at NEAR IK goals, and CPU was not saturated (12 cores).
+
+**Cause (confirmed on the live scene):** the current tree had 13 fruit, but MoveIt still held `col_orange_13..16` from an earlier 17-fruit tree, one of them at (0.51, 0.65, 0.84) inside the working volume.
+- Fruit collision objects are named by index.
+- `_update_planning_scene` only ADDs or REMOVEs the indices of the CURRENT tree.
+- `_teardown_previous` relied on "scene self-heals by stable ID".
+- So when a smaller tree follows a bigger one, the old tree's un-picked high-index fruit stay as invisible obstacles until a bigger tree overwrites them. They block IK goals and plans, and also the census, home and deposit validity checks.
+
+Present since fruit counts became variable (full-tree env), so every earlier full-tree run was affected to some degree. It probably contributed to the "degradation over time" and to part of the "no IK goal" attempts.
+
+**Fix:** `ClusterFullTreeEnv._purge_scene_objects()`, called in `_teardown_previous` after the old tree is deleted.
+- It asks MoveIt which world objects exist (`/get_planning_scene`) and REMOVEs every `col_orange_*`, `col_feeder_*` and `col_primary_*`. This also catches leftovers from an earlier process or a missed removal.
+- If the service is unavailable, it removes the tracked fruit and every possible fruit index blindly.
+- Count reported in `spawn_stats["scene_objects_purged"]`.
+
+**Checks:** `offline_checks/check_scene_purge.py` 7/7. It reproduces the bug (17 → 13 fruit leaves 4 stale objects) and shows the purge leaves exactly the current fruit. All other checks pass.
+
+**v3:** the first start (~35 min, ~400 steps) was stopped and its files removed. Restart after a short verification.
