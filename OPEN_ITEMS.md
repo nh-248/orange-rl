@@ -90,19 +90,13 @@ Evaluate each as an ablation (with vs without) once the low level is retrained.
 ## Approach-IK randomness (noted 2026-10-07)
 MoveIt's IK for the deposit pose returned a reach-around arm configuration 10 of 12 times, even seeded from home (random restarts). Approach goals come from the same IK, seeded from the current configuration. If they also often land on distant branches, the outcome of a low-level pose choice is partly an IK coin toss: longer motions, more plan failures, noisier learning. Measure inside the env: per approach, the joint distance |q_goal - q_now| and how many solutions per pose differ by branch. Possible fixes: several IK calls per pose keeping the closest, or a consistency constraint (e.g. elbow-up). Check before concluding that "the low level learns nothing beyond the mask".
 
-## >>> RESUME HERE (2026-10-08): run the IK-goal diagnostic, then decide on v3 training
-State at end of 2026-10-07 (last commit 278fdd4):
-- The deposit bug is fixed (fixed DEPOSIT_JOINTS). Smoke: 22/22 real trees, carries 110 ok / 1 failed.
-- The low-level v2 seed-0 run is INVALID: it trained on flat clusters. The trainer now writes v3 names.
-- Open question: on the same 3 trees, plan failures went from 2.3 to 6.3 per tree and pose success from 68% to 37% after attempts started from the deposit pose. Suspected cause: approach IK goals landing on distant arm branches.
+## >>> RESUME HERE (updated 2026-10-11): verify the closest-IK fix, then v3 training
+State (last commit 55ba73a):
+- The deposit pose is fixed. Trees spawn with 0 fallbacks; carries work.
+- IK diagnostic (15 trees, random legal poses): 48% of approach goals were > 10 rad away and planned at 45% (vs 95% nearer). Baseline numbers: plan success 71%, pose success 62%, 54 s per pick, 330 s per tree.
+- Implemented: (a) closest IK goal (full-turn shift + up to 12 IK samples); (b) corridor counts the target's own scaffold and lateral.
 
 Steps:
-1. Run the diagnostic (no training, ~30-45 min):
-   `cd ~/agri_ws && colcon build --packages-select orange_rl && source install/setup.bash`
-   T1 `ros2 launch orange_rl ur5e_gazebo.launch.py` (gui optional), T2 MoveIt (`launch_rviz:=true` optional)
-   `python3 ~/agri_ws/src/orange_rl/orange_rl/run_fulltree_diagnostic.py --baseline random --episodes 15`
-   Read the "IK-goal diagnostic" table: plan success by goal distance (0-3 / 3-6 / 6-10 / >10 rad).
-2. Decide:
-   - **Success drops in the far bins and many attempts land there:** IK is the cause. Fix: several IK calls per approach, keep the solution closest to the current posture. Rerun step 1.
-   - **Success is flat across bins:** IK is not the cause. Start v3: `run_fulltree_diagnostic.py --seeds 0` (overnight, gui:=false).
-3. After v3: `--baseline random` and `--eval-model ..._final.zip` on the same 30 trees, to see whether low-level training beats the mask alone. Then switch `LOW_LEVEL_CKPT` in run_hier_experiments.py to v3. Re-verify the high-level smoke runs (those since 10-05 may have run on flat clusters).
+1. Rebuild, then rerun `run_fulltree_diagnostic.py --baseline random --episodes 15`. Compare with the baseline numbers above. The "closest-IK goal" line shows single-call vs used distance. (b) changes the reachable counts per tree, so compare rates, not fruit counts.
+2. If plan success is clearly up and the far-goal share is down: start v3 (`--seeds 0`, overnight, gui:=false). If many far goals remain: look at which poses have no near solution.
+3. After v3: `--baseline random` (30 trees) and `--eval-model ..._final.zip`. Then switch `LOW_LEVEL_CKPT` in run_hier_experiments.py to v3 and re-verify the high-level smoke runs.
