@@ -99,4 +99,15 @@ State (last commit 55ba73a):
 Steps:
 1. Rebuild, then rerun `run_fulltree_diagnostic.py --baseline random --episodes 15`. Compare with the baseline numbers above. The "closest-IK goal" line shows single-call vs used distance. (b) changes the reachable counts per tree, so compare rates, not fruit counts.
 2. If plan success is clearly up and the far-goal share is down: start v3 (`--seeds 0`, overnight, gui:=false). If many far goals remain: look at which poses have no near solution.
+   **REMINDER (user, 2026-10-11): once v3 is running or done, circle back to the VISION-INCORPORATED framework** (simulated D435i, leaves, fruit map; global camera first). The user considers this the real test. Everything so far, v3 included, runs on a PERFECT SENSOR: exact positions of every fruit and branch, far side and hidden fruit included.
 3. After v3: `--baseline random` (30 trees) and `--eval-model ..._final.zip`. Then switch `LOW_LEVEL_CKPT` in run_hier_experiments.py to v3 and re-verify the high-level smoke runs.
+
+## Results by difficulty band (pinned 2026-10-11, LOW priority, optional)
+Split evaluation results (pick success, time per pick) by how hard the fruit is: distance band from the shoulder, or number of usable poses. The trees already contain the hard-but-feasible cases (300 sampled trees):
+- 30% of fruit sit 0.75-1.05 m from the shoulder, with 2-5 usable poses instead of ~9.
+- 14% of usable fruit have only 1-2 usable poses.
+
+Evaluation-output change only; no env change. Do it only if a result needs explaining (e.g. where a policy loses time). It is not needed for the main claim.
+
+## Harder-tree robustness test (pinned 2026-10-11, after the main comparison)
+Evaluate the trained policies WITHOUT retraining on a harder tree distribution, e.g. the trunk at 0.80-0.90 m instead of 0.70-0.80 m, so that most reachable fruit land in the boundary band. This gives a generalisation result. Not for training. Today 41% of fruit are beyond reach (far side of the tree), which is realistic and unchanged.
