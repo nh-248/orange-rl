@@ -90,17 +90,22 @@ Evaluate each as an ablation (with vs without) once the low level is retrained.
 ## Approach-IK randomness (noted 2026-10-07)
 MoveIt's IK for the deposit pose returned a reach-around arm configuration 10 of 12 times, even seeded from home (random restarts). Approach goals come from the same IK, seeded from the current configuration. If they also often land on distant branches, the outcome of a low-level pose choice is partly an IK coin toss: longer motions, more plan failures, noisier learning. Measure inside the env: per approach, the joint distance |q_goal - q_now| and how many solutions per pose differ by branch. Possible fixes: several IK calls per pose keeping the closest, or a consistency constraint (e.g. elbow-up). Check before concluding that "the low level learns nothing beyond the mask".
 
-## >>> RESUME HERE (updated 2026-10-11): verify the closest-IK fix, then v3 training
-State (last commit 55ba73a):
-- The deposit pose is fixed. Trees spawn with 0 fallbacks; carries work.
-- IK diagnostic (15 trees, random legal poses): 48% of approach goals were > 10 rad away and planned at 45% (vs 95% nearer). Baseline numbers: plan success 71%, pose success 62%, 54 s per pick, 330 s per tree.
-- Implemented: (a) closest IK goal (full-turn shift + up to 12 IK samples); (b) corridor counts the target's own scaffold and lateral.
+## >>> RESUME HERE (end of 2026-10-11): read the v3 result, then baseline and decide the low level
+State (code at 7b8d3e5 plus docs):
+- **Low-level v3 seed 0 is training** (started 15:12, ~5.2 s/step, training ends ~22:30, then a 30-tree eval). Launched headless: T1 `gui:=false`, T2 `launch_rviz:=false`, T3 `run_fulltree_diagnostic.py --seeds 0`.
+- **Fixed today:** closest IK goal (plan success 71% -> 98% on 15 trees); corridor counts the target's own scaffold and lateral; stale fruit collision objects purged from MoveIt between trees.
+- **Run health at step ~2200:** 0 fallbacks; MoveIt and Gazebo scenes match; plan success mean 0.95 with four transient dips (0.86 / 0.52 / 0.50 / 0.69), cause not identified.
+- **Early RQ1 signal:** training picks/min flat at ~1.4 while exploration fell from 68% to 5%. Points to a tie with random feasible poses; the eval decides.
 
 Steps:
-1. Rebuild, then rerun `run_fulltree_diagnostic.py --baseline random --episodes 15`. Compare with the baseline numbers above. The "closest-IK goal" line shows single-call vs used distance. (b) changes the reachable counts per tree, so compare rates, not fruit counts.
-2. If plan success is clearly up and the far-goal share is down: start v3 (`--seeds 0`, overnight, gui:=false). If many far goals remain: look at which poses have no near solution.
-   **REMINDER (user, 2026-10-11): once v3 is running or done, circle back to the VISION-INCORPORATED framework** (simulated D435i, leaves, fruit map; global camera first). The user considers this the real test. Everything so far, v3 included, runs on a PERFECT SENSOR: exact positions of every fruit and branch, far side and hidden fruit included.
-3. After v3: `--baseline random` (30 trees) and `--eval-model ..._final.zip`. Then switch `LOW_LEVEL_CKPT` in run_hier_experiments.py to v3 and re-verify the high-level smoke runs.
+1. Check T3 for `ALL DONE`; read `results_lowlevel_v3.csv` and the IK-goal table. If it wedged, relaunch T1 + T2 and rerun the same T3 command (it resumes from the 500-step checkpoint).
+2. On a fresh Gazebo + MoveIt: `run_fulltree_diagnostic.py --baseline random` (30 trees), then `--eval-model ~/agri_ws/experiment_results/lowlevel_v3_lambda0.0_seed0_final.zip`. Compare best / final / random on time per pick and picks/min.
+3. Decide the low level. Keep the learned one in the hierarchy unless it is worse than the rule (the user wants the framework to remain a hierarchical DDQN); report a tie as a finding. Then train seeds 1-2, or go straight on.
+4. Switch `LOW_LEVEL_CKPT` in run_hier_experiments.py to v3. Calibrate the time budget (one overnight `run_hier_eval_only.py`, heuristics only). Train the high level.
+5. **Circle back to the VISION-INCORPORATED framework** (user reminder: this is the real test).
+6. Look at the transient plan-success dips using the per-attempt data in the v3 eval JSON.
+
+Writing: see THESIS_PLAN.md (start with Chapter 3 and the formulation part of Chapter 5) and docs/LITERATURE_NOTES.md (database search and five full-text reads still to do).
 
 ## Results by difficulty band (pinned 2026-10-11, LOW priority, optional)
 Split evaluation results (pick success, time per pick) by how hard the fruit is: distance band from the shoulder, or number of usable poses. The trees already contain the hard-but-feasible cases (300 sampled trees):
