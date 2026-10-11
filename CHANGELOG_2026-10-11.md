@@ -47,3 +47,23 @@ MoveIt always treated these branches as obstacles. This makes the mask, census a
 ## Next
 
 Rerun `run_fulltree_diagnostic.py --baseline random --episodes 15` and compare plan success and the far-goal share with the table above. Then v3 seed 0.
+
+## Addendum 1: verification run (same 15 trees, random legal poses)
+
+| | before | after (a)+(b) |
+|---|---|---|
+| IK goals beyond 10 rad | 48% | **0%** (43 of 43 far first answers replaced) |
+| plan success | 71% | **98%** |
+| pose success | 62% | 83% |
+| planned approaches for 91 picks | 128 | 93 |
+| modelled time per pick | 54.4 s | **44.5 s** (−18%) |
+| time per tree / picks per min | 330 s / 1.10 | 270 s / 1.35 |
+| reachable fruit (census) | 93 | 91 (corridor now counts own branches) |
+| reachable picked | 97% | 98% |
+| carries ok / failed | 90 / 1 | 91 / 0 |
+
+- **Sampling cost:** 49% of approaches used all 12 IK calls. Their best goal was 6–10 rad away, so the 6 rad early stop never fired; that band plans at 96%. Wall-clock eval time still fell (1550 → 1309 s).
+- **Unchanged:** 11 attempts where the first live IK call found no goal for a mask-legal pose, about 10% of attempts. A possible small follow-up is to retry the first call once or twice before giving up. Not done, to avoid another verification cycle before v3.
+- **Speed:** ~5.2 s wall-clock per step with GUI and RViz, so v3 (5000 steps + 30 eval trees) should take ~8 h.
+
+**Decision:** start low-level v3 seed 0.
