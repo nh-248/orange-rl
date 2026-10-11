@@ -64,8 +64,8 @@ def down(a, b):
 GX0, GX1 = 0.75, 6.55
 group(GX0, 13.2, GX1, 14.35, "world", "Tree and scene  (Gazebo + MoveIt)")
 group(GX0, 10.25, GX1, 13.0, "perc", "Perception")
-group(GX0, 7.5, GX1, 10.05, "hl", "High level: which fruit next")
-group(GX0, 4.9, GX1, 7.3, "ll", "Low level: which approach pose")
+group(GX0, 7.5, GX1, 10.05, "hl", "High level: next fruit")
+group(GX0, 4.9, GX1, 7.3, "ll", "Low level: approach pose")
 group(GX0, 3.4, GX1, 4.7, "motion", "Motion execution  (MoveIt)")
 group(7.25, 1.85, 10.6, 10.05, "learn", "Learning  (training only)", dashed=True)
 
