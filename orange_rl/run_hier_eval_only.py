@@ -4,10 +4,16 @@ run_hier_eval_only.py
 
 Evaluate trained hierarchical sequencers against the heuristic baselines on the
 SAME fixed held-out trees (decoupled from training so the two never share one
-Gazebo churn budget). Baselines are seed-independent and run once: nearest-first,
-lambda-occlusion, keystone-first (frees the most fruit-blocked fruit). Learned runs
-per seed. Models must match the CURRENT obs layout (289-dim, SetDQNPolicy) -- the
-v1-v3 models do not.
+Gazebo churn budget). Baselines are seed-independent and run once:
+  nearest   nearest fruit to the gripper
+  quickest  nearest fruit to the deposit pose (where every attempt starts)
+  easiest   most free approaches right now (least occluded), ties nearest
+  lam0.5/1  distance minus lambda x distance from wood (occlusion-weighted)
+  keystone  frees the most fruit-blocked fruit, ties nearest
+  random    a random selectable fruit (FLOOR: no rule; not used for calibration)
+Each finished baseline is saved at once (eval_baselines_partial.json) and reused on a
+rerun, so a Gazebo wedge loses only the arm in progress; --fresh ignores the saved ones.
+Learned runs per seed. Models must match the CURRENT obs layout (SetDQNPolicy).
 
 Reports clearance per REACHABLE fruit (headline), per TOTAL fruit, front-180,
 unlocked picks (once fruit-blocked, then picked), retry picks, options/episode,
@@ -17,6 +23,7 @@ Run (Gazebo + MoveIt up):
   python3 run_hier_eval_only.py
 """
 import os
+import sys
 import json
 import numpy as np
 import rclpy
@@ -25,6 +32,7 @@ import statistics as st
 from orange_rl.masked_dqn import SequencerDDQN
 from orange_rl.run_hier_experiments import (
     evaluate, _masked_greedy, _nearest_first, _lambda_heuristic, _keystone_first,
+    _quickest_first, _easiest_first, _random_order,
     make_env, load_low_level, LOW_LEVEL_CKPT, EVAL_EPISODES, LAMBDA_EVAL, OUT_DIR,
     SEEDS, MODEL_PREFIX, SMOKE, TIME_BUDGET_S, BUDGET_TARGET,
     clearance_at, calibrate_budget,
@@ -51,6 +59,23 @@ def _show(tag, r):
               "  ".join(f"{k} {100 * v:.0f}%" for k, v in of.items()))
 
 
+PARTIAL = os.path.join(OUT_DIR, f"eval_baselines_partial{'_smoke' if SMOKE else ''}.json")
+META = {'low_level': os.path.basename(LOW_LEVEL_CKPT), 'episodes': EVAL_EPISODES}
+FLOOR_ARMS = ('random',)          # reported, but never the 'best heuristic' for calibration
+
+
+def load_partial():
+    """Baseline arms finished by an earlier (interrupted) run with the SAME low level and
+    episode count; {} otherwise or with --fresh."""
+    if '--fresh' in sys.argv or not os.path.exists(PARTIAL):
+        return {}
+    try:
+        d = json.load(open(PARTIAL))
+    except Exception:
+        return {}
+    return d.get('arms', {}) if d.get('meta') == META else {}
+
+
 def main():
     if not rclpy.ok():
         rclpy.init()
@@ -63,20 +88,30 @@ def main():
     env.unwrapped.TIME_BUDGET = None
 
     # ---- baselines: SEED-INDEPENDENT (same frozen low level, same trees) -> eval ONCE ----
-    print('\n===== BASELINES (evaluated once; seed-independent) =====')
-    base = {}
-    base['nearest'] = evaluate(env, EVAL_EPISODES, lambda e, o, m: _nearest_first(e, m))
-    _show('nearest', base['nearest'])
-    for lam in LAMBDA_EVAL:
-        base[f'lam{lam}'] = evaluate(
-            env, EVAL_EPISODES, lambda e, o, m, _l=lam: _lambda_heuristic(e, m, _l))
-        _show(f'lam{lam}', base[f'lam{lam}'])
-    base['keystone'] = evaluate(env, EVAL_EPISODES, lambda e, o, m: _keystone_first(e, m))
-    _show('keystone', base['keystone'])
+    print(f'\n===== BASELINES (evaluated once; seed-independent; low level '
+          f'{META["low_level"]}, {EVAL_EPISODES} trees) =====')
+    base = load_partial()
+    if base:
+        print(f'  [reusing finished arms from {PARTIAL}: {list(base)}]')
+    rng = np.random.default_rng(12345)
+    arms = [('nearest', lambda e, o, m: _nearest_first(e, m)),
+            ('quickest', lambda e, o, m: _quickest_first(e, m)),
+            ('easiest', lambda e, o, m: _easiest_first(e, m))]
+    arms += [(f'lam{lam}', lambda e, o, m, _l=lam: _lambda_heuristic(e, m, _l))
+             for lam in LAMBDA_EVAL]
+    arms += [('keystone', lambda e, o, m: _keystone_first(e, m)),
+             ('random', lambda e, o, m: _random_order(e, m, rng))]
+    for name, chooser in arms:
+        if name not in base:
+            base[name] = evaluate(env, EVAL_EPISODES, chooser)
+            with open(PARTIAL, 'w') as fh:              # finished arm -> safe on disk
+                json.dump({'meta': META, 'arms': base}, fh)
+        _show(name, base[name])
 
-    # ---- TIME-BUDGET CALIBRATION from the heuristics' curves ----
+    # ---- TIME-BUDGET CALIBRATION from the heuristics' curves (floor arms excluded) ----
     heur = {arm: r['curves'] for arm, r in base.items()}
-    cal = {t: calibrate_budget(heur, t) for t in (0.75, BUDGET_TARGET, 0.85)}
+    rules = {arm: cv for arm, cv in heur.items() if arm not in FLOOR_ARMS}
+    cal = {t: calibrate_budget(rules, t) for t in (0.75, BUDGET_TARGET, 0.85)}
     fmt = lambda v: 'never reached' if v is None else f'{v:.0f} s'
     print('\n===== TIME-BUDGET CALIBRATION (best heuristic, per-reachable clearance) =====')
     for t, v in cal.items():
@@ -113,7 +148,12 @@ def main():
         learned['ppm'].append(r['picks_per_min']); learned['t80'].append(r['t80_mean'])
         learned['clearT'].append(clearance_at(r['curves'], T) if T is not None else np.nan)
         learned_curves[f'learned{seed}'] = r['curves']
+    stats = dict(getattr(env.unwrapped, "spawn_stats", {}))
     env.close()
+    print(f'\nenv stats this session (trees, fallbacks, layout rejections, carries): {stats}')
+    if stats.get('fallbacks'):
+        print(f'  WARNING: {stats["fallbacks"]} episode(s) fell back to the flat cluster -- '
+              f'those are not trees; check before using these numbers')
 
     cT = lambda r: (clearance_at(r['curves'], T) if T is not None else np.nan)
     hdr_T = f"CLEAR@{T:.0f}s" if T is not None else "CLEAR@T"

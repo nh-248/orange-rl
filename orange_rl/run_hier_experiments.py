@@ -53,14 +53,17 @@ LAMBDA_EVAL      = [0.5, 1.0]    # heuristic-baseline arms (score = dist - lam*o
                                  # EVAL-ONLY on the frozen low level (nearest-first == lam=0)
 
 OUT_DIR = os.path.expanduser('~/agri_ws/experiment_results')
-# v1 low level: trained on the RAW 'fruit remaining' count (0-20); since 2026-10-06 the
-# env feeds the fraction (0-1), so v1 now sees an input it never saw. Switch to the
-# retrained v2 model (run_fulltree_diagnostic.py) as soon as it exists:
-#   LOW_LEVEL_CKPT = os.path.join(OUT_DIR, 'lowlevel_v3_lambda0.0_seed0')
-LOW_LEVEL_CKPT = os.path.join(OUT_DIR, 'lowlevel_diagnostic_lambda0.0_seed1')
-CSV_NAME  = 'results_hier_sequencer_v4.csv'   # v4 = v3 geometry + SAVE-BEST (keep peak, not final)
-JSON_NAME = 'results_hier_sequencer_v4.json'
-TB_DIR = os.path.join(OUT_DIR, 'tb_hier_v4')   # fresh TB dir -> clean graph for this run only
+# FROZEN LOW LEVEL = v3 seed 0 (2026-10-12): the first pose selector trained on the fixed
+# env (run_fulltree_diagnostic.py; best-by-rollout-reward model). Eval on 30 held-out
+# trees: 97% of reachable fruit, 42 s per pick, plan success 95%.
+LOW_LEVEL_CKPT = os.path.join(OUT_DIR, 'lowlevel_v3_lambda0.0_seed0')
+# v5 = first high-level runs on the fixed env (deposit pose, closest IK goal, planning-
+# scene purge, corridor counting own branches) with low level v3. NEW names so nothing
+# obsolete is picked up: hier_sequencer_seed*.zip (Sept, buggy env) would otherwise be
+# evaluated as 'learned', and an old results CSV would mark seeds as already trained.
+CSV_NAME  = 'results_hier_v5.csv'
+JSON_NAME = 'results_hier_v5.json'
+TB_DIR = os.path.join(OUT_DIR, 'tb_hier_v5')
 
 HYPERPARAMS = dict(
     learning_rate=1e-3,
@@ -88,7 +91,7 @@ def make_policy_kwargs(env):
                 alive_index=u.HL_FEATURES - 1,   # alive flag is the LAST slot feature
                 net_arch=[SET_HIDDEN])
 
-MODEL_PREFIX = 'hier_sequencer'           # saved models: <prefix>_seed<N>.zip
+MODEL_PREFIX = 'hier_v5'                  # saved models: <prefix>_seed<N>.zip
 
 # PER-TREE TIME BUDGET (modelled seconds). None until calibrated: run
 # run_hier_eval_only.py (baselines, no budget) -> it prints the budget at which the
@@ -199,6 +202,41 @@ def _keystone_first(env, mask):
     legal = np.where(mask)[0]
     tool0 = u._get_tool0_position()
     return int(min(legal, key=lambda i: (-acc[i]["n_unlocks"] if i in acc else 0,
+                                         float(np.linalg.norm(u.oranges[i]["pos"] - tool0)))))
+
+
+def _random_order(env, mask, rng):
+    """FLOOR: a uniformly random selectable fruit (the fruit mask alone, no rule). Shows
+    how much any ordering rule gains over no rule at all. EVAL-ONLY."""
+    return int(rng.choice(np.where(mask)[0]))
+
+
+def _quickest_first(env, mask):
+    """Shortest-expected-pick first: every attempt starts at the DEPOSIT pose above the
+    basket, so the approach motion grows with the fruit's distance from there (not from
+    wherever the gripper happens to be). Ties -> more free approaches. With a fixed time
+    budget and independent pick times, shortest-first maximises the number picked, so this
+    is the scheduling baseline; expected to be close to nearest-first, which uses the
+    current gripper position (= the deposit pose after every successful pick). EVAL-ONLY."""
+    u = env.unwrapped
+    acc = u._access()
+    start = np.asarray(u.DEPOSIT_TOOL0, dtype=np.float32)
+    legal = np.where(mask)[0]
+    return int(min(legal, key=lambda i: (float(np.linalg.norm(u.oranges[i]["pos"] - start)),
+                                         -(acc[i]["n_free"] if i in acc else 0))))
+
+
+def _easiest_first(env, mask):
+    """Least-occluded first: the selectable fruit with the MOST free approaches right now
+    (most ways in = least occluded, most likely to succeed at the first attempt), ties ->
+    nearest. Same family as the occlusion-plus-travel ranking with re-ranking after every
+    attempt used by hand-written harvest schedulers (see docs/LITERATURE_NOTES.md).
+    EVAL-ONLY."""
+    u = env.unwrapped
+    acc = u._access()
+    tool0 = u._get_tool0_position()
+    legal = np.where(mask)[0]
+    return int(min(legal, key=lambda i: (-(acc[i]["n_free"] if i in acc else 0),
                                          float(np.linalg.norm(u.oranges[i]["pos"] - tool0)))))
 
 
