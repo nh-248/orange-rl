@@ -31,6 +31,7 @@ Result files are in `~/agri_ws/experiment_results/`.
 | R10 | Quickest-first and easiest-first are different rules | VALID (geometry only) |
 | R11 | Planner, collision resolution and gripper roll | PROVISIONAL |
 | R12 | How often fruit block fruit (sequencing opportunity) | VALID (geometry only) |
+| R13 | Remaining plan failures are instant rejections, not timeouts | VALID (cause open) |
 | — | Fruit-order rules and time budget (RQ2 baselines) | PENDING |
 | — | Learned sequencer against rules (RQ2) | PENDING |
 | — | Perception (RQ3), real robot (RQ4) | PENDING |
@@ -209,6 +210,17 @@ Result files are in `~/agri_ws/experiment_results/`.
 - **Partly blocked** (some approaches lost to fruit): 70% of usable fruit; on average 35% of a fruit's wood-clear approaches are lost to fruit.
 - **Consistent with the high-level smoke run** (3 trees): 0.33 picks per tree of a fruit that had been fruit-blocked, identical for every rule.
 - **Reading.** With full knowledge, picking order can only "unblock" about half a fruit per tree. Most of the effect of order is on which approaches are available, and R1 shows pose choice has little effect on time. Expect small differences between fruit-order rules. To be confirmed by the 30-tree rule comparison.
+
+## R13. Remaining plan failures are instant rejections, not timeouts
+
+**Status: VALID as an observation; the cause is OPEN.**
+- Across the three 30-tree low-level evaluations (605 planned approaches, 38 failed plans), 33 failures returned in under 1 s (median about 0.2 s) and 5 took 1–5 s.
+- Goal distance of the instant failures: median 6.6–8.8 rad, i.e. not far goals.
+- **Reading.** MoveIt refuses these requests before searching, so the 4 s planning limit is not the cause. Candidates: goal state rejected, or start state rejected just after a carry.
+- **To identify.** Read MoveIt's own message in its terminal, or log the error code (pinned in OPEN_ITEMS.md).
+- **Sources.** `planned_detail[].plan_s` in `results_lowlevel_v3.json` and `results_lowlevel_baselines.json`, rows 3–4.
+
+**Layout rejection rate (adds to R7).** In the v3 run, 35% of generated layouts were rejected (187 of 533): 131 no fruit within 0.85 m, 39 home-pose collision, 17 deposit pose blocked. That is 0.54 rejected layouts per accepted tree. Eight rejections in a row (the flat-cluster fallback) has probability about 1 in 4,400 if independent; none occurred in 346 trees. The tree distribution is therefore a rejection-sampled one; state the three conditions in the thesis.
 
 ## High-level smoke run (plumbing only, not a result)
 
