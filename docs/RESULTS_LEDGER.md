@@ -1,0 +1,219 @@
+# Results ledger
+
+Every significant result and comparison, with its statistics, for the thesis write-up. Started 2026-10-12.
+
+**Rules for this file**
+- One entry per result. Give n, the statistic, its uncertainty, how it was computed, the source files and the code version.
+- Each entry has a status:
+  - **VALID**: can be quoted.
+  - **PROVISIONAL**: rerun or check before quoting; the entry says why.
+  - **INVALID**: do not quote.
+- Never delete an entry. If a result is superseded, change its status and point to the new entry.
+- Paired comparisons use the 30 fixed held-out trees (reset seeds 9000–9029) unless stated.
+- Intervals are 95% percentile bootstrap intervals over trees (20,000 resamples) unless stated.
+- All simulation results so far use GROUND-TRUTH scene knowledge (perfect sensor).
+
+Result files are in `~/agri_ws/experiment_results/`.
+
+## Summary table
+
+| ID | Result | Status |
+|---|---|---|
+| R1 | Pose selection: learned = random feasible pose (tie) | VALID, one training seed |
+| R2 | Final low-level model no better than best | VALID, one training seed |
+| R3 | Low-level training curve flat | VALID, one seed |
+| R4 | IK goal distance drives plan failures | PROVISIONAL |
+| R5 | Nearest-posture IK goal: plan success 71% → 98% | PROVISIONAL |
+| R6 | Cycle-time breakdown: carry and grasp dominate | PROVISIONAL |
+| R7 | Tree generator and run-validity statistics | VALID |
+| R8 | Reachability census varies by ±1 fruit on 2 of 30 trees | VALID |
+| R9 | Stale collision objects: plan success 1.00 → 0.63 | VALID (diagnostic) |
+| R10 | Quickest-first and easiest-first are different rules | VALID (geometry only) |
+| R11 | Planner, collision resolution and gripper roll | PROVISIONAL |
+| — | Fruit-order rules and time budget (RQ2 baselines) | PENDING |
+| — | Learned sequencer against rules (RQ2) | PENDING |
+| — | Perception (RQ3), real robot (RQ4) | PENDING |
+
+---
+
+## R1. Pose selection: learned selector against random feasible pose (RQ1)
+
+**Status: VALID, one training seed.** Ground-truth scene only.
+
+- **Setup.** Fruit order nearest-first in both arms; only the pose choice differs. The learned arm is low-level v3 seed 0, best-by-rollout-reward model (step 3,500), greedy over masked poses. The random arm draws uniformly among mask-feasible poses.
+- **Data.** 30 held-out trees, 395 fruit, 194 census-reachable.
+
+| | learned v3 | random feasible pose |
+|---|---|---|
+| fruit picked | 191 | 191 |
+| reachable fruit picked (mean over trees) | 97.3% | 97.8% |
+| time per tree | 268.1 s | 275.7 s |
+| time per pick | 42.10 s | 43.30 s |
+| picks per minute | 1.425 | 1.386 |
+| pose success | 81% | 79% |
+| plan success | 95% (201 planned) | 95% (202 planned) |
+| attempts with no IK goal | 20 | 23 |
+| approaches needing one IK call | 51% | 41% |
+| time-discounted picks per tree | 3.06 | 3.04 |
+
+- **Paired per tree (learned − random):**
+  - time per pick −0.84 s, sd 6.47, t(29) = −0.71, interval −3.13 to +1.42 s;
+  - time per tree −7.6 s, sd 39.5, interval −21.7 to +6.2 s;
+  - learned faster on 14 of 30 trees;
+  - picks per tree +0.00, interval −0.17 to +0.13.
+- **Conclusion.** No measurable difference. The learned selector prefers poses near the current posture, without a measurable time gain.
+- **Sources.** `results_lowlevel_v3.json`; `results_lowlevel_baselines.json`, row 3 (30 trees, random).
+- **Code.** Build of commit 08d8573 (2026-10-11).
+- **Caveats.** One training seed. The two runs used their own census draws (see R8); totals are equal at 194.
+
+## R2. Final low-level model against best model
+
+**Status: VALID, one training seed.**
+
+| | best (step 3,500) | final (step 5,000) |
+|---|---|---|
+| fruit picked | 191 | 185 |
+| reachable fruit picked | 97.3% | 94.7% |
+| time per pick | 42.10 s | 43.24 s |
+| pose success | 81% | 75% |
+| plan success | 95% | 92% |
+| attempts with no IK goal | 20 | 29 |
+
+- **Paired (final − best):**
+  - picks per tree −0.20, interval −0.50 to +0.07;
+  - time per pick +1.96 s, interval −0.87 to +5.26 s;
+  - fewer picks on 5 trees, more on 1; one tree accounts for 3 of the 6.
+- **Final − random:** picks per tree −0.20, interval −0.47 to +0.00.
+- **Conclusion.** No improvement after step 3,500. Slight degradation cannot be separated from a worse draw on a few trees.
+- **Sources.** `results_lowlevel_baselines.json`, row 4; `results_lowlevel_v3.json`.
+- **Code.** Build of commit 08d8573.
+
+## R3. Low-level training curve (v3 seed 0, 5,000 steps)
+
+**Status: VALID, one seed.**
+
+| 1,000-step block | exploration | picks/min | pose success | plan success |
+|---|---|---|---|---|
+| 0–1k | 0.68 | 1.41 | 0.84 | 0.99 |
+| 1–2k | 0.13 | 1.39 | 0.85 | 0.91 |
+| 2–3k | 0.05 | 1.38 | 0.85 | 0.99 |
+| 3–4k | 0.05 | 1.37 | 0.79 | 0.86 |
+| 4–5k | 0.05 | 1.43 | 0.79 | 0.92 |
+
+- **Trends per 1,000 steps** (bootstrap over 78 log points):
+  - picks/min +0.003 (−0.016 to +0.022);
+  - pose success −0.016 (−0.030 to −0.002);
+  - plan success −0.020 (−0.041 to −0.002).
+- **Noise.** Point scatter is 0.13 for picks/min and 0.99 for picks per episode. Four random trees per point predict 0.11 and 1.03.
+- **Conclusion.** Speed did not change as the policy went from 68% to 5% random actions. Plan success shows transient dips (4 of 35 points below 0.9 by step 2,200), cause not identified.
+- **Source.** `tb_lowlevel_v3/lambda0.0_seed0_1`.
+
+## R4. IK goal distance against plan success (before the nearest-posture fix)
+
+**Status: PROVISIONAL.** Measured before the planning-scene purge; 15 trees.
+
+| goal distance (sum of joint changes) | approaches | plan success | median motion (sim) |
+|---|---|---|---|
+| under 6 rad | 44 | 95% | 2.0 s |
+| 6–10 rad | 22 | 95% | 3.1 s |
+| over 10 rad | 62 (48%) | 45% | 5.6 s |
+
+- 34 of 37 failed plans had a goal beyond 10 rad; 98% of those goals had one joint moving more than π.
+- **Setup.** Random feasible pose, nearest-first, single IK call per approach.
+- **Source.** `results_lowlevel_baselines.json`, row 1.
+- **Code.** Build of 278fdd4.
+
+## R5. Nearest-posture IK goal: before and after
+
+**Status: PROVISIONAL.** Same 15 trees, random feasible pose.
+- Both runs predate the planning-scene purge.
+- Two changes went in together: the IK goal selection, and the corridor counting the fruit's own branches. The reachable count went from 93 to 91.
+
+| | single IK call | nearest of up to 12, full-turn normalised |
+|---|---|---|
+| goals beyond 10 rad | 48% | 0% |
+| plan success | 71% (128 planned) | 98% (93 planned) |
+| pose success | 62% | 83% |
+| fruit picked | 91 | 91 |
+| time per pick | 54.4 s | 44.5 s |
+| picks per minute | 1.10 | 1.35 |
+
+- **Sources.** `results_lowlevel_baselines.json`, rows 1 and 2.
+- **Code.** Builds of 278fdd4 and 55ba73a.
+- **To make VALID.** Rerun the single-call condition on the current code (a flag to disable the sampling), 30 trees.
+
+## R6. Cycle-time breakdown
+
+**Status: PROVISIONAL.** Estimated from row 1 of `results_lowlevel_baselines.json` (pre-fix, 15 trees).
+- Per pick, about 29 s is carry, grasp and skips; the approach (planning plus motion at real speed) is about 13–18 s.
+- Current total: 42–43 s per pick (R1).
+- **To make VALID.** Log the per-phase time in the evaluation; then calibrate on the real robot (RQ4).
+
+## R7. Tree generator and run-validity statistics
+
+**Status: VALID.**
+
+- **Live, v3 run (training plus evaluation):**
+  - 346 trees, 0 flat-cluster fallbacks;
+  - 187 rejected layouts (131 no fruit in reach, 39 home-pose collision, 17 deposit pose blocked);
+  - carries 2,016 ok / 22 failed (1.1%);
+  - 4,388 scene objects purged.
+- **Evaluation trees:** 30 trees, 395 fruit (13.2 per tree), 194 reachable (49%), 2–10 reachable per tree (mean 6.5, sd 2.06).
+- **Offline, 300 sampled trees (geometry only, no IK):** 12.2 fruit per tree; 53% with a workspace-valid, wood-clear pose. By distance from the shoulder:
+
+| distance | share of fruit | usable | mean usable poses |
+|---|---|---|---|
+| under 0.60 m | 11% | 95% | 9.4 |
+| 0.60–0.75 m | 18% | 96% | 8.8 |
+| 0.75–0.90 m | 16% | 94% | 4.9 |
+| 0.90–1.05 m | 14% | 75% | 2.3 |
+| beyond 1.05 m | 41% | 0% | 0 |
+
+- **Own-branch corridor rule (200 trees):** counting the fruit's own lateral and scaffold removes 7.6% of corridor-clear poses (20.1% of from-above poses cross the own lateral); 1.4% of fruit lose all poses.
+- **Sources.** `results_lowlevel_v3.json` (`spawn_stats_session`); offline scripts in `offline_checks/`.
+
+## R8. Reachability census repeatability
+
+**Status: VALID.**
+- Between two runs on the same 30 trees, the reachable count differed by one fruit on 2 trees (+1 and −1; totals both 194).
+- Cause: IK random restarts in the census.
+- From 2026-10-12 the evaluations store and reuse the per-pose IK answers (`census_cache_eval.json`).
+
+## R9. Effect of stale collision objects in MoveIt (bug, diagnostic)
+
+**Status: VALID as a diagnostic, not a performance claim.**
+- First v3 start, before the purge: plan success 1.00, 0.97, 1.00, then 0.74 and 0.63 by step 300, with failures at near IK goals. MoveIt held 4 fruit objects absent from Gazebo.
+- After the fix: mean 0.95–0.99 over 5,000 steps, scenes identical at every check.
+- **Sources.** TensorBoard of the aborted run (removed); `CHANGELOG_2026-10-11.md`, Addendum 2.
+
+## R10. Quickest-first and easiest-first are different rules
+
+**Status: VALID (geometry only).** 289 sampled trees with at least 3 selectable fruit, no IK.
+- Same first pick on 44% of trees; the first three picks overlap by 63%.
+- Rank correlation between "near the basket" and "many free approaches": median +0.31 (interquartile range −0.14 to +0.60).
+- First pick under quickest: 0.40 m from the basket, 6.3 free approaches. Under easiest: 0.52 m, 8.2 free approaches.
+
+## R11. Planner, collision resolution and gripper roll (planner benchmark)
+
+**Status: PROVISIONAL.** 15 trees, plan-only benchmark, measured 2026-10-05/06 before the IK, deposit and planning-scene fixes. Use as methodology; rerun before quoting numbers.
+- Gripper roll: world frame with fingers horizontal 77% plan success, against 69% for the minimal-rotation roll; trunk-side approaches 76% against 52%.
+- Tree-relative approach frame 74% (rejected).
+- Collision-check resolution 0.001: colliding paths on recheck fell from 12–25% to about 0–1%.
+- **Source.** `CHANGELOG_2026-10-05.md`, addenda 4–6.
+
+## INVALID (do not quote)
+
+- Low-level baseline 65.5% ± 1.8% clearance (September).
+- Hierarchical sequencer "null result" at about 67% for all arms (September).
+- Low-level v2 seed 0 (October 6–7; trained on flat-cluster fallbacks).
+- Every other full-tree learning result before 2026-10-11.
+
+Reasons: stale fruit obstacles in MoveIt, the workspace box that excluded the left half of the canopy, the deposit configuration, random IK branches.
+
+## PENDING
+
+- **RQ2 baselines.** Seven fruit-order rules on the 30 trees with low-level v3: clearance-over-time curves and the time budget (`run_hier_eval_only.py`).
+- **RQ2.** Learned sequencer (3 seeds) against the rules: clearance within the budget.
+- **RQ1 completion.** Three low-level seeds at 3,000 steps; optional nearest-posture rule arm.
+- **RQ3.** All comparisons under perception.
+- **RQ4.** Real-robot cycle-time measurements against the model.

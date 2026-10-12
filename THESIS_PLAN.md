@@ -1,6 +1,7 @@
 # Thesis plan
 
 Written 2026-10-11. Full draft due mid-November 2026. Companion files:
+- `docs/RESULTS_LEDGER.md`: every significant result and comparison, with statistics, sources and status.
 - `docs/LITERATURE_NOTES.md`: literature search and the novelty gap.
 - `docs/framework_block_diagram.pdf`: the framework figure.
 - `OPEN_ITEMS.md`: pinned tasks and the current resume note.
