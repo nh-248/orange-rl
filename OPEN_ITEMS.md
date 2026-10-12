@@ -118,9 +118,14 @@ Evaluation-output change only; no env change. Do it only if a result needs expla
 Evaluate the trained policies WITHOUT retraining on a harder tree distribution, e.g. the trunk at 0.80-0.90 m instead of 0.70-0.80 m, so that most reachable fruit land in the boundary band. This gives a generalisation result. Not for training. Today 41% of fruit are beyond reach (far side of the tree), which is realistic and unchanged.
 
 ## Low-level follow-ups for RQ1 (pinned 2026-10-12, after the high level is running)
-- **Seeds 1 and 2 of low-level v3** (7.4 h each). They give error bars on the tie; they do not block the high level.
-- **Final-model evaluation** (`--eval-model ..._final.zip`, ~50 min). Shows whether the model degraded after its best checkpoint.
+- **PINNED BY USER 2026-10-12: retrain ALL THREE low-level seeds (0, 1, 2) at 3,000 steps, one protocol.** Seed 0 at 5,000 steps showed no gain after ~2,000 steps, and its final model was no better than its best (185 vs 191 picks on the 30 trees). About 5 h per seed including evaluation (~15 h in total, two nights). Code changes to make first (not made yet):
+  - `--steps` option on `run_fulltree_diagnostic.py`, default 3,000;
+  - exploration period FIXED at 1,500 steps (today it is 30% of the total, which would become 900 at 3,000 steps);
+  - a new output prefix, so the 5,000-step seed-0 files are neither resumed nor overwritten;
+  - failed-plan reason (timeout vs no valid path) logged to TensorBoard, to diagnose the plan-success dips.
+  After retraining, point `LOW_LEVEL_CKPT` at the chosen 3,000-step model and state in the thesis which low level the high-level runs used.
 - **Optional third arm: a hand-written pose rule.** Among feasible poses, take the one whose IK goal is nearest to the current posture; evaluate on the same 30 trees. Gives random / rule / learned at the pose level. Needs a small addition (IK for each feasible pose per step).
 - **Repeat random-versus-learned pose choice under perception.** The tie was measured with ground-truth knowledge only.
+- Done 2026-10-12: final-model evaluation of seed 0 (see CHANGELOG_2026-10-12.md, Addendum 2).
 
 Note: lambda belongs to the FRUIT-ORDER heuristic (distance minus lambda x distance from wood). There is no lambda at the pose level. The lambda rules are evaluated at the high level (`run_hier_eval_only.py`: lam0.5, lam1.0).

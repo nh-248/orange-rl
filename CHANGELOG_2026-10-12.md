@@ -74,3 +74,21 @@
 - **Checks:** `offline_checks/check_census_cache.py` 9/9.
 
 **Reporting fix.** `apply_to_results` computed "real trees only" reachable clearance as all picked / reachable, which printed 99% where the correct figure was 97%. It now uses reachable-picked (new `per_episode_cleared_reachable`; older files are capped at the reachable count).
+
+## Addendum 2: final model against best and random (same 30 trees)
+
+| | best (step 3,500) | final (step 5,000) | random feasible pose |
+|---|---|---|---|
+| fruit picked | 191 | 185 | 191 |
+| reachable fruit picked | 97.3% | 94.7% | 97.8% |
+| time per pick | 42.1 s | 43.2 s | 43.3 s |
+| picks/min | 1.43 | 1.39 | 1.39 |
+| pose success | 81% | 75% | 79% |
+| plan success | 95% | 92% | 95% |
+| attempts with no IK goal | 20 | 29 | 23 |
+
+- **Final − best, paired:** picks per tree −0.20 (95% interval −0.50 to +0.07); time per pick +2.0 s (−0.9 to +5.3). Fewer picks on 5 trees, more on 1; one tree accounts for 3 of the 6 fewer picks. Not significant; consistent in direction.
+- **Reading:** nothing improved after step 3,500 (training curves: nothing after ~2,000). The training curve cannot tell slight degradation from a worse draw on a couple of trees with one seed.
+- **Training curves:** picks/min by 1,000-step block 1.41 / 1.39 / 1.38 / 1.37 / 1.43, slope +0.003 per 1k steps (−0.016 to +0.022). Point scatter matches the scatter expected from four random trees per point. `rollout/*` are 100-episode moving averages, so their ±1.5 reward swings are within tree-sampling noise.
+- **Decision (user):** retrain all three low-level seeds at 3,000 steps later, under one protocol. Pinned in OPEN_ITEMS.md with the code changes needed. The high level proceeds now on v3 seed 0 (best model).
+- **Note:** this run used the code installed before the reporting fix, so its "real trees only: reachable 99%" line for v3 is the old quirk. The correct figure is 97.3%.
