@@ -61,7 +61,10 @@ def apply_to_results(path, flags):
                   f'{len(cl or [])} episodes vs {len(flags)} seeds -> skipped')
             continue
         tr = [i for i, f in enumerate(flags) if not f]
-        reach = [cl[i] / re_[i] for i in tr if re_[i] > 0]
+        # reachable fruit that were picked (older result files lack the list: cap at the
+        # reachable count, since a tree can also yield a fruit the census called unreachable)
+        cr = r.get('per_episode_cleared_reachable') or [min(c, n) for c, n in zip(cl, re_)]
+        reach = [cr[i] / re_[i] for i in tr if re_[i] > 0]
         t = sum(ts[i] for i in tr)
         print(f'  [apply-to] {r.get("model")} seed={r.get("seed")}: '
               f'{len(flags) - len(tr)}/{len(flags)} eval trees were fallbacks')

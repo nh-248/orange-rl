@@ -160,6 +160,9 @@ def evaluate(act, env, n_episodes):
     clearance (census-reachable fruit picked), modelled time per tree and the
     time-discounted pick count sum_k gamma^(t_k/T0) (what the SMDP objective rewards)."""
     u = env.unwrapped
+    # same reachable set for every policy evaluated on these seeded trees (shared with the
+    # high-level evaluation); the census IK is otherwise slightly different run to run
+    u.CENSUS_CACHE = os.path.join(OUT_DIR, 'census_cache_eval.json')
     gamma, t0_s = u.SMDP_GAMMA, u.SMDP_T0
     cleared, spawned, reachable, cleared_reachable = [], [], [], []
     ep_lens, ep_times, disc_picks, overheads, fallback = [], [], [], [], []
@@ -259,6 +262,7 @@ def evaluate(act, env, n_episodes):
         per_episode_cleared=cleared,
         per_episode_spawned=spawned,
         per_episode_reachable=reachable,
+        per_episode_cleared_reachable=cleared_reachable,
         per_episode_time_s=[round(x, 1) for x in ep_times],
         per_episode_fallback=fallback,
         planned_attempts=len(planned),

@@ -116,3 +116,11 @@ Evaluation-output change only; no env change. Do it only if a result needs expla
 
 ## Harder-tree robustness test (pinned 2026-10-11, after the main comparison)
 Evaluate the trained policies WITHOUT retraining on a harder tree distribution, e.g. the trunk at 0.80-0.90 m instead of 0.70-0.80 m, so that most reachable fruit land in the boundary band. This gives a generalisation result. Not for training. Today 41% of fruit are beyond reach (far side of the tree), which is realistic and unchanged.
+
+## Low-level follow-ups for RQ1 (pinned 2026-10-12, after the high level is running)
+- **Seeds 1 and 2 of low-level v3** (7.4 h each). They give error bars on the tie; they do not block the high level.
+- **Final-model evaluation** (`--eval-model ..._final.zip`, ~50 min). Shows whether the model degraded after its best checkpoint.
+- **Optional third arm: a hand-written pose rule.** Among feasible poses, take the one whose IK goal is nearest to the current posture; evaluate on the same 30 trees. Gives random / rule / learned at the pose level. Needs a small addition (IK for each feasible pose per step).
+- **Repeat random-versus-learned pose choice under perception.** The tie was measured with ground-truth knowledge only.
+
+Note: lambda belongs to the FRUIT-ORDER heuristic (distance minus lambda x distance from wood). There is no lambda at the pose level. The lambda rules are evaluated at the high level (`run_hier_eval_only.py`: lam0.5, lam1.0).

@@ -49,3 +49,28 @@
 1. 30-tree random baseline and the final-model evaluation (running / queued by the user).
 2. Rebuild. Run `run_hier_eval_only.py --smoke` (plumbing check; the high-level env has not run in Gazebo since 10-05), then the full run overnight (~6 h, 7 arms × 30 trees).
 3. Set `TIME_BUDGET_S`; train the high level.
+
+## Addendum 1: RQ1 on 30 paired trees; census cache
+
+**Random-feasible-pose baseline on the fixed code, same 30 trees as v3:**
+
+| | learned v3 | random feasible pose |
+|---|---|---|
+| fruit picked | 191 | 191 |
+| time per pick | 42.1 s | 43.3 s |
+| picks/min | 1.43 | 1.39 |
+| pose success | 81% | 79% |
+| plan success | 95% | 95% |
+| approaches needing one IK call | 51% | 41% |
+
+- Paired per tree: −0.84 s per pick (sd 6.5, t(29) = −0.71, 95% bootstrap interval −3.1 to +1.4 s); v3 faster on 14 of 30. **A tie.**
+- The 15-tree hint from the day before (−1.4 s) was mostly the stale-obstacle bug slowing the random run; on those 15 trees the difference is now 0.0 s.
+- **Decision:** keep the learned low level (v3) in the hierarchy and report the tie.
+- **Scope:** ground-truth scene knowledge only; untested under perception (noted in THESIS_PLAN.md).
+
+**Census repeatability.** The reachable count of the same tree differed by one fruit on 2 of 30 trees between the two runs (totals equal at 194). The census is geometry plus IK calls with random restarts.
+- **New:** `ClusterFullTreeEnv.CENSUS_CACHE` (None by default). The evaluations set it to `experiment_results/census_cache_eval.json`. The per-pose IK answers of each SEEDED tree are stored once and reused, so every arm and every later run is judged on the same reachable set and the same accessibility.
+- **Guards:** a stored tree is reused only if the fruit positions match and the approach geometry signature is unchanged. Unseeded (training) resets and fallback episodes are never cached.
+- **Checks:** `offline_checks/check_census_cache.py` 9/9.
+
+**Reporting fix.** `apply_to_results` computed "real trees only" reachable clearance as all picked / reachable, which printed 99% where the correct figure was 97%. It now uses reachable-picked (new `per_episode_cleared_reachable`; older files are capped at the reachable count).

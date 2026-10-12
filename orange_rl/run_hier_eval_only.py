@@ -86,6 +86,8 @@ def main():
     # evaluate WITHOUT a time budget so every arm's full clearance-over-time curve is
     # recorded; clearance within any budget T is then read off the curves
     env.unwrapped.TIME_BUDGET = None
+    # same reachable set and per-pose IK answers for EVERY arm and every later run
+    env.unwrapped.CENSUS_CACHE = os.path.join(OUT_DIR, 'census_cache_eval.json')
 
     # ---- baselines: SEED-INDEPENDENT (same frozen low level, same trees) -> eval ONCE ----
     print(f'\n===== BASELINES (evaluated once; seed-independent; low level '

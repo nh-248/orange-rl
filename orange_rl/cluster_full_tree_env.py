@@ -54,6 +54,7 @@ KNOWN SIMPLIFICATIONS (flagged, not hidden):
   - All ranges below are estimates -- verify against your real tree
     before trusting results that depend on them.
 """
+import json
 import time
 import numpy as np
 import rclpy
@@ -349,6 +350,7 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         # Runs the normal ClusterOrangeApproachEnv reset chain, which itself
         # calls our OVERRIDDEN _spawn_cluster() at the right point, then
         # _select_next_target(), then _update_planning_scene().
+        self._reset_seed = seed            # for the census cache (evaluation trees)
         obs, info = ClusterOrangeApproachEnv.reset(self, seed=seed, options=options)
         self._ensure_basket()
         if self.DEPOSIT_ENABLED and self._deposit_joints is None:
@@ -1728,10 +1730,16 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
             return
         saved_target, saved_pos = self.target_idx, self.orange_position
         self._census_rescued = 0       # approaches only the deposit seed could solve
+        cached = self._census_cache_get()   # per-fruit IK masks of this seeded tree, or None
+        fresh = []
         for i, o in enumerate(self.oranges):
             self.target_idx = i
             self.orange_position = o["pos"].astype(np.float32)
-            mask, rescued = self._census_ik_mask()      # two-seed IK (home + deposit)
+            if cached is not None:
+                mask, rescued = np.array(cached[i], dtype=bool), 0
+            else:
+                mask, rescued = self._census_ik_mask()  # two-seed IK (home + deposit)
+                fresh.append([bool(v) for v in mask[:self.N_POSES]])
             self._census_rescued += rescued
             # cache per-pose IK (existence is ~independent of the arm's start pose):
             # the high level's per-decision accessibility reuses it instead of re-solving
@@ -1746,3 +1754,57 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
             o["reachable_from_home"] = bool(np.any(mask[:self.N_POSES]))
         self.target_idx, self.orange_position = saved_target, saved_pos
         self._mask_config = None   # invalidate cache -> next real mask recomputes
+        if cached is None:
+            self._census_cache_put(fresh)
+
+    # ── census cache (evaluation only) ──
+    # The census is pure geometry EXCEPT its IK calls, whose random restarts can flip a
+    # borderline fruit between runs (seen 2026-10-12: the reachable count differed by one
+    # on 2 of 30 identical trees). For paired comparisons every policy must be judged on
+    # the SAME reachable set and the same per-pose IK answers, so evaluation code sets
+    # CENSUS_CACHE to a file: the IK masks of each SEEDED tree are stored the first time
+    # and reused afterwards. Off by default (None); never used for unseeded training
+    # resets. A stored tree is reused only if its fruit positions match exactly and the
+    # approach geometry (frame, roll, gripper, pose count) is unchanged.
+    CENSUS_CACHE = None
+
+    def _census_signature(self):
+        return (f"{self.APPROACH_FRAME}|{self.APPROACH_ROLL}|{self.GRIPPER_LEN}|"
+                f"{self.GRASP_INSET}|{self.N_POSES}|{self.TWO_STAGE}")
+
+    def _census_cache_load(self):
+        path = self.CENSUS_CACHE
+        if getattr(self, "_census_cache_path", None) != path:
+            self._census_cache_path, self._census_cache_data = path, {}
+            try:
+                d = json.load(open(path))
+                if d.get("signature") == self._census_signature():
+                    self._census_cache_data = d.get("trees", {})
+            except (OSError, ValueError):
+                pass
+        return self._census_cache_data
+
+    def _census_cache_get(self):
+        seed = getattr(self, "_reset_seed", None)
+        if not self.CENSUS_CACHE or seed is None or getattr(self, "tree_fallback", False):
+            return None
+        t = self._census_cache_load().get(str(int(seed)))
+        if t is None or len(t["pos"]) != len(self.oranges):
+            return None
+        pos = np.array([o["pos"] for o in self.oranges], dtype=float)
+        if not np.allclose(pos, np.array(t["pos"], dtype=float), atol=1e-4):
+            return None                     # not the same tree (generator changed)
+        return t["ik"]
+
+    def _census_cache_put(self, ik_masks):
+        seed = getattr(self, "_reset_seed", None)
+        if not self.CENSUS_CACHE or seed is None or getattr(self, "tree_fallback", False):
+            return
+        data = self._census_cache_load()
+        data[str(int(seed))] = {"pos": [[float(v) for v in o["pos"]] for o in self.oranges],
+                                "ik": ik_masks}
+        try:
+            with open(self.CENSUS_CACHE, "w") as fh:
+                json.dump({"signature": self._census_signature(), "trees": data}, fh)
+        except OSError as e:
+            self._node.get_logger().warn(f'census cache not written: {e}')

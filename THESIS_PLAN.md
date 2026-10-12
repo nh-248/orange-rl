@@ -33,7 +33,22 @@ Phrased so they hold whichever way the results fall. None claims a new learning 
 4. **Finding on masking.** With IK and corridor masking, a random feasible pose already clears about 97% of reachable fruit, so learning can only add value in time (RQ1).
 5. **Validation against the real robot** of the cycle-time model (RQ4).
 
-**Status:** 1 and 2 exist. 3, 4 and 5 depend on runs not yet done on the fixed environment.
+**Status:** 1 and 2 exist. 3 and 5 depend on runs not yet done. 4 has its first result, below.
+
+**RQ1 result so far (2026-10-12; one training seed, 30 paired held-out trees):**
+
+| | learned pose selector (v3) | random feasible pose |
+|---|---|---|
+| fruit picked | 191 | 191 |
+| time per pick | 42.1 s | 43.3 s |
+| picks per minute | 1.43 | 1.39 |
+| plan success | 95% | 95% |
+
+- Paired difference in time per pick: −0.8 s, 95% interval −3.1 to +1.4 s; v3 faster on 14 of 30 trees. A tie.
+- The learned selector does prefer poses near the current arm posture (51% against 41% of approaches needed one IK call), but the approach is a small part of the ~42 s cycle.
+- The learned selector stays in the hierarchy (as good as the alternative; the framework remains a hierarchical DDQN). The tie is reported as the finding.
+
+**SCOPE OF THIS RESULT. State it wherever the result is quoted:** it holds under GROUND-TRUTH knowledge of every fruit and branch. The mask, the IK check and the planner all see the exact scene, so any pose they allow is almost always executable. Under camera-based perception, the mask is computed from what was detected; a pose can then look feasible and still meet an unseen fruit or branch. Whether pose choice matters more there is UNTESTED. Repeat the comparison in the perception environment before generalising.
 
 **Not contributions (methods and validation instead):** the planner choice, the collision-check resolution, the gripper roll convention, the nearest-IK-goal selection, the fixed deposit pose, and the planning-scene purge. Report them briefly for reproducibility.
 
