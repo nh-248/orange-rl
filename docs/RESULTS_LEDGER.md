@@ -30,6 +30,7 @@ Result files are in `~/agri_ws/experiment_results/`.
 | R9 | Stale collision objects: plan success 1.00 → 0.63 | VALID (diagnostic) |
 | R10 | Quickest-first and easiest-first are different rules | VALID (geometry only) |
 | R11 | Planner, collision resolution and gripper roll | PROVISIONAL |
+| R12 | How often fruit block fruit (sequencing opportunity) | VALID (geometry only) |
 | — | Fruit-order rules and time budget (RQ2 baselines) | PENDING |
 | — | Learned sequencer against rules (RQ2) | PENDING |
 | — | Perception (RQ3), real robot (RQ4) | PENDING |
@@ -200,6 +201,21 @@ Result files are in `~/agri_ws/experiment_results/`.
 - Tree-relative approach frame 74% (rejected).
 - Collision-check resolution 0.001: colliding paths on recheck fell from 12–25% to about 0–1%.
 - **Source.** `CHANGELOG_2026-10-05.md`, addenda 4–6.
+
+## R12. How often fruit block fruit (the sequencing opportunity under full knowledge)
+
+**Status: VALID (geometry only).** 300 sampled trees, 1,923 usable fruit (6.4 per tree), no IK.
+- **Fully blocked by other fruit at the start** (every wood-clear approach has a fruit in it): 142 fruit, or 7.4%; 0.47 per tree; 63% of trees have none.
+- **Partly blocked** (some approaches lost to fruit): 70% of usable fruit; on average 35% of a fruit's wood-clear approaches are lost to fruit.
+- **Consistent with the high-level smoke run** (3 trees): 0.33 picks per tree of a fruit that had been fruit-blocked, identical for every rule.
+- **Reading.** With full knowledge, picking order can only "unblock" about half a fruit per tree. Most of the effect of order is on which approaches are available, and R1 shows pose choice has little effect on time. Expect small differences between fruit-order rules. To be confirmed by the 30-tree rule comparison.
+
+## High-level smoke run (plumbing only, not a result)
+
+2026-10-12, 3 trees per arm, low level v3.
+- 25 trees, 0 fallbacks; carries 111 ok / 1 failed.
+- All seven rules cleared 100% of reachable fruit with unlimited time.
+- Clearance within the calibrated 158 s ranged 58–81% across rules; on 14 fruit this is not interpretable.
 
 ## INVALID (do not quote)
 
