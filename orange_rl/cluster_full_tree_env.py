@@ -660,6 +660,14 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
             info["plan_ok"] = ex.get("error_code") == 1
             info["plan_s"] = float(ex.get("plan_s", 0.0))
             info["traj_s"] = float(ex.get("traj_s", 0.0))
+            info["plan_code"] = ex.get("error_code")        # MoveItErrorCodes value (1 = ok)
+            if not info["plan_ok"]:
+                # WHY plans fail (2026-10-13): 33 of 38 failures in the low-level evals
+                # returned in < 1 s, i.e. MoveIt refused before searching. Count by
+                # MoveIt error code and by instant (< 1 s) vs slow, shown in the env stats.
+                self._spawn_stat(f"plan_fail_code_{ex.get('error_code')}")
+                self._spawn_stat("plan_fail_instant" if info["plan_s"] < 1.0
+                                 else "plan_fail_slow")
             ikd = getattr(self, "_last_ik", None)
             if ikd is not None:                             # closest-IK-goal bookkeeping
                 info["ik_first_dist"] = ikd["first_dist"]   # what ONE call would have given

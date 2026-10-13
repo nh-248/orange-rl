@@ -76,6 +76,15 @@ show(f"step info: ik_goal_dist {info.get('ik_goal_dist'):.2f}, plan_ok {info.get
      and info["ik_calls"] == 1 and abs(info["ik_first_dist"] - 0.4) < 1e-5)
 e._solve_ik_seeded = lambda *a, **k: None
 _, _, _, _, info = e.step(0)
+reply["code"] = 99999
+e._solve_ik_seeded = lambda *a, **k: [0.1, -1.5, 1.6, -1.7, -1.6, -1.4]
+e.spawn_stats = {}
+_, _, _, _, info = e.step(0)
+show(f"failed plan: MoveIt code and instant/slow counted in the env stats ({e.spawn_stats}), "
+     f"code in the step info ({info.get('plan_code')})", info["plan_code"] == 99999
+     and e.spawn_stats == {"plan_fail_code_99999": 1, "plan_fail_instant": 1})
+e._solve_ik_seeded = lambda *a, **k: None
+_, _, _, _, info = e.step(0)
 show("step info: live IK found no goal -> ik_failed, no distance",
      info.get("ik_failed") is True and "ik_goal_dist" not in info)
 ClusterFoliageEnv.step = orig

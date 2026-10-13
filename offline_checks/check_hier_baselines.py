@@ -45,7 +45,8 @@ show(f"frozen low level = {os.path.basename(rh.LOW_LEVEL_CKPT)}",
      os.path.basename(rh.LOW_LEVEL_CKPT) == "lowlevel_v3_lambda0.0_seed0")
 show(f"v5 names: models {rh.MODEL_PREFIX}_seed<N>.zip, {rh.CSV_NAME}, {os.path.basename(rh.TB_DIR)}",
      rh.MODEL_PREFIX == "hier_v5" and rh.CSV_NAME == "results_hier_v5.csv"
-     and rh.TB_DIR.endswith("tb_hier_v5") and rh.TIME_BUDGET_S is None)
+     and rh.TB_DIR.endswith("tb_hier_v5"))
+show(f"time budget fixed at the calibrated value: {rh.TIME_BUDGET_S} s", rh.TIME_BUDGET_S == 214.0)
 
 # 3. calibration ignores the floor arm even if it were (absurdly) the fastest
 fast = [dict(n_reach=4, reach_times=[10.0, 20.0, 30.0, 40.0])] * 3
@@ -71,4 +72,33 @@ json.dump({"meta": ev.META, "arms": {"nearest": {}}}, open(ev.PARTIAL, "w"))
 sys.argv.append("--fresh")
 show("--fresh ignores saved arms", ev.load_partial() == {})
 sys.argv.remove("--fresh")
+
+# 5. sequencer training log (hl/* in TensorBoard)
+from orange_rl.training_callbacks import SequencerLogger
+cb = SequencerLogger(); rec = {}
+cb.model = types.SimpleNamespace(
+    logger=types.SimpleNamespace(record_mean=lambda k, v: rec.setdefault(k, []).append(v)),
+    get_env=lambda: types.SimpleNamespace(num_envs=1))
+cb._on_training_start()
+steps = [("picked", False), ("plan_fail", False), ("picked", False),
+         ("picked", True)]                        # 4 options, 3 picks, episode ends
+for k, (outcome, done) in enumerate(steps):
+    cb.locals = dict(infos=[dict(outcome=outcome, ep_time=50.0 * (k + 1), unlocked_picks=1,
+                                 reach_picked=min(k + 1, 3), n_reach=5)], dones=[done])
+    cb._on_step()
+show(f"episode logged once at its end: 3 picks, 4 options, 25% failed, 200 s, reachable "
+     f"clearance 3/5 ({ {k: v for k, v in rec.items()} })",
+     rec["hl/picks_per_ep"] == [3] and rec["hl/options_per_ep"] == [4]
+     and rec["hl/failed_option_frac"] == [0.25] and rec["hl/ep_time_s"] == [200.0]
+     and rec["hl/reach_clearance"] == [0.6] and rec["hl/unlocked_picks"] == [1.0])
+cb.locals = dict(infos=[dict(outcome="picked", ep_time=40.0, reach_picked=1, n_reach=4)], dones=[True])
+cb._on_step()
+show("counters reset between episodes (next episode: 1 option, 1 pick)",
+     rec["hl/options_per_ep"] == [4, 1] and rec["hl/picks_per_ep"] == [3, 1])
+
+# 6. the end-of-training model is kept and evaluated as well
+src = open('/home/eue/agri_ws/src/orange_rl/orange_rl/run_hier_experiments.py').read()
+esrc = open('/home/eue/agri_ws/src/orange_rl/orange_rl/run_hier_eval_only.py').read()
+show("trainer saves <prefix>_final_seed<N>.zip; the evaluation reports it as extra rows",
+     "_final_seed{seed}.zip" in src and "_final_seed{seed}.zip" in esrc and "SequencerLogger()" in src)
 print("\nALL CHECKS PASSED")

@@ -81,6 +81,37 @@ class HarvestTimeLogger(BaseCallback):
         return True
 
 
+class SequencerLogger(BaseCallback):
+    """HIGH-LEVEL training log ('hl/...' in TensorBoard), one value per finished training
+    episode, averaged between log dumps:
+      hl/reach_clearance   share of the tree's reachable fruit picked when the episode
+                           ended (with a time budget: clearance WITHIN the budget)
+      hl/picks_per_ep, hl/options_per_ep, hl/failed_option_frac, hl/ep_time_s,
+      hl/unlocked_picks    picks of fruit that had been blocked by another fruit
+    Training episodes include exploration and change tree every time; the comparison
+    with the rules is made on the fixed held-out trees (run_hier_eval_only.py)."""
+    def _on_training_start(self):
+        n = self.training_env.num_envs
+        self._opts, self._picks = [0] * n, [0] * n
+
+    def _on_step(self):
+        for i, (info, done) in enumerate(zip(self.locals["infos"], self.locals["dones"])):
+            self._opts[i] += 1
+            self._picks[i] += int(info.get("outcome") == "picked")
+            if done:
+                o, p = self._opts[i], self._picks[i]
+                self.logger.record_mean("hl/picks_per_ep", p)
+                self.logger.record_mean("hl/options_per_ep", o)
+                self.logger.record_mean("hl/failed_option_frac", (o - p) / o)
+                self.logger.record_mean("hl/ep_time_s", float(info.get("ep_time", 0.0)))
+                self.logger.record_mean("hl/unlocked_picks", float(info.get("unlocked_picks", 0)))
+                if info.get("n_reach"):
+                    self.logger.record_mean("hl/reach_clearance",
+                                            info["reach_picked"] / info["n_reach"])
+                self._opts[i], self._picks[i] = 0, 0
+        return True
+
+
 class SaveBestModel(BaseCallback):
     """Early-stopping-style save-best: every `check_freq` steps, read the recent rollout
     mean reward (self.model.ep_info_buffer) and overwrite `best_stem` whenever it

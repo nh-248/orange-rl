@@ -189,7 +189,8 @@ def evaluate(act, env, n_episodes):
                                     ok=bool(info["plan_ok"]), plan_s=round(info["plan_s"], 2),
                                     traj_s=round(info["traj_s"], 2),
                                     first=round(info.get("ik_first_dist", info["ik_goal_dist"]), 3),
-                                    calls=int(info.get("ik_calls", 1))))
+                                    calls=int(info.get("ik_calls", 1)),
+                                    code=info.get("plan_code")))
             ik_failed += int(bool(info.get("ik_failed")))
             if info.get("skipped"):
                 skips += 1

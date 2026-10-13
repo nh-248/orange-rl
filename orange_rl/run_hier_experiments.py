@@ -32,7 +32,7 @@ import torch
 
 from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.callbacks import CallbackList
-from orange_rl.training_callbacks import ResumeCheckpoint, SaveBestModel
+from orange_rl.training_callbacks import ResumeCheckpoint, SaveBestModel, SequencerLogger
 
 from orange_rl.cluster_full_tree_hier_env import ClusterFullTreeHierEnv
 from orange_rl.masked_dqn import MaskedDQN, SequencerDDQN, SMDPMaskedReplayBuffer
@@ -96,7 +96,10 @@ MODEL_PREFIX = 'hier_v5'                  # saved models: <prefix>_seed<N>.zip
 # PER-TREE TIME BUDGET (modelled seconds). None until calibrated: run
 # run_hier_eval_only.py (baselines, no budget) -> it prints the budget at which the
 # best heuristic clears 75/80/85% of reachable fruit -> put the 80% value here.
-TIME_BUDGET_S = None
+# CALIBRATED 2026-10-13 (run_hier_eval_only.py, low level v3 seed 0, 30 held-out trees):
+# the best rule (nearest-first) reaches 75 / 80 / 85% of reachable fruit at 191 / 214 /
+# 242 s. Fixed BEFORE any learned result was seen. Recalibrate if the low level changes.
+TIME_BUDGET_S = 214.0
 BUDGET_TARGET = 0.80                      # calibration target (user: best heuristic 75-85%)
 
 
@@ -388,7 +391,8 @@ def main():
         # ResumeCheckpoint -> wedge recovery (latest). SaveBestModel -> keep the PEAK
         # (final_stem), since rollout reward peaks ~mid-training then regresses.
         cb = CallbackList([ResumeCheckpoint(ckpt_stem, buf_stem, save_freq=SAVE_FREQ),
-                           SaveBestModel(final_stem, check_freq=SAVE_FREQ)])
+                           SaveBestModel(final_stem, check_freq=SAVE_FREQ),
+                           SequencerLogger()])    # TensorBoard: hl/* (clearance in budget, ...)
         t0 = time.time()
 
         if os.path.exists(ckpt_file):
@@ -419,6 +423,9 @@ def main():
         # Only fall back to the final model if it somehow never fired (very short run).
         if not os.path.exists(final_stem + '.zip'):
             model.save(final_stem)
+        # ALSO keep the END-OF-TRAINING model: 'best by training reward' is partly tree
+        # luck (low-level v3: best and final were indistinguishable), so both are evaluated
+        model.save(os.path.join(OUT_DIR, f'{MODEL_PREFIX}_final_seed{seed}.zip'))
         for p in (ckpt_file, buf_file,               # seed done -> drop its checkpoint
                   final_stem + '_bestreward.txt'):   #  ... and the best-reward sidecar
             if os.path.exists(p):

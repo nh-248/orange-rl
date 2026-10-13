@@ -220,10 +220,14 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
         """Per-transition info consumed by SMDPMaskedReplayBuffer: the option's time
         discount and the NEXT state's high-level action mask (masked DDQN target)."""
         self._ep_time += dt
+        reach = [o for o in self.oranges if o.get("reachable_from_home", False)]
         return {"tau": max(tau, 1), "dt": dt,
                 "discount": float(self.SMDP_GAMMA ** (dt / self.SMDP_T0)),
                 "action_mask": self.action_masks().copy(),
-                "ep_time": self._ep_time}
+                "ep_time": self._ep_time,
+                # reachable fruit picked so far / reachable on this tree (training log)
+                "reach_picked": sum(1 for o in reach if o["picked"]),
+                "n_reach": len(reach)}
 
     # ── HIGH-LEVEL observation: N_MAX slots x HL_FEATURES (layout in the class
     #    constants) + GLOBAL arm block [tool0 xyz, 6 joints] ──

@@ -150,6 +150,20 @@ def main():
         learned['ppm'].append(r['picks_per_min']); learned['t80'].append(r['t80_mean'])
         learned['clearT'].append(clearance_at(r['curves'], T) if T is not None else np.nan)
         learned_curves[f'learned{seed}'] = r['curves']
+    # ---- end-of-training models (reported as extra rows; not in the learned mean) ----
+    finals = {}
+    for seed in SEEDS:
+        ckpt = os.path.join(OUT_DIR, f'{MODEL_PREFIX}_final_seed{seed}.zip')
+        if not os.path.exists(ckpt):
+            continue
+        model = SequencerDDQN.load(ckpt, device='auto')
+        if model.observation_space.shape != env.observation_space.shape:
+            continue
+        r = evaluate(env, EVAL_EPISODES, lambda e, o, m: _masked_greedy(model, o, m))
+        print(f'\n===== LEARNED (end of training) seed={seed} =====')
+        _show(f'final{seed}', r)
+        finals[f'final{seed}'] = r
+        learned_curves[f'final{seed}'] = r['curves']
     stats = dict(getattr(env.unwrapped, "spawn_stats", {}))
     env.close()
     print(f'\nenv stats this session (trees, fallbacks, layout rejections, carries): {stats}')
@@ -167,7 +181,7 @@ def main():
         print(f"{'learned':>10} {f('clearT'):>14} {f('reachable'):>15} {100*st.mean(learned['clearance']):>10.1f}% "
               f"{100*st.mean(learned['front']):>9.1f}% {f('ppm', 1):>10} {st.mean(learned['t80']):>8.0f} "
               f"{st.mean(learned['unlock']):>7.2f} {st.mean(learned['opt']):>8.2f}")
-    for arm, r in base.items():
+    for arm, r in {**finals, **base}.items():
         print(f"{arm:>10} {100*cT(r):>13.1f}% {100*r['reachable_clearance']:>14.1f}% "
               f"{100*r['clearance']:>10.1f}% {100*r['front_clearance']:>9.1f}% "
               f"{r['picks_per_min']:>10.2f} {r['t80_mean']:>8.0f} {r['unlocked_picks_mean']:>7.2f} "
