@@ -34,6 +34,7 @@ Result files are in `~/agri_ws/experiment_results/`.
 | R13 | Remaining plan failures are instant rejections, not timeouts | VALID (cause open) |
 | R14 | Fruit-order rules: order matters; nearest-first is the best rule; time budget 214 s | VALID, one run per rule |
 | R15 | Global-camera placement, no foliage: current mount sees 3% of reachable fruit | PROVISIONAL (no foliage, nominal field of view) |
+| R16 | Botanical foliage model: share of reachable fruit seen and detected, by mount and leaf density | PROVISIONAL (leaf parameters and detection curve not yet calibrated) |
 | — | Learned sequencer against rules (RQ2) | PENDING |
 | — | Perception (RQ3), real robot (RQ4) | PENDING |
 
@@ -295,6 +296,26 @@ Result files are in `~/agri_ws/experiment_results/`.
   - The low left-side mount is best at every foliage level, and higher mounts lose more to leaves.
   - The user has ruled out an overhead mount.
 - **Script.** `offline_checks/camera_placement_study.py`. Proposal: `docs/FOLIAGE_PROPOSAL.md`.
+
+## R16. Visibility with the botanical foliage model (`orange_rl/vision_model.py`)
+
+**Status: PROVISIONAL.** Geometry only. Leaf size and count are from published sweet-orange figures; shoot geometry, the detection curve and the field of view are placeholders until the user's tree, detector and camera are measured.
+
+- **Model.** Leaves are 10 x 5 cm ellipses on short shoots, alternating along each shoot, on the laterals, the outer scaffolds and at every fruit; the whole-tree leaf count is leaves-per-fruit x fruit count. A fruit is "seen" if at least half of 9 rays reach it. Detection is decided once per view (option B) with a provisional curve: 97% of clear fruit, 70% at half visible, 5% at one-fifth visible.
+- **Setup.** 150 sampled trees, 933 reachable fruit (geometric proxy), arm parked at the deposit pose.
+
+Share of reachable fruit, in %: seen / partly visible / hidden / out of view; then detected.
+
+| leaves per fruit (leaves per tree) | low, left side (−0.9, −0.3, 0.10), chosen | mid height, left-behind (−1.0, −0.3, 0.6) | tripod 1.2 m, left-behind |
+|---|---|---|---|
+| 0 (0) | 87 / 6 / 3 / 4; detected 86 | 84 / 9 / 3 / 4; detected 84 | 90 / 7 / 2 / 1; detected 88 |
+| 20 (237) | 76 / 15 / 6 / 4; detected 75 | 59 / 27 / 11 / 4; detected 62 | 43 / 40 / 17 / 1; detected 47 |
+| 35 (415) | 71 / 18 / 7 / 4; detected 70 | 52 / 29 / 15 / 4; detected 55 | 33 / 40 / 26 / 1; detected 38 |
+| 60 (711) | 63 / 23 / 10 / 4; detected 65 | 41 / 34 / 21 / 4; detected 45 | 23 / 37 / 39 / 1; detected 28 |
+
+- **Chosen mount at 35 leaves per fruit, per tree:** mean 71% of reachable fruit detected; 10th–90th percentile 40–100%; 21% of trees have every reachable fruit detected; none have zero.
+- **Reading.** The low left-side mount loses far less to leaves than the higher ones (shoots and leaves grow outward and upward from the branches; the fruit hang below). At the default density about 30% of reachable fruit are not detected at the start.
+- **Scripts.** `orange_rl/vision_model.py`, `offline_checks/check_vision_model.py` (30 checks), `offline_checks/camera_placement_study.py`.
 
 ## High-level smoke run (plumbing only, not a result)
 

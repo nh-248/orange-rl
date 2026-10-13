@@ -1,0 +1,331 @@
+#!/usr/bin/env python3
+"""
+vision_model.py -- GEOMETRIC sensor model for the global camera (no rendering, no ROS).
+
+Three parts, all plain numpy so they run offline and inside the env:
+
+  1. FOLIAGE   generate_foliage(): leaves as flat ELLIPSES on short shoots, arranged
+               alternately along each shoot -- on the laterals, on the outer scaffolds and
+               at every fruit (a fruit hangs at the end of a leafy shoot). Deterministic
+               per tree seed. Leaves block the CAMERA only; they are not obstacles for the
+               arm or the planner (user decision 2026-10-13).
+  2. CAMERA    GlobalCamera: position, tilt/pan, field of view, depth window; visibility()
+               gives, per fruit, whether it is in view and what share of it is unobstructed
+               by leaves, wood, other fruit and the arm.
+  3. DETECTION FruitDetector: "decide once per view" (option B, user decision 2026-10-13).
+               The scene is still, so a look at an unchanged view gives the same answer every
+               time; a fruit that is missed stays missed until its visible share changes.
+
+DEFAULTS ARE PROVISIONAL. Leaf size and leaf count come from published sweet-orange figures
+(docs/FOLIAGE_PROPOSAL.md); shoot geometry, the detection curve and the position noise are
+placeholders until the user's tree and detector are measured. The camera pose is the mount
+chosen from the placement study (low, left side).
+"""
+from dataclasses import dataclass, field
+
+import numpy as np
+
+UP = np.array([0.0, 0.0, 1.0])
+
+
+# ───────────────────────────── geometry helpers ─────────────────────────────
+def _unit(v):
+    n = np.linalg.norm(v)
+    return v / n if n > 1e-12 else v
+
+
+def _perp(axis, rng):
+    """Random unit vector perpendicular to `axis`."""
+    while True:
+        q = rng.normal(size=3)
+        q = q - axis * (q @ axis)
+        if np.linalg.norm(q) > 1e-6:
+            return _unit(q)
+
+
+def seg_seg_dist(c, s, p0, p1):
+    """Min distance between segments [c, s_i] (n rays from ONE origin c) and [p0_j, p1_j]
+    (m obstacles; p0 == p1 gives a point). Returns (n, m)."""
+    s = np.atleast_2d(s); p0 = np.atleast_2d(p0); p1 = np.atleast_2d(p1)
+    d1 = (s - c)[:, None, :]
+    d2 = (p1 - p0)[None, :, :]
+    r = (c - p0)[None, :, :]
+    a = np.sum(d1 * d1, -1); e = np.sum(d2 * d2, -1); f = np.sum(d2 * r, -1)
+    b = np.sum(d1 * d2, -1); cc = np.sum(d1 * r, -1)
+    den = a * e - b * b
+    with np.errstate(divide="ignore", invalid="ignore"):
+        sn = np.where(den > 1e-12, np.clip((b * f - cc * e) / den, 0.0, 1.0), 0.0)
+        tn = np.clip((b * sn + f) / np.maximum(e, 1e-12), 0.0, 1.0)
+        sn = np.clip((b * tn - cc) / np.maximum(a, 1e-12), 0.0, 1.0)
+    diff = (c + d1 * sn[..., None]) - (p0[None] + d2 * tn[..., None])
+    return np.linalg.norm(diff, axis=-1)
+
+
+# ───────────────────────────────── foliage ──────────────────────────────────
+@dataclass
+class FoliageParams:
+    """Leaf and shoot geometry. PROVISIONAL defaults (see module docstring)."""
+    leaf_length: float = 0.10          # m; sweet orange ~0.08-0.12 (cultivar descriptions)
+    leaf_width: float = 0.05           # m; ~0.046-0.064
+    leaves_per_fruit: float = 35.0     # whole-tree leaf count = this x number of fruit
+                                       # (30-40 leaves per fruit reported as adequate)
+    min_leaves: int = 150              # floor for trees with very few fruit
+    fruit_shoot_leaves: tuple = (3, 6)     # leaves on the leafy shoot each fruit hangs from
+    fruit_shoot_length: tuple = (0.06, 0.12)
+    shoot_length: tuple = (0.08, 0.18)     # vegetative shoots on laterals / outer scaffolds
+    leaf_spacing: float = 0.025        # m between successive leaves along a shoot
+    petiole: float = 0.012             # m from the shoot to the start of the blade
+    leaf_angle_deg: tuple = (40.0, 75.0)   # angle between the leaf's long axis and its shoot
+    scaffold_share: float = 0.25       # share of vegetative shoots on the outer scaffolds
+    fruit_clear: float = 0.015         # no leaf CENTRE closer than fruit radius + this
+
+
+@dataclass
+class Foliage:
+    centre: np.ndarray                 # (L, 3)
+    normal: np.ndarray                 # (L, 3) unit normal of the leaf plane
+    major: np.ndarray                  # (L, 3) unit vector along the leaf's long axis
+    a: float                           # semi-major axis (m)
+    b: float                           # semi-minor axis (m)
+    kind: np.ndarray = field(default_factory=lambda: np.zeros(0, dtype=int))  # 0 veg, 1 fruit shoot
+
+    def __len__(self):
+        return len(self.centre)
+
+    @property
+    def minor(self):
+        return np.cross(self.normal, self.major)
+
+
+def _leaves_on_shoot(base, direction, length, n, p, rng, out, kind):
+    """n leaves alternately along a shoot, each on a short petiole, the blade angled away
+    from the shoot and facing roughly upward."""
+    side = _perp(direction, rng)
+    n = max(1, int(n))
+    for k in range(n):
+        t = length * (k + 0.6) / (n + 0.2)
+        # alternate sides, with some spiral, as on a real shoot
+        ang = np.pi * k + rng.normal(0.0, 0.5)
+        radial = _unit(np.cos(ang) * side + np.sin(ang) * np.cross(direction, side))
+        tilt = np.deg2rad(rng.uniform(*p.leaf_angle_deg))
+        major = _unit(np.cos(tilt) * direction + np.sin(tilt) * radial)
+        major = _unit(major - 0.25 * UP)                       # blades droop a little
+        centre = base + direction * t + major * (p.petiole + p.leaf_length / 2.0)
+        normal = np.cross(major, np.cross(UP, major))          # face up as far as possible
+        if np.linalg.norm(normal) < 1e-6:                      # blade exactly vertical
+            normal = _perp(major, rng)
+        normal = _unit(_unit(normal) + 0.35 * rng.normal(size=3))
+        normal = _unit(normal - major * (normal @ major))      # keep it perpendicular
+        out.append((centre, normal, major, kind))
+
+
+def generate_foliage(laterals, scaffolds, fruit, fruit_radius, seed, params=None):
+    """Leaves for one tree. laterals / scaffolds: lists of (p0, p1) branch axes; fruit:
+    (N, 3) fruit centres. Returns a Foliage. Same inputs + seed -> same leaves."""
+    p = params or FoliageParams()
+    rng = np.random.default_rng(1_000_003 * (int(seed) + 1))
+    fruit = np.asarray(fruit, dtype=float).reshape(-1, 3)
+    out = []
+
+    # 1. the leafy shoot every fruit hangs from: it ends at the fruit's stem end
+    for c in fruit:
+        stem = c + UP * fruit_radius
+        az, el = rng.uniform(0, 2 * np.pi), np.deg2rad(rng.uniform(10.0, 70.0))
+        back = np.array([np.cos(az) * np.cos(el), np.sin(az) * np.cos(el), np.sin(el)])
+        length = rng.uniform(*p.fruit_shoot_length)
+        n = int(rng.integers(p.fruit_shoot_leaves[0], p.fruit_shoot_leaves[1] + 1))
+        # shoot runs from `stem + back*length` down to the stem end
+        _leaves_on_shoot(stem + back * length, -back, length, n, p, rng, out, kind=1)
+
+    # 2. vegetative shoots until the whole-tree leaf count is reached
+    target = max(p.min_leaves, int(round(p.leaves_per_fruit * len(fruit))))
+    branches = ([(np.asarray(a, float), np.asarray(b, float), 0.05) for a, b in laterals]
+                + [(np.asarray(a, float), np.asarray(b, float), 0.5) for a, b in scaffolds])
+    if branches:
+        lens = np.array([np.linalg.norm(b - a) * (1.0 - lo) for a, b, lo in branches])
+        w = lens.copy()
+        n_lat = len(laterals)
+        if n_lat and len(scaffolds):
+            w[:n_lat] *= (1.0 - p.scaffold_share) / max(lens[:n_lat].sum(), 1e-9)
+            w[n_lat:] *= p.scaffold_share / max(lens[n_lat:].sum(), 1e-9)
+        w = w / w.sum()
+        guard = 0
+        while len(out) < target and guard < 20 * target:
+            guard += 1
+            a, b, lo = branches[int(rng.choice(len(branches), p=w))]
+            axis = _unit(b - a)
+            base = a + (b - a) * rng.uniform(lo, 1.0)
+            # shoots grow outward and somewhat upward from the branch
+            d = _unit(_perp(axis, rng) + 0.5 * UP + 0.3 * axis)
+            length = rng.uniform(*p.shoot_length)
+            _leaves_on_shoot(base, d, length, int(length / p.leaf_spacing), p, rng, out, kind=0)
+
+    # 3. a leaf centre may not sit inside (or right against) a fruit: push it out radially
+    keep = []
+    lim = fruit_radius + p.fruit_clear
+    for centre, normal, major, kind in out:
+        for _ in range(3):
+            if len(fruit) == 0:
+                break
+            dist = np.linalg.norm(fruit - centre, axis=1)
+            j = int(np.argmin(dist))
+            if dist[j] >= lim:
+                break
+            away = _unit(centre - fruit[j]) if dist[j] > 1e-9 else UP
+            centre = fruit[j] + away * (lim + 1e-6)
+        # between two close fruit a push can land against the neighbour: drop that leaf
+        if len(fruit) == 0 or np.min(np.linalg.norm(fruit - centre, axis=1)) >= lim:
+            keep.append((centre, normal, major, kind))
+    if not keep:
+        z = np.zeros((0, 3))
+        return Foliage(z, z, z, p.leaf_length / 2, p.leaf_width / 2, np.zeros(0, dtype=int))
+    c, n, m, k = zip(*keep)
+    return Foliage(np.array(c), np.array(n), np.array(m), p.leaf_length / 2, p.leaf_width / 2,
+                   np.array(k, dtype=int))
+
+
+def leaves_block(c, s, fol):
+    """(n,) bool: does the segment camera c -> point s_i pass through any leaf ellipse?"""
+    s = np.atleast_2d(s)
+    if fol is None or len(fol) == 0:
+        return np.zeros(len(s), dtype=bool)
+    d = (s - c)[:, None, :]                                     # (n, 1, 3)
+    den = np.sum(d * fol.normal[None], -1)                      # (n, L)
+    num = np.sum((fol.centre - c) * fol.normal, -1)[None]       # (1, L)
+    ok = np.abs(den) > 1e-9                                     # ray not parallel to the leaf
+    t = np.where(ok, num / np.where(ok, den, 1.0), -1.0)        # -1 -> never counts as a hit
+    rel = (c + d * t[..., None]) - fol.centre[None]             # hit point relative to leaf
+    u = np.sum(rel * fol.major[None], -1) / fol.a
+    v = np.sum(rel * fol.minor[None], -1) / fol.b
+    return ((t > 1e-6) & (t < 1.0 - 1e-6) & ((u * u + v * v) < 1.0)).any(1)
+
+
+# ────────────────────────────────── camera ──────────────────────────────────
+# Mount chosen from the placement study (results ledger R15): low on the LEFT side (away
+# from the basket), looking up and across at the canopy. Coordinates in base_link.
+MOUNT_POSITION = (-0.90, -0.30, 0.10)
+MOUNT_TILT_DEG = 25.0          # above horizontal
+MOUNT_PAN_DEG = -50.0          # from +y (toward the tree), negative = turned toward +x
+# D435i colour stream at 640x480 with fx ~ 615 px -- PROVISIONAL: read the real intrinsics
+HFOV_DEG, VFOV_DEG = 55.0, 42.6
+DEPTH_RANGE = (0.2, 3.0)       # m, as accepted by the real detection node
+
+
+class GlobalCamera:
+    """Pinhole camera with a rectangular field of view. tilt: degrees above horizontal;
+    pan: degrees about +z measured from +y, positive toward -x (so the left-side mount,
+    which must turn toward +x to face the tree, has a negative pan)."""
+
+    def __init__(self, position=MOUNT_POSITION, tilt_deg=MOUNT_TILT_DEG, pan_deg=MOUNT_PAN_DEG,
+                 hfov_deg=HFOV_DEG, vfov_deg=VFOV_DEG, depth_range=DEPTH_RANGE):
+        self.c = np.asarray(position, dtype=float)
+        t, a = np.deg2rad(tilt_deg), np.deg2rad(pan_deg)
+        self.forward = np.array([-np.sin(a) * np.cos(t), np.cos(a) * np.cos(t), np.sin(t)])
+        self.right = _unit(np.cross(self.forward, UP))
+        self.down = np.cross(self.forward, self.right)
+        self.hfov, self.vfov = np.deg2rad(hfov_deg), np.deg2rad(vfov_deg)
+        self.depth = depth_range
+
+    @classmethod
+    def aimed_at(cls, position, target, **kw):
+        d = np.asarray(target, float) - np.asarray(position, float)
+        tilt = np.rad2deg(np.arcsin(d[2] / np.linalg.norm(d)))
+        pan = np.rad2deg(np.arctan2(-d[0], d[1]))
+        return cls(position, tilt, pan, **kw)
+
+    def in_view(self, pts, radius=0.0):
+        """(N,) bool: inside the field of view (by a margin of the object's own angular
+        radius) and inside the depth window."""
+        v = np.atleast_2d(pts) - self.c
+        z = v @ self.forward; x = v @ self.right; y = v @ self.down
+        ang = np.arctan2(radius, np.maximum(z, 1e-6))
+        return ((z > self.depth[0]) & (z < self.depth[1])
+                & (np.abs(np.arctan2(x, z)) < self.hfov / 2 - ang)
+                & (np.abs(np.arctan2(y, z)) < self.vfov / 2 - ang))
+
+    def visibility(self, fruit, fruit_radius, wood=None, foliage=None, arm=None, arm_radius=0.07,
+                   alive=None):
+        """Per fruit: (in_view, visible_fraction). visible_fraction = share of 9 rays to the
+        fruit's camera-facing disc that reach it without crossing a leaf, a branch
+        (wood = (p0 (M,3), p1 (M,3), radius (M,))), another LIVE fruit, or the arm
+        (arm = (K,3) polyline). alive: (N,) bool, fruit still on the tree (default all)."""
+        fruit = np.asarray(fruit, dtype=float).reshape(-1, 3)
+        n = len(fruit)
+        alive = np.ones(n, dtype=bool) if alive is None else np.asarray(alive, dtype=bool)
+        inv = self.in_view(fruit, fruit_radius) & alive
+        frac = np.zeros(n)
+        ring = [(0.0, 0.0)] + [(0.6 * np.cos(a), 0.6 * np.sin(a)) for a in np.arange(8) * np.pi / 4]
+        for i in np.where(inv)[0]:
+            d = _unit(fruit[i] - self.c)
+            u = _unit(np.cross(d, UP)) if abs(d @ UP) < 0.999 else np.array([1.0, 0.0, 0.0])
+            w = np.cross(d, u)
+            s = np.array([fruit[i] - d * fruit_radius * 0.8 + (a * u + b * w) * fruit_radius
+                          for a, b in ring])
+            blocked = np.zeros(len(s), dtype=bool)
+            if wood is not None and len(wood[0]):
+                blocked |= (seg_seg_dist(self.c, s, wood[0], wood[1]) < np.asarray(wood[2])[None]).any(1)
+            others = fruit[alive & (np.arange(n) != i)]
+            if len(others):
+                blocked |= (seg_seg_dist(self.c, s, others, others) < fruit_radius).any(1)
+            if arm is not None and len(arm) > 1:
+                blocked |= (seg_seg_dist(self.c, s, arm[:-1], arm[1:]) < arm_radius).any(1)
+            blocked |= leaves_block(self.c, s, foliage)
+            frac[i] = 1.0 - blocked.mean()
+        return inv, frac
+
+
+# ───────────────────────────────── detection ────────────────────────────────
+# Probability that the detector reports a fruit, by its visible share. PROVISIONAL shape
+# (clear fruit ~97%, half-hidden ~70%, mostly hidden rarely); to be replaced by the curve
+# measured on tagged photos from the real mount.
+DETECTION_CURVE = ((0.0, 0.0), (0.2, 0.05), (0.5, 0.70), (0.8, 0.95), (1.0, 0.97))
+
+
+def detection_probability(visible, curve=DETECTION_CURVE):
+    xs, ys = zip(*curve)
+    return np.interp(visible, xs, ys)
+
+
+class FruitDetector:
+    """Option B: decide once per view. Every fruit gets ONE random number for the episode;
+    it is detected iff that number is below the detection probability of its current visible
+    share. Looking again at an unchanged view therefore changes nothing; a fruit is newly
+    detected only when its visible share rises (e.g. a fruit in front of it is picked).
+    Its reported position = true position + an error that is likewise fixed per view."""
+
+    def __init__(self, n_fruit, seed, curve=DETECTION_CURVE, noise_clear=0.004, noise_hidden=0.012):
+        rng = np.random.default_rng(7_000_003 * (int(seed) + 1))
+        self._u = rng.uniform(size=n_fruit)                  # detection draw, fixed
+        self._dir = rng.normal(size=(n_fruit, 3))            # error direction x size, fixed
+        self.curve = curve
+        self.noise_clear, self.noise_hidden = noise_clear, noise_hidden   # m (1 sigma per axis)
+
+    def detected(self, visible):
+        """(N,) bool for the given visible shares."""
+        return self._u < detection_probability(np.asarray(visible, dtype=float), self.curve)
+
+    def position(self, true_pos, visible):
+        """Reported positions (N, 3): larger error for partly hidden fruit."""
+        v = np.clip(np.asarray(visible, dtype=float), 0.0, 1.0)[:, None]
+        sigma = self.noise_hidden + (self.noise_clear - self.noise_hidden) * v
+        return np.asarray(true_pos, dtype=float) + self._dir * sigma
+
+
+# ───────────────────────── helper: geometry from an env ─────────────────────
+def tree_geometry(env):
+    """Branch axes and wood cylinders of a (live or offline) ClusterFullTreeEnv."""
+    scaff = [(np.asarray(p["pos"] - p["axis"] * p["length"] / 2, float),
+              np.asarray(p["pos"] + p["axis"] * p["length"] / 2, float))
+             for p in getattr(env, "primary_branches", [])]
+    lat = [(np.asarray(b["base"], float), np.asarray(b["tip"], float))
+           for b in getattr(env, "branches", []) if "base" in b]
+    p0 = [a for a, _ in scaff] + [a for a, _ in lat]
+    p1 = [b for _, b in scaff] + [b for _, b in lat]
+    r = [env.PRIMARY_RADIUS] * len(scaff) + [env.FEEDER_RADIUS] * len(lat)
+    trunk = getattr(env, "trunk", None)
+    if trunk is not None:
+        p0.append(np.asarray(trunk["base"], float)); p1.append(np.asarray(trunk["top"], float))
+        r.append(float(trunk["radius"]))
+    wood = (np.array(p0, float).reshape(-1, 3), np.array(p1, float).reshape(-1, 3), np.array(r, float))
+    fruit = np.array([o["pos"] for o in env.oranges], dtype=float).reshape(-1, 3)
+    return dict(laterals=lat, scaffolds=scaff, wood=wood, fruit=fruit)
