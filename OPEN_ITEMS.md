@@ -129,3 +129,31 @@ Evaluate the trained policies WITHOUT retraining on a harder tree distribution, 
 - Done 2026-10-12: final-model evaluation of seed 0 (see CHANGELOG_2026-10-12.md, Addendum 2).
 
 Note: lambda belongs to the FRUIT-ORDER heuristic (distance minus lambda x distance from wood). There is no lambda at the pose level. The lambda rules are evaluated at the high level (`run_hier_eval_only.py`: lam0.5, lam1.0).
+
+## Vision (partial-knowledge) framework: decisions so far (2026-10-13)
+**User decisions:**
+- **Sensor model:** geometric (line of sight, miss rate, position noise). No rendered images in the training loop.
+- **Foliage:** modelled. Without it the camera would see nearly everything; only ~7% of reachable fruit are blocked by fruit.
+- **Cameras:** GLOBAL camera first (priority); wrist camera later, for refinement.
+- **Knowledge:** the policy and the planner know ONLY what the sensor reported. No ground-truth counts or hints.
+- **Contact penalty:** live (unseen fruit are not in the planning scene and can be touched).
+
+**Real rig** (from `src/oranges26/oranges26/orange_detection_node.py`):
+- Global D435i position in base_link: (0.00, 0.30, 0.055) m, i.e. 30 cm in front of the base toward the tree, 5.5 cm above the base plane.
+- Orientation: looking along +y, tilted UP 37 deg (R = R_tilt(37 deg about x) @ Rx(-90 deg)); image right = base +x.
+- Stream 640x480, depth accepted 0.2-3.0 m.
+- Detector: YOLOv8m (`runs/yolov8m_proper_split/weights/best.pt`), confidence threshold 0.25, box area 400-100,000 px. The user reports >90% success and is open to retraining.
+- The node publishes only the single best detection; a fruit map needs all detections (`orange_detection_all.py` exists).
+- The real tree has leaves.
+
+**Design consequences to check in the offline study:**
+- The camera looks up into the canopy from below. Near, high fruit may fall outside its vertical field of view.
+- The arm reaches over the camera. The clean moment to observe is when the arm is at the basket (after each carry).
+- The old draft `cluster_full_tree_vis_env.py` (Oct 2) leaks ground truth and predates the basket cycle. Do not use as-is.
+
+**Still needed from the rig:** the camera intrinsics (field of view at 640x480); the detection rate on partly hidden fruit (to calibrate the miss model).
+
+**Next:** offline visibility study on sampled trees (field of view, wood/fruit occlusion, foliage density against share seen, reveals per pick), then a one-page design proposal for approval.
+
+## Final RQ2 comparison on more trees (proposed 2026-10-13, awaiting user OK)
+30 trees resolve about +-4 points; the headroom over nearest-first is 4-6 points. Proposal: fix NOW that the final learned-versus-rules table uses 90 trees (seeds 9000-9089), whatever the 30-tree result shows. Needs a seed-range option and merging in `run_hier_eval_only.py`, and one more night for the rules on the 60 extra trees.
