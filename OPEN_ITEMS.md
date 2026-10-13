@@ -169,3 +169,14 @@ Choose between them AFTER the foliage model exists (downward views lose more to 
 - The pooling is valid only with the same code, the same low level and the same 214 s budget for every batch. If the low level is replaced (3,000-step retrain), rerun all 90.
 - The time budget stays at 214 s (calibrated on the first 30 trees; not readjusted).
 - The 30-tree comparison is still run first as a quick look.
+
+## Vision framework: decisions of 2026-10-13 (evening) and pins
+- **Approved:**
+  - Foliage as leaves that block the camera but not the arm.
+  - Leaf size and count matched to a real small orange tree (ellipse ~10 x 5 cm; at least ~30-40 leaves per fruit; leaves on short shoots along the laterals and at the fruit). Final numbers come from the user's tree measurements listed in `docs/FOLIAGE_PROPOSAL.md`.
+  - Mount: low on the left side, (-0.9, -0.3, 0.10), up ~25 deg, turned ~50 deg toward the tree.
+  - No overhead mount.
+- **PIN: wood from the camera.** Stage 1 assumes the planner knows all wood. Next: the planner knows only the branch segments the camera has seen (same visibility test as for fruit); unseen wood can be touched. On the real robot this would come from the depth image (occupancy map), with leaves filtered out because they must not block motion.
+- **PIN: wrist camera is part of the main plan**, right after the global-camera stage. With a fixed global camera and still leaves, hidden fruit stay hidden, so acting to see more only becomes possible with the wrist camera.
+- **PIN: detector retrain from fresh data**, after the mount is fixed: one class, split by scene, at least 100 validation and 100 test images, each fruit tagged clear / partly hidden / mostly hidden; report recall per level.
+- **To confirm:** detection fixed per view (no re-rolling at each look).

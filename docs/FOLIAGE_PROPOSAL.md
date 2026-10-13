@@ -1,6 +1,6 @@
 # Foliage and global-camera sensor model: proposal
 
-2026-10-13. For approval before any environment code is written. Every number here is from a geometry-only prototype (`offline_checks/camera_placement_study.py`, 80 sampled trees) with uncalibrated leaf parameters and a nominal field of view of 55 × 42.6°.
+2026-10-13. Approved in outline by the user the same day (decisions near the end); numbers still to be calibrated. Every number here is from a geometry-only prototype (`offline_checks/camera_placement_study.py`, 80 sampled trees) with uncalibrated leaf parameters and a nominal field of view of 55 × 42.6°.
 
 ## What you have already decided
 
@@ -89,14 +89,44 @@ Once the mount is fixed:
 3. Split by scene, so augmented copies of one photo never sit on both sides. Aim for at least 100 validation and 100 test images, each fruit tagged clear / partly hidden / mostly hidden.
 4. Retrain YOLOv8m; report recall for each visibility level.
 
-## Decisions needed
+## Decisions (user, 2026-10-13)
 
-1. Leaf-disc model with branch and twig leaves, as above?
-2. Leaves block the camera but not the arm?
-3. Wood known to the planner?
-4. Detection fixed per view (no frame-to-frame luck)?
-5. Mount: low left side, or the tripod alternative?
-6. Is "start fresh and retrain" about the detector, as assumed here?
+| question | decision |
+|---|---|
+| Leaves block the camera but not the arm? | **Yes.** |
+| Where and how dense are the leaves? | **Match a real small orange tree** (see below). |
+| Wood known to the planner? | **Known, as a starting point only.** The preferred end state is that the planner knows only the wood the camera has seen. Pinned as the next step after the first perception runs. |
+| Detection fixed per view? | Explained to the user (a still scene gives the same detections every time; re-rolling at each look would make hidden fruit appear by chance). Proposed: fixed per view. |
+| Mount | **Whichever gives the better view: low on the left side**, (-0.9, -0.3, 0.10) m, up ~25 deg, turned ~50 deg toward the tree. Confirm with the real intrinsics. |
+| "Start fresh and retrain" | **The fruit detector**, as assumed above. |
+| Wrist camera | **Part of the main plan**, after the global-camera stage (pinned). |
+
+## Matching a real small orange tree
+
+Figures found so far (cultivar descriptions and a growers' magazine; check the sources before citing them in the thesis):
+
+- **Leaf size.** Sweet-orange leaves are about 8-12 cm long and 4.6-6.4 cm wide (five cultivar descriptions: 109.8 x 63.7 mm, 122 x 52 mm, 105 x 48 mm, 110.4 x 53.2 mm, 76.7 x 46.1 mm). The model leaf becomes an ELLIPSE of about 10 x 5 cm (about 39 cm2), not the 3 cm disc of the prototype.
+- **Leaf count.** About 30-40 leaves per fruit is the figure given for adequate fruit growth (30 reported as sufficient for 'Salustiana' sweet orange). For a tree with 12 fruit that is a floor of roughly 360-480 leaves; a healthy ornamental tree may carry many more. The prototype's "medium" condition (about 500 leaves per tree) is at that floor.
+- **Where fruit and leaves sit.** The young bearing wood, and with it the fruit, drifts to the outside of the canopy; the simulated tree already places fruit on the outer half of the laterals.
+
+Placement rule to implement: leaves sit on short shoots, alternately along the shoot, on the laterals and at the fruit (a fruit hangs at the end of a leafy shoot). This replaces the prototype's "random shell around the fruit".
+
+**Measurements needed from your tree** to set the numbers (about 20 minutes with a ruler and a phone):
+1. Length and width of 10 leaves.
+2. On 3 fruit-bearing shoots: shoot length, number of leaves, spacing between leaves.
+3. For 5 fruit: how many leaves lie within about 10 cm of the fruit.
+4. A rough total: number of leafy shoots on the tree x leaves per shoot.
+5. Photos of the whole tree from the front, from the left side and from below the canopy.
+
+Sources:
+- https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/PP29824 ('Florida EV2')
+- https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/PP34721 ('OLL-20')
+- https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/PP26087 ('OLL-8')
+- https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/PP37550 ('N14-10')
+- https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/PP21224 ('N7-3')
+- https://citrusindustry.net/2026/06/02/leaf-quantity-matters-fruit-quality/ (30-40 leaves per fruit)
+- https://www.scielo.br/j/rbf/a/9PjCPsHZk8CbMtZDJsJYpbK/abstract/?lang=en ('Salustiana', 30 leaves)
+- https://journals.flvc.org/edis/article/download/121684/128458/212960 (bearing wood drifts to the outside of the canopy)
 
 ## Work once approved
 

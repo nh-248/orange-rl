@@ -84,7 +84,8 @@ A database search is still required before any "to our knowledge" claim.
 | 1 | Low-level v3 seed 0 (running 2026-10-11); then the random baseline and final-model evaluation on the same 30 trees | RQ1 | 1–2 days |
 | 2 | Decide the low level: learned (train seeds 1–2) if it beats random on time; otherwise a fixed rule | RQ1 | 0–2 days |
 | 3 | Calibrate the time budget (one overnight heuristic evaluation); train the high level, 3 seeds; evaluate | RQ2 | about 1 week |
-| 4 | Perception: simulated sensor model first (visibility from a global camera, detection noise and dropout); retrain or re-evaluate the high level | RQ3 | about 2 weeks |
+| 4a | Perception, global camera: foliage model + geometric sensor model (low left-side mount); rules and sequencer under partial knowledge | RQ3 | about 2 weeks |
+| 4b | Perception, wrist camera: the stage where acting reveals fruit. Part of the main plan (decided 2026-10-13) | RQ3 | about 1 week |
 | 5 | Real-robot time calibration, about 10 timed picks; any day the simulations are busy | RQ4 | 1 day on the rig |
 | 6 | Writing, in parallel from now | | continuous |
 
@@ -94,7 +95,7 @@ A database search is still required before any "to our knowledge" claim.
 
 **Open decisions:**
 - **Flat baseline.** One Double DQN choosing fruit and pose jointly (240 actions), to measure what the hierarchy buys. Not built. Without it, present the hierarchy as a design choice motivated by the task structure, not as a demonstrated advantage.
-- **Perception depth.** Simulated sensor model, or a rendered camera with a detector in the loop. This is the largest schedule risk.
+- **Perception depth:** DECIDED 2026-10-13. Geometric sensor model with foliage; see `docs/FOLIAGE_PROPOSAL.md`. Wood is assumed known at first, then restricted to what the camera has seen.
 
 **Pinned for later:** results by difficulty band (optional), harder-tree robustness test, DQN-versus-Double-DQN ablation (optional).
 
