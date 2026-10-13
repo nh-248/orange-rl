@@ -243,79 +243,88 @@ def _easiest_first(env, mask):
                                          float(np.linalg.norm(u.oranges[i]["pos"] - tool0)))))
 
 
-def evaluate(env, n_episodes, chooser):
-    """chooser(env, obs, mask) -> action. Returns size-normalized metrics on the
-    fixed held-out trees."""
-    clear, reach_clear, opt_lens, front_clear = [], [], [], []
-    unlocked, retried = [], []   # picks of once-fruit-blocked fruit / picks after a failure
-    taus = []            # option lengths (low-level steps per high-level option)
-    ep_times, ppm = [], []   # modelled episode seconds, picks per minute (SMDP time model)
-    outcomes = []            # per-option outcome: picked / plan_fail / contact
-    curves = []              # per episode: reachable pick times -> clearance over time
-    fully = 0
-    for ep in range(n_episodes):
+def evaluate(env, n_episodes, chooser, first=0):
+    """chooser(env, obs, mask) -> action. Runs the held-out trees with reset seeds
+    EVAL_SEED_BASE + first ... + first + n_episodes - 1 and returns aggregate(curves): the
+    summary metrics plus 'curves', one record per tree holding EVERYTHING the summary is
+    computed from. Two batches of trees are therefore combined by concatenating their
+    curves and calling aggregate() again (run_hier_eval_only.py --trees)."""
+    curves = []
+    for ep in range(first, first + n_episodes):
         obs, _ = env.reset(seed=EVAL_SEED_BASE + ep)
         u = env.unwrapped
         n_spawn = len(u.oranges)
         n_reach = sum(1 for o in u.oranges if o.get("reachable_from_home", False))
         n_front = sum(1 for o in u.oranges if o.get("is_front", True))
         done = False
-        steps = 0
+        taus, outcomes = [], []
         while not done:
             mask = u.action_masks()
             if not np.any(mask):
                 break
             action = chooser(env, obs, mask)
             obs, _r, term, trunc, _info = env.step(action)
-            taus.append(_info.get("tau", 1))
+            taus.append(int(_info.get("tau", 1)))
             outcomes.append(_info.get("outcome", "unknown"))
-            steps += 1
             done = term or trunc
-        picked = sum(1 for o in u.oranges if o["picked"])
-        t_ep = float(getattr(u, "_ep_time", 0.0))      # modelled real-robot seconds
-        ep_times.append(t_ep)
-        ppm.append(60.0 * picked / t_ep if t_ep > 0 else 0.0)
         log = getattr(u, "_pick_log", [])
         curves.append(dict(
-            n_reach=n_reach, n_spawn=n_spawn, ep_time=t_ep,
+            seed=EVAL_SEED_BASE + ep,
+            n_reach=n_reach, n_spawn=n_spawn, n_front=n_front,
+            ep_time=float(getattr(u, "_ep_time", 0.0)),      # modelled real-robot seconds
             reach_times=sorted(float(t) for t, i in log
                                if u.oranges[i].get("reachable_from_home", False)),
-            all_times=sorted(float(t) for t, _ in log)))
-        picked_reach = sum(1 for o in u.oranges
-                           if o["picked"] and o.get("reachable_from_home", False))
-        # sequencing metrics: fruit once blocked only by other fruit and then picked
-        # (occlusion resolved by order), and fruit picked after a failed attempt
-        unlocked.append(sum(1 for o in u.oranges
-                            if o["picked"] and o.get("was_fruit_blocked", False)))
-        retried.append(sum(1 for o in u.oranges
-                           if o["picked"] and o.get("was_deferred", False)))
-        picked_front = sum(1 for o in u.oranges
-                           if o["picked"] and o.get("is_front", True))
-        clear.append(picked / n_spawn if n_spawn else 0.0)
-        # an episode with no reachable (front) fruit says nothing about the system
-        # -> excluded from that average (NaN), not scored as 0%
-        reach_clear.append(picked_reach / n_reach if n_reach else np.nan)
-        front_clear.append(picked_front / n_front if n_front else np.nan)
-        opt_lens.append(steps)
-        if n_spawn and picked == n_spawn:
-            fully += 1
+            all_times=sorted(float(t) for t, _ in log),
+            picked_front=sum(1 for o in u.oranges if o["picked"] and o.get("is_front", True)),
+            # sequencing metrics: fruit once blocked only by other fruit and then picked
+            # (occlusion resolved by order), and fruit picked after a failed attempt
+            unlocked=sum(1 for o in u.oranges if o["picked"] and o.get("was_fruit_blocked", False)),
+            retried=sum(1 for o in u.oranges if o["picked"] and o.get("was_deferred", False)),
+            options=len(outcomes), taus=taus,
+            outcomes={k: outcomes.count(k) for k in ("picked", "plan_fail", "contact")}))
+    return aggregate(curves)
+
+
+def aggregate(curves):
+    """Summary metrics from per-tree records (see evaluate). Records written before
+    2026-10-13 hold only n_reach / n_spawn / ep_time / reach_times / all_times; metrics that
+    need other fields are then computed over the records that have them (NaN if none)."""
+    def col(f):
+        v = np.array([f(c) for c in curves], dtype=float)
+        return v
+    def nmean(v):
+        return float(np.nanmean(v)) if np.any(~np.isnan(v)) else float("nan")
+    picked = col(lambda c: len(c["all_times"]))
+    n_spawn = col(lambda c: c["n_spawn"])
+    clear = np.where(n_spawn > 0, picked / np.maximum(n_spawn, 1), 0.0)
+    # an episode with no reachable (front) fruit says nothing about the system -> excluded
+    reach = col(lambda c: len(c["reach_times"]) / c["n_reach"] if c["n_reach"] else np.nan)
+    front = col(lambda c: c["picked_front"] / c["n_front"]
+                if c.get("n_front") and "picked_front" in c else np.nan)
+    ep_t = col(lambda c: c["ep_time"])
+    ppm = np.where(ep_t > 0, 60.0 * picked / np.maximum(ep_t, 1e-9), 0.0)
+    taus = [t for c in curves for t in c.get("taus", [])]
+    tot = {k: sum(c["outcomes"][k] for c in curves if "outcomes" in c)
+           for k in ("picked", "plan_fail", "contact")}
+    n_opt = sum(c["options"] for c in curves if "options" in c)
     return dict(
+        n_trees=len(curves),
         clearance=float(np.mean(clear)), clearance_std=float(np.std(clear)),
         # HEADLINE metric: clearance per REACHABLE fruit (census definition: IK + no
         # permanent wood in the way; fruit occluders don't count). 'clearance' above
         # = clearance per TOTAL fruit (good-to-know).
-        reachable_clearance=float(np.nanmean(reach_clear)) if np.any(~np.isnan(reach_clear)) else 0.0,
-        front_clearance=float(np.nanmean(front_clear)) if np.any(~np.isnan(front_clear)) else 0.0,
-        unlocked_picks_mean=float(np.mean(unlocked)),
-        retry_picks_mean=float(np.mean(retried)),
-        option_len_mean=float(np.mean(opt_lens)),
-        fully_cleared_frac=fully / n_episodes,
+        reachable_clearance=nmean(reach) if np.any(~np.isnan(reach)) else 0.0,
+        front_clearance=nmean(front),
+        unlocked_picks_mean=nmean(col(lambda c: c.get("unlocked", np.nan))),
+        retry_picks_mean=nmean(col(lambda c: c.get("retried", np.nan))),
+        option_len_mean=nmean(col(lambda c: c.get("options", np.nan))),
+        fully_cleared_frac=float(np.mean((n_spawn > 0) & (picked == n_spawn))),
         tau_mean=float(np.mean(taus)) if taus else 1.0,
         tau_std=float(np.std(taus)) if taus else 0.0,
         tau_min=int(np.min(taus)) if taus else 1,
         tau_max=int(np.max(taus)) if taus else 1,
-        ep_time_mean=float(np.mean(ep_times)) if ep_times else 0.0,
-        picks_per_min=float(np.mean(ppm)) if ppm else 0.0,
+        ep_time_mean=float(np.mean(ep_t)) if len(ep_t) else 0.0,
+        picks_per_min=float(np.mean(ppm)) if len(ppm) else 0.0,
         # CYCLE-TIME metrics: when did each episode reach 50/80/90% of its reachable
         # fruit (mean over episodes that got there) and how often it got there at all
         **{f"t{int(f * 100)}_mean": (float(np.nanmean(v)) if np.any(~np.isnan(v)) else np.nan)
@@ -328,8 +337,7 @@ def evaluate(env, n_episodes, chooser):
            for f in (0.5, 0.8, 0.9)},
         curves=curves,
         # what the options were spent on (answers "what are the extra options?")
-        outcome_frac={k: outcomes.count(k) / max(len(outcomes), 1)
-                      for k in ("picked", "plan_fail", "contact")},
+        outcome_frac={k: tot[k] / max(n_opt, 1) for k in tot},
     )
 
 

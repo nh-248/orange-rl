@@ -56,21 +56,48 @@ rules = {a: c for a, c in {"nearest": slow, "random": fast}.items() if a not in 
 show("time budget is calibrated on the RULES only: 75% of reachable at 150 s (the floor's 30 s is ignored)",
      rh.calibrate_budget(rules, 0.75) == 150.0 and rh.calibrate_budget({"random": fast}, 0.75) == 30.0)
 
-# 4. per-arm saving: finished arms are reused only for the same low level and tree count
+# 4. per-arm saving and the 90-tree extension: trees an arm already has are reused, only the
+#    missing ones are run, and the two batches are pooled
 d = tempfile.mkdtemp()
 ev.PARTIAL = os.path.join(d, "partial.json")
-show("no saved arms yet -> nothing reused", ev.load_partial() == {})
-json.dump({"meta": ev.META, "arms": {"nearest": {"clearance": 0.5, "t80_mean": float("nan")}}},
+show("no saved records yet -> nothing reused", ev.load_partial() == {})
+def rec(i, old=False):                       # tree i: 4 reachable, i % 4 + 1 picked by 200 s
+    r = dict(n_reach=4, n_spawn=8, ep_time=250.0, reach_times=[50.0 * (k + 1) for k in range(i % 4 + 1)],
+             all_times=[50.0 * (k + 1) for k in range(i % 4 + 1)])
+    if not old:
+        r.update(seed=9000 + i, n_front=6, picked_front=i % 4 + 1, unlocked=1, retried=0, options=5,
+                 taus=[1] * 5, outcomes=dict(picked=i % 4 + 1, plan_fail=4 - i % 4, contact=0))
+    return r
+old30 = [rec(i, old=True) for i in range(30)]          # records in the pre-10-13 format
+json.dump({"meta": {"low_level": ev.META["low_level"], "episodes": 30},
+           "arms": {"nearest": rh.aggregate(old30)}}, open(ev.PARTIAL, "w"))
+have = ev.load_partial()
+show("30 trees saved in the OLD record format are loaded (old 'episodes' key ignored)",
+     list(have) == ["nearest"] and len(have["nearest"]) == 30)
+calls = []
+def fake_eval(env, n, chooser, first=0):
+    calls.append((first, n)); return rh.aggregate([rec(i) for i in range(first, first + n)])
+ev.evaluate = fake_eval
+ev.N_TREES = 90
+r90 = ev.run_arm(None, "nearest", None, have)
+show(f"--trees 90 with 30 on disk: only trees 30-89 are run (calls {calls}) and pooled to 90",
+     calls == [(30, 60)] and r90["n_trees"] == 90 and len(have["nearest"]) == 90)
+direct = rh.aggregate([rec(i) for i in range(90)])
+show("pooled summary = summary of all 90 trees run together (clearance within 214 s "
+     f"{100 * rh.clearance_at(r90['curves'], 214):.1f}%)",
+     np.isclose(rh.clearance_at(r90["curves"], 214), rh.clearance_at(direct["curves"], 214))
+     and np.isclose(r90["reachable_clearance"], direct["reachable_clearance"])
+     and np.isclose(r90["t80_mean"], direct["t80_mean"], equal_nan=True))
+calls.clear(); ev.N_TREES = 30
+r30 = ev.run_arm(None, "nearest", None, ev.load_partial())
+show("asking for 30 again runs nothing and reports the first 30 trees only",
+     calls == [] and r30["n_trees"] == 30)
+json.dump({"meta": {"low_level": "some_other_model"}, "arms": {"nearest": rh.aggregate(old30)}},
           open(ev.PARTIAL, "w"))
-got = ev.load_partial()
-show("saved arm reused on a rerun (NaN values survive the round trip)",
-     list(got) == ["nearest"] and np.isnan(got["nearest"]["t80_mean"]))
-json.dump({"meta": {"low_level": "some_other_model", "episodes": ev.META["episodes"]},
-           "arms": {"nearest": {}}}, open(ev.PARTIAL, "w"))
-show("saved arms from a DIFFERENT low level are ignored", ev.load_partial() == {})
-json.dump({"meta": ev.META, "arms": {"nearest": {}}}, open(ev.PARTIAL, "w"))
+show("records from a DIFFERENT low level are ignored", ev.load_partial() == {})
+json.dump({"meta": ev.META, "arms": {"nearest": rh.aggregate(old30)}}, open(ev.PARTIAL, "w"))
 sys.argv.append("--fresh")
-show("--fresh ignores saved arms", ev.load_partial() == {})
+show("--fresh ignores saved records", ev.load_partial() == {})
 sys.argv.remove("--fresh")
 
 # 5. sequencer training log (hl/* in TensorBoard)

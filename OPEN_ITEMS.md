@@ -163,5 +163,9 @@ Choose between them AFTER the foliage model exists (downward views lose more to 
 
 **Next:** offline visibility study on sampled trees (field of view, wood/fruit occlusion, foliage density against share seen, reveals per pick), then a one-page design proposal for approval.
 
-## Final RQ2 comparison on more trees (proposed 2026-10-13, awaiting user OK)
-30 trees resolve about +-4 points; the headroom over nearest-first is 4-6 points. Proposal: fix NOW that the final learned-versus-rules table uses 90 trees (seeds 9000-9089), whatever the 30-tree result shows. Needs a seed-range option and merging in `run_hier_eval_only.py`, and one more night for the rules on the 60 extra trees.
+## Final RQ2 comparison on 90 trees (DECIDED by the user 2026-10-13, before any learned result)
+- The final learned-versus-rules table uses 90 held-out trees (reset seeds 9000-9089), whatever the 30-tree result shows.
+- Command: `run_hier_eval_only.py --trees 90`. The 30 trees already evaluated per rule are reused; only trees 30-89 are run (about 44 min per rule per 30 trees, so ~10 h for the seven rules), then pooled.
+- The pooling is valid only with the same code, the same low level and the same 214 s budget for every batch. If the low level is replaced (3,000-step retrain), rerun all 90.
+- The time budget stays at 214 s (calibrated on the first 30 trees; not readjusted).
+- The 30-tree comparison is still run first as a quick look.

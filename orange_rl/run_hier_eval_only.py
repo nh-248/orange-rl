@@ -13,6 +13,12 @@ Gazebo churn budget). Baselines are seed-independent and run once:
   random    a random selectable fruit (FLOOR: no rule; not used for calibration)
 Each finished baseline is saved at once (eval_baselines_partial.json) and reused on a
 rerun, so a Gazebo wedge loses only the arm in progress; --fresh ignores the saved ones.
+
+  --trees N   number of held-out trees (default 30; reset seeds 9000 .. 9000+N-1). Trees
+              already evaluated for an arm are REUSED and only the missing ones are run,
+              then pooled. The FINAL learned-versus-rules table uses --trees 90 (decided
+              2026-10-13, before any learned result was seen). Pooling is valid only with
+              the same code, the same low level and the same time budget for every batch.
 Learned runs per seed. Models must match the CURRENT obs layout (SetDQNPolicy).
 
 Reports clearance per REACHABLE fruit (headline), per TOTAL fruit, front-180,
@@ -31,7 +37,7 @@ import statistics as st
 
 from orange_rl.masked_dqn import SequencerDDQN
 from orange_rl.run_hier_experiments import (
-    evaluate, _masked_greedy, _nearest_first, _lambda_heuristic, _keystone_first,
+    evaluate, aggregate, _masked_greedy, _nearest_first, _lambda_heuristic, _keystone_first,
     _quickest_first, _easiest_first, _random_order,
     make_env, load_low_level, LOW_LEVEL_CKPT, EVAL_EPISODES, LAMBDA_EVAL, OUT_DIR,
     SEEDS, MODEL_PREFIX, SMOKE, TIME_BUDGET_S, BUDGET_TARGET,
@@ -60,20 +66,39 @@ def _show(tag, r):
 
 
 PARTIAL = os.path.join(OUT_DIR, f"eval_baselines_partial{'_smoke' if SMOKE else ''}.json")
-META = {'low_level': os.path.basename(LOW_LEVEL_CKPT), 'episodes': EVAL_EPISODES}
+N_TREES = EVAL_EPISODES
+if '--trees' in sys.argv and not SMOKE:
+    N_TREES = int(sys.argv[sys.argv.index('--trees') + 1])
+META = {'low_level': os.path.basename(LOW_LEVEL_CKPT)}
 FLOOR_ARMS = ('random',)          # reported, but never the 'best heuristic' for calibration
 
 
 def load_partial():
-    """Baseline arms finished by an earlier (interrupted) run with the SAME low level and
-    episode count; {} otherwise or with --fresh."""
+    """Per-tree records of the baseline arms from earlier runs with the SAME low level
+    ({arm: [record per tree, in seed order]}); {} otherwise or with --fresh."""
     if '--fresh' in sys.argv or not os.path.exists(PARTIAL):
         return {}
     try:
         d = json.load(open(PARTIAL))
     except Exception:
         return {}
-    return d.get('arms', {}) if d.get('meta') == META else {}
+    if d.get('meta', {}).get('low_level') != META['low_level']:
+        return {}
+    return {arm: r['curves'] for arm, r in d.get('arms', {}).items()}
+
+
+def run_arm(env, name, chooser, have):
+    """Evaluate `chooser` on the trees this arm does not have yet (have = its records so
+    far, trees 0 .. len(have)-1), pool, and return the summary over the first N_TREES."""
+    done = len(have.get(name, []))
+    if done < N_TREES:
+        if done:
+            print(f'  [{name}: reusing trees 0-{done - 1}, running {done}-{N_TREES - 1}]')
+        new = evaluate(env, N_TREES - done, chooser, first=done)['curves']
+        have[name] = have.get(name, []) + new
+        with open(PARTIAL, 'w') as fh:                  # finished arm -> safe on disk
+            json.dump({'meta': META, 'arms': {a: aggregate(c) for a, c in have.items()}}, fh)
+    return aggregate(have[name][:N_TREES])
 
 
 def main():
@@ -91,10 +116,11 @@ def main():
 
     # ---- baselines: SEED-INDEPENDENT (same frozen low level, same trees) -> eval ONCE ----
     print(f'\n===== BASELINES (evaluated once; seed-independent; low level '
-          f'{META["low_level"]}, {EVAL_EPISODES} trees) =====')
-    base = load_partial()
-    if base:
-        print(f'  [reusing finished arms from {PARTIAL}: {list(base)}]')
+          f'{META["low_level"]}, {N_TREES} trees) =====')
+    have = load_partial()
+    if have:
+        print(f'  [records on disk: ' + ', '.join(f'{a} {len(c)} trees' for a, c in have.items()) + ']')
+    base = {}
     rng = np.random.default_rng(12345)
     arms = [('nearest', lambda e, o, m: _nearest_first(e, m)),
             ('quickest', lambda e, o, m: _quickest_first(e, m)),
@@ -104,10 +130,7 @@ def main():
     arms += [('keystone', lambda e, o, m: _keystone_first(e, m)),
              ('random', lambda e, o, m: _random_order(e, m, rng))]
     for name, chooser in arms:
-        if name not in base:
-            base[name] = evaluate(env, EVAL_EPISODES, chooser)
-            with open(PARTIAL, 'w') as fh:              # finished arm -> safe on disk
-                json.dump({'meta': META, 'arms': base}, fh)
+        base[name] = run_arm(env, name, chooser, have)
         _show(name, base[name])
 
     # ---- TIME-BUDGET CALIBRATION from the heuristics' curves (floor arms excluded) ----
@@ -141,7 +164,7 @@ def main():
             print(f'[skip] {ckpt}: trained on obs {model.observation_space.shape}, env is '
                   f'{env.observation_space.shape} (obsolete model)')
             continue
-        r = evaluate(env, EVAL_EPISODES, lambda e, o, m: _masked_greedy(model, o, m))
+        r = evaluate(env, N_TREES, lambda e, o, m: _masked_greedy(model, o, m))
         print(f'\n===== LEARNED seed={seed} =====')
         _show(f'learned{seed}', r)
         learned['clearance'].append(r['clearance']); learned['front'].append(r['front_clearance'])
@@ -159,7 +182,7 @@ def main():
         model = SequencerDDQN.load(ckpt, device='auto')
         if model.observation_space.shape != env.observation_space.shape:
             continue
-        r = evaluate(env, EVAL_EPISODES, lambda e, o, m: _masked_greedy(model, o, m))
+        r = evaluate(env, N_TREES, lambda e, o, m: _masked_greedy(model, o, m))
         print(f'\n===== LEARNED (end of training) seed={seed} =====')
         _show(f'final{seed}', r)
         finals[f'final{seed}'] = r
@@ -187,6 +210,7 @@ def main():
               f"{r['picks_per_min']:>10.2f} {r['t80_mean']:>8.0f} {r['unlocked_picks_mean']:>7.2f} "
               f"{r['option_len_mean']:>8.2f}")
     print('========================================================================================================')
+    print(f'{N_TREES} held-out trees (reset seeds 9000-{9000 + N_TREES - 1}).')
     print(f'{hdr_T} (per-reachable clearance within the time budget) is the comparison metric; '
           f'PER-REACHABLE = unlimited time. Compare learned vs EVERY heuristic arm.')
 
