@@ -32,7 +32,7 @@ Result files are in `~/agri_ws/experiment_results/`.
 | R11 | Planner, collision resolution and gripper roll | PROVISIONAL |
 | R12 | How often fruit block fruit (sequencing opportunity) | VALID (geometry only) |
 | R13 | Remaining plan failures are instant rejections, not timeouts | VALID (cause open) |
-| — | Fruit-order rules and time budget (RQ2 baselines) | PENDING |
+| R14 | Fruit-order rules: order matters; nearest-first is the best rule; time budget 214 s | VALID, one run per rule |
 | — | Learned sequencer against rules (RQ2) | PENDING |
 | — | Perception (RQ3), real robot (RQ4) | PENDING |
 
@@ -221,6 +221,43 @@ Result files are in `~/agri_ws/experiment_results/`.
 - **Sources.** `planned_detail[].plan_s` in `results_lowlevel_v3.json` and `results_lowlevel_baselines.json`, rows 3–4.
 
 **Layout rejection rate (adds to R7).** In the v3 run, 35% of generated layouts were rejected (187 of 533): 131 no fruit within 0.85 m, 39 home-pose collision, 17 deposit pose blocked. That is 0.54 rejected layouts per accepted tree. Eight rejections in a row (the flat-cluster fallback) has probability about 1 in 4,400 if independent; none occurred in 346 trees. The tree distribution is therefore a rejection-sampled one; state the three conditions in the thesis.
+
+## R14. Fruit-order rules with full knowledge (RQ2 baselines) and the time budget
+
+**Status: VALID, one run per rule.** Ground-truth scene; low level v3 seed 0 (best model) under every rule.
+
+- **Setup.** 30 held-out trees, the same 195 reachable fruit for every rule (census cache), no time limit during the runs; clearance within a budget is read from the recorded pick times.
+- **Run validity.** 211 trees, 0 fallbacks; carries 1,289 ok / 17 failed (1.3%).
+- **Time budget.** The best rule (nearest-first) reaches 75% / 80% / 85% of reachable fruit at 191 s / 214 s / 242 s. **Budget = 214 s.**
+
+| rule | cleared within 214 s | difference from nearest (paired, 95% interval) | difference from random | unlimited time | time to 80% | failed options |
+|---|---|---|---|---|---|---|
+| nearest | 80.3% | — | +10.5 (+6.2 to +15.2) | 96.7% | 218 s | 6% |
+| quickest | 77.7% | −2.6 (−5.2 to −0.0) | +7.9 (+3.4 to +12.6) | 94.6% | 224 s | 12% |
+| lam0.5 | 77.6% | −2.8 (−6.2 to +0.7) | +7.8 (+3.3 to +12.2) | 97.8% | 224 s | 7% |
+| keystone | 77.3% | −3.0 (−6.7 to +0.6) | +7.5 (+2.6 to +12.3) | 97.8% | 228 s | 9% |
+| lam1.0 | 75.5% | −4.8 (−8.3 to −1.6) | +5.7 (−0.4 to +11.9) | 97.3% | 226 s | 7% |
+| easiest | 72.6% | −7.7 (−12.8 to −3.3) | +2.8 (−1.8 to +7.5) | 94.2% | 228 s | 12% |
+| random (floor) | 69.8% | −10.5 (−15.2 to −6.3) | — | 94.2% | 241 s | 17% |
+
+- **Order matters for throughput.** Nearest-first clears 10.5 points more than a random order within the budget, and reaches 80% about 26 s sooner (+26.5 s for random, interval +17.5 to +35.9).
+- **Nearest-first is the rule to beat.** No rule beats it. Lam0.5 and keystone are not distinguishable from it; lam1.0 and easiest are worse. The ranking is stable for budgets from 150 s to 242 s; at 270–300 s nearest, lam0.5, lam1.0 and keystone are within a point of one another.
+- **Headroom for a learned sequencer:**
+  - taking the best of the six rules on every tree gives 84.6% (+4.3 over nearest);
+  - six picks at the median pick time (34 s) would give 86.4%;
+  - observed time per pick: median 34.1 s, mean 41.4 s, 90th percentile 64 s (n = 1,306).
+- **By tree size** (nearest / best rule per tree / random):
+
+| reachable fruit on the tree | nearest | best rule per tree | random |
+|---|---|---|---|
+| 2–5 (9 trees) | 98% | 98% | 93% |
+| 6–7 (12 trees) | 78% | 88% | 69% |
+| 8–10 (9 trees) | 66% | 67% | 47% |
+
+- **Unblocking is rare.** 0.37–0.40 picks per tree of a once-fruit-blocked fruit, for every rule (see R12).
+- **Caveats.** One run per rule; planner and IK randomness are inside the paired intervals. Per-tree clearance has a standard deviation of 15–23 points, so 30 trees resolve differences of about ±4 points; a learned gain of that size would need more evaluation trees. The budget depends on the low level in use: recalibrate if the low level is replaced.
+- **Sources.** `eval_baselines_partial.json` (all arms, per-tree pick times), `eval_curves.json`.
+- **Code.** Build of 2026-10-12 (commit a51a802 or later).
 
 ## High-level smoke run (plumbing only, not a result)
 

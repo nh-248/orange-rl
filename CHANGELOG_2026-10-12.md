@@ -92,3 +92,27 @@
 - **Training curves:** picks/min by 1,000-step block 1.41 / 1.39 / 1.38 / 1.37 / 1.43, slope +0.003 per 1k steps (−0.016 to +0.022). Point scatter matches the scatter expected from four random trees per point. `rollout/*` are 100-episode moving averages, so their ±1.5 reward swings are within tree-sampling noise.
 - **Decision (user):** retrain all three low-level seeds at 3,000 steps later, under one protocol. Pinned in OPEN_ITEMS.md with the code changes needed. The high level proceeds now on v3 seed 0 (best model).
 - **Note:** this run used the code installed before the reporting fix, so its "real trees only: reachable 99%" line for v3 is the old quirk. The correct figure is 97.3%.
+
+## Addendum 3 (13 Oct): fruit-order rules on 30 trees; time budget
+
+Full `run_hier_eval_only.py` run with low level v3: 211 trees, 0 fallbacks.
+- **Budget:** nearest-first reaches 80% of reachable fruit at 214 s (75% at 191 s, 85% at 242 s).
+- **Cleared within 214 s:**
+
+| rule | cleared |
+|---|---|
+| nearest | 80.3% |
+| quickest | 77.7% |
+| lam0.5 | 77.6% |
+| keystone | 77.3% |
+| lam1.0 | 75.5% |
+| easiest | 72.6% |
+| random | 69.8% |
+
+- **Paired against nearest:**
+  - random −10.5 (−15.2 to −6.3);
+  - easiest −7.7 (−12.8 to −3.3);
+  - lam1.0 −4.8 (−8.3 to −1.6);
+  - the rest within about 3 points.
+- **Headroom over nearest:** about 4–6 points (best rule per tree 84.6%; median-speed ceiling 86.4%), concentrated in trees with 6–7 reachable fruit.
+- Full statistics: `docs/RESULTS_LEDGER.md`, R14.
