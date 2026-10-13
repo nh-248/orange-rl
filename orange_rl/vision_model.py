@@ -134,8 +134,8 @@ def generate_foliage(laterals, scaffolds, fruit, fruit_radius, seed, params=None
         back = np.array([np.cos(az) * np.cos(el), np.sin(az) * np.cos(el), np.sin(el)])
         length = rng.uniform(*p.fruit_shoot_length)
         n = int(rng.integers(p.fruit_shoot_leaves[0], p.fruit_shoot_leaves[1] + 1))
-        # shoot runs from `stem + back*length` down to the stem end
-        _leaves_on_shoot(stem + back * length, -back, length, n, p, rng, out, kind=1)
+        if n > 0:      # shoot runs from `stem + back*length` down to the stem end
+            _leaves_on_shoot(stem + back * length, -back, length, n, p, rng, out, kind=1)
 
     # 2. vegetative shoots until the whole-tree leaf count is reached
     target = max(p.min_leaves, int(round(p.leaves_per_fruit * len(fruit))))
@@ -329,3 +329,47 @@ def tree_geometry(env):
     wood = (np.array(p0, float).reshape(-1, 3), np.array(p1, float).reshape(-1, 3), np.array(r, float))
     fruit = np.array([o["pos"] for o in env.oranges], dtype=float).reshape(-1, 3)
     return dict(laterals=lat, scaffolds=scaff, wood=wood, fruit=fruit)
+
+
+# ───────────────────── arm skeleton (for occlusion and contact) ─────────────
+GRIPPER_LEN = 0.144
+
+
+def ur5e_skeleton(q):
+    """(8, 3) polyline through the UR5e joint-frame origins in base_link (DH parameters;
+    base_link = DH base turned 180 deg about z) plus the gripper tip. An approximate
+    centre-line of the arm: used as capsules for 'is the arm in the camera's way' and
+    'did the arm touch a fruit it did not know about'."""
+    d = [0.1625, 0, 0, 0.1333, 0.0997, 0.0996]
+    a = [0, -0.425, -0.3922, 0, 0, 0]
+    al = [np.pi / 2, 0, 0, np.pi / 2, -np.pi / 2, 0]
+    t = np.diag([-1.0, -1.0, 1.0, 1.0])
+    pts = [np.zeros(3)]
+    for i in range(6):
+        ct, st, ca, sa = np.cos(q[i]), np.sin(q[i]), np.cos(al[i]), np.sin(al[i])
+        t = t @ np.array([[ct, -st * ca, st * sa, a[i] * ct], [st, ct * ca, -ct * sa, a[i] * st],
+                          [0, sa, ca, d[i]], [0, 0, 0, 1]])
+        pts.append(t[:3, 3].copy())
+    pts.append(pts[-1] + t[:3, 2] * GRIPPER_LEN)
+    return np.array(pts)
+
+
+def path_touches(path, points, clearance, max_step=0.05):
+    """Indices of `points` (K, 3) that come closer than `clearance` to the arm's
+    centre-line anywhere along a joint path (list of 6-vectors). The path is re-sampled
+    so that no joint moves more than max_step rad between checks."""
+    points = np.asarray(points, dtype=float).reshape(-1, 3)
+    if len(points) == 0 or not path:
+        return []
+    hit = np.zeros(len(points), dtype=bool)
+    path = [np.asarray(q, dtype=float) for q in path]
+    for q0, q1 in zip(path[:-1], path[1:]) if len(path) > 1 else [(path[0], path[0])]:
+        n = max(1, int(np.ceil(np.max(np.abs(q1 - q0)) / max_step)))
+        for k in range(n + 1):
+            sk = ur5e_skeleton(q0 + (q1 - q0) * k / n)
+            # distance from every point to every arm segment
+            for p0, p1 in zip(sk[:-1], sk[1:]):
+                ab = p1 - p0
+                t = np.clip(((points - p0) @ ab) / max(ab @ ab, 1e-12), 0.0, 1.0)
+                hit |= np.linalg.norm(points - (p0 + t[:, None] * ab), axis=1) < clearance
+    return [int(i) for i in np.where(hit)[0]]

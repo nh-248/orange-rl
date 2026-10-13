@@ -40,7 +40,7 @@ from orange_rl.run_hier_experiments import (
     evaluate, aggregate, _masked_greedy, _nearest_first, _lambda_heuristic, _keystone_first,
     _quickest_first, _easiest_first, _random_order,
     make_env, load_low_level, LOW_LEVEL_CKPT, EVAL_EPISODES, LAMBDA_EVAL, OUT_DIR,
-    SEEDS, MODEL_PREFIX, SMOKE, TIME_BUDGET_S, BUDGET_TARGET,
+    SEEDS, MODEL_PREFIX, SMOKE, TIME_BUDGET_S, BUDGET_TARGET, PERCEPTION,
     clearance_at, calibrate_budget,
 )
 # NOTE: run with --smoke to evaluate the smoke model on 3 episodes per arm (the
@@ -63,9 +63,22 @@ def _show(tag, r):
     if of:
         print(f"  {'':>10}  options spent on: " +
               "  ".join(f"{k} {100 * v:.0f}%" for k, v in of.items()))
+    pc = r.get('percept')
+    if pc:
+        print(f"  {'':>10}  camera: {100 * pc['detected_at_start_frac']:.0f}% of all fruit detected at "
+              f"the start; of the reachable fruit {100 * pc['reach_detected_frac']:.0f}% detected by the "
+              f"end, {100 * pc['reach_never_detected_frac']:.0f}% never | per tree: contacts "
+              f"{pc['contacts_per_tree']:.2f} (+{pc['carry_contacts_per_tree']:.2f} on the carry), "
+              f"misses {pc['misses_per_tree']:.2f}, leaves {pc['leaves_per_tree']:.0f}")
 
 
-PARTIAL = os.path.join(OUT_DIR, f"eval_baselines_partial{'_smoke' if SMOKE else ''}.json")
+# --perception: everything below runs under partial knowledge (separate result files).
+# --models PREFIX: evaluate the sequencers saved as PREFIX_seed<N>.zip instead of the
+#   default for this mode (e.g. --perception --models hier_v5 = trained with full knowledge,
+#   tested under perception).
+_TAG = ('_perception' if PERCEPTION else '') + ('_smoke' if SMOKE else '')
+MODELS = sys.argv[sys.argv.index('--models') + 1] if '--models' in sys.argv else MODEL_PREFIX
+PARTIAL = os.path.join(OUT_DIR, f"eval_baselines_partial{_TAG}.json")
 N_TREES = EVAL_EPISODES
 if '--trees' in sys.argv and not SMOKE:
     N_TREES = int(sys.argv[sys.argv.index('--trees') + 1])
@@ -116,7 +129,8 @@ def main():
 
     # ---- baselines: SEED-INDEPENDENT (same frozen low level, same trees) -> eval ONCE ----
     print(f'\n===== BASELINES (evaluated once; seed-independent; low level '
-          f'{META["low_level"]}, {N_TREES} trees) =====')
+          f'{META["low_level"]}, {N_TREES} trees, '
+          f'{"PARTIAL KNOWLEDGE (global camera)" if PERCEPTION else "full knowledge"}) =====')
     have = load_partial()
     if have:
         print(f'  [records on disk: ' + ', '.join(f'{a} {len(c)} trees' for a, c in have.items()) + ']')
@@ -154,7 +168,7 @@ def main():
                'ppm': [], 't80': [], 'clearT': []}
     learned_curves = {}
     for seed in SEEDS:
-        ckpt = os.path.join(OUT_DIR, f'{MODEL_PREFIX}_seed{seed}.zip')
+        ckpt = os.path.join(OUT_DIR, f'{MODELS}_seed{seed}.zip')
         if not os.path.exists(ckpt):
             print(f'[skip] no model for seed {seed}: {ckpt}')
             continue
@@ -176,7 +190,7 @@ def main():
     # ---- end-of-training models (reported as extra rows; not in the learned mean) ----
     finals = {}
     for seed in SEEDS:
-        ckpt = os.path.join(OUT_DIR, f'{MODEL_PREFIX}_final_seed{seed}.zip')
+        ckpt = os.path.join(OUT_DIR, f'{MODELS}_final_seed{seed}.zip')
         if not os.path.exists(ckpt):
             continue
         model = SequencerDDQN.load(ckpt, device='auto')
@@ -215,7 +229,7 @@ def main():
           f'PER-REACHABLE = unlimited time. Compare learned vs EVERY heuristic arm.')
 
     # save all curves for plotting / re-calibration
-    out = os.path.join(OUT_DIR, f"eval_curves{'_smoke' if SMOKE else ''}.json")
+    out = os.path.join(OUT_DIR, f"eval_curves{_TAG}.json")
     with open(out, 'w') as fh:
         json.dump({'budget_s': T, 'calibration': cal,
                    'curves': {**heur, **learned_curves}}, fh)

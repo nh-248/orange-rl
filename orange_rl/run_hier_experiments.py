@@ -39,6 +39,11 @@ from orange_rl.masked_dqn import MaskedDQN, SequencerDDQN, SMDPMaskedReplayBuffe
 from orange_rl.set_policy import SetDQNPolicy
 
 SMOKE = '--smoke' in sys.argv
+# --perception: train / evaluate under PARTIAL KNOWLEDGE from the global camera
+# (ClusterFullTreePerceptionEnv: foliage, detections, reported positions, contacts, misses).
+# Same observation layout, action space, time budget and held-out trees as full knowledge,
+# so a sequencer trained either way can be evaluated either way.
+PERCEPTION = '--perception' in sys.argv
 
 # ─────────────────────────── CONFIG ───────────────────────────
 SEEDS            = [0, 1, 2]
@@ -92,6 +97,10 @@ def make_policy_kwargs(env):
                 net_arch=[SET_HIDDEN])
 
 MODEL_PREFIX = 'hier_v5'                  # saved models: <prefix>_seed<N>.zip
+if PERCEPTION:                            # 'p' = trained under perception; never mixed up
+    MODEL_PREFIX = 'hier_v5p'
+    CSV_NAME, JSON_NAME = 'results_hier_v5p.csv', 'results_hier_v5p.json'
+    TB_DIR = os.path.join(OUT_DIR, 'tb_hier_v5p')
 
 # PER-TREE TIME BUDGET (modelled seconds). None until calibrated: run
 # run_hier_eval_only.py (baselines, no budget) -> it prints the budget at which the
@@ -132,10 +141,11 @@ if SMOKE:
     TOTAL_TIMESTEPS = 60
     EVAL_EPISODES = 3
     HYPERPARAMS['learning_starts'] = 20   # so gradient updates ACTUALLY fire in smoke
-    CSV_NAME = 'results_hier_smoke.csv'   # isolate smoke -> never poisons the real run's resume
-    JSON_NAME = 'results_hier_smoke.json'
-    TB_DIR = os.path.join(OUT_DIR, 'tb_hier_smoke')
-    MODEL_PREFIX = 'hier_smoke'           # never overwrite real hier_sequencer_* models
+    _p = 'p' if PERCEPTION else ''
+    CSV_NAME = f'results_hier_smoke{_p}.csv'   # isolate smoke -> never poisons the real run's resume
+    JSON_NAME = f'results_hier_smoke{_p}.json'
+    TB_DIR = os.path.join(OUT_DIR, f'tb_hier_smoke{_p}')
+    MODEL_PREFIX = f'hier_smoke{_p}'      # never overwrite real models
     print('### SMOKE: 1 seed, 60 high-level steps, learning_starts=20, 3 eval episodes ###')
 
 os.makedirs(OUT_DIR, exist_ok=True)
@@ -150,8 +160,13 @@ def load_low_level(path):
     raise FileNotFoundError(f'no low-level checkpoint at {path} (or .zip)')
 
 
-def make_env(seed, ll_model):
-    env = ClusterFullTreeHierEnv(
+def make_env(seed, ll_model, perception=None):
+    perception = PERCEPTION if perception is None else perception
+    if perception:
+        from orange_rl.cluster_full_tree_perception_env import ClusterFullTreePerceptionEnv as Env
+    else:
+        Env = ClusterFullTreeHierEnv
+    env = Env(
         use_ik_mask=True, with_foliage=True,
         low_level_model=ll_model, reachability=REACHABILITY)
     env.TIME_BUDGET = TIME_BUDGET_S          # per-tree time budget (None = no limit)
@@ -282,6 +297,13 @@ def evaluate(env, n_episodes, chooser, first=0):
             retried=sum(1 for o in u.oranges if o["picked"] and o.get("was_deferred", False)),
             options=len(outcomes), taus=taus,
             outcomes={k: outcomes.count(k) for k in ("picked", "plan_fail", "contact")}))
+        pc = getattr(u, "percept", None)             # perception env only
+        if pc is not None:
+            reach = [o for o in u.oranges if o.get("reachable_from_home", False)]
+            curves[-1]["percept"] = dict(
+                pc, n_fruit=n_spawn,
+                reach_detected=sum(1 for o in reach if not o.get("unknown")),
+                reach_never_detected=sum(1 for o in reach if o.get("unknown")))
     return aggregate(curves)
 
 
@@ -338,6 +360,26 @@ def aggregate(curves):
         curves=curves,
         # what the options were spent on (answers "what are the extra options?")
         outcome_frac={k: tot[k] / max(n_opt, 1) for k in tot},
+        # perception env: what the camera gave the system, and what went wrong because of it
+        percept=_percept_summary(curves),
+    )
+
+
+def _percept_summary(curves):
+    pc = [c["percept"] for c in curves if "percept" in c]
+    if not pc:
+        return None
+    n_reach = sum(c["n_reach"] for c in curves if "percept" in c)
+    return dict(
+        trees=len(pc),
+        leaves_per_tree=float(np.mean([p["leaves"] for p in pc])),
+        detected_at_start_frac=float(np.sum([p["detected_at_start"] for p in pc])
+                                     / max(np.sum([p["n_fruit"] for p in pc]), 1)),
+        reach_detected_frac=float(np.sum([p["reach_detected"] for p in pc]) / max(n_reach, 1)),
+        reach_never_detected_frac=float(np.sum([p["reach_never_detected"] for p in pc]) / max(n_reach, 1)),
+        contacts_per_tree=float(np.mean([p["contacts"] for p in pc])),
+        carry_contacts_per_tree=float(np.mean([p["carry_contacts"] for p in pc])),
+        misses_per_tree=float(np.mean([p["misses"] for p in pc])),
     )
 
 

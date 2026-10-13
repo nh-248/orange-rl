@@ -44,3 +44,33 @@ Rule comparison and calibration: see `CHANGELOG_2026-10-12.md` Addendum 3 and `d
 **Not modelled in Gazebo:** the camera and the leaves exist only in the sensor model.
 
 **Next:** the perception environment (fruit map from detections, masks, planning scene limited to detected fruit, contacts with undetected fruit).
+
+## Addendum 2: camera marker; perception environment, first complete version (offline-tested)
+
+**Camera marker in Gazebo.** `ClusterFullTreeEnv._ensure_camera_marker` spawns a visual-only box of D435i size (90 × 25 × 25 mm) at the chosen mount, with a thin blue stick along the viewing direction. No collision; not in the planning scene (the mount is outside the arm's reach). The camera itself is still simulated by `vision_model.GlobalCamera`. Switch: `SHOW_CAMERA_MARKER`.
+
+**Hooks in the existing envs** (no effect unless a fruit is flagged `unknown`):
+- **Not-yet-detected fruit** are skipped as obstacles and neighbours in:
+  - `_update_planning_scene` (base);
+  - `_corridor_clear` (fruit loop);
+  - the low-level observation (neighbours and remaining count).
+- **Planned path kept:** `_execute_approach` and `_move_to_joints` now keep the planned joint path (`_last_exec["path"]`, `_last_move_path`).
+
+**`vision_model.py`:** `ur5e_skeleton`, `path_touches`; zero fruit-shoot leaves is now possible.
+
+**`cluster_full_tree_perception_env.py`** (`ClusterFullTreePerceptionEnv`, subclass of the hierarchical env; replaces the old ground-truth-leaking draft):
+- **Truth vs belief:** `o["true_pos"]` (simulator side only: sensor, outcomes, scoring); `o["pos"]` = REPORTED position of a detected fruit, read by all inherited decision code; `o["unknown"]` until detected.
+- **Looking:** one look at reset (from home) and one after every option. Newly detected fruit join the fruit map and the planning scene; the mask, the observation and `terminated` are refreshed.
+- **Contact:** the executed path within 9 cm of an undetected fruit → the attempt ends as a contact (existing penalty and cap). A contact on the carry is counted and the pick stands.
+- **Miss:** reported position more than `GRASP_TOL` (2.5 cm, provisional) from the truth → nothing grasped; the time includes the motion and the grasp; the fruit is given up.
+- **Gazebo:** fruit are visual-only in this env.
+- **Stage-1 assumptions:** wood known to the planner; cached IK feasibility reused for detected fruit.
+
+**Runners:**
+- `--perception` on `run_hier_experiments.py` (models `hier_v5p_*`, `tb_hier_v5p`) and `run_hier_eval_only.py` (separate result files).
+- `--models PREFIX` to test, e.g., full-knowledge-trained sequencers under perception.
+- Per-tree perception statistics are stored and summarised: detected at start, reachable detected / never detected, contacts, misses.
+
+**Checks:** `offline_checks/check_perception_env.py` 30/30 (real sampled trees; MoveIt and Gazebo stubbed). All other suites pass.
+
+**Not yet run in Gazebo** (the live reset path, fruit spawning, real planned paths); needs a rebuild after the sequencer training finishes.

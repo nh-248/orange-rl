@@ -353,6 +353,7 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         self._reset_seed = seed            # for the census cache (evaluation trees)
         obs, info = ClusterOrangeApproachEnv.reset(self, seed=seed, options=options)
         self._ensure_basket()
+        self._ensure_camera_marker()
         if self.DEPOSIT_ENABLED and self._deposit_joints is None:
             self._solve_deposit_joints()
             if self._deposit_joints is None:
@@ -584,6 +585,42 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
             self._node.get_logger().error(
                 f'basket spawn failed: {None if res is None else res.status_message}')
 
+    # ── global camera: a VISUAL marker only (2026-10-13) ──
+    # The camera is simulated by the geometric sensor model (vision_model.GlobalCamera), not
+    # by Gazebo. This box (D435i body, 90 x 25 x 25 mm) with a thin stick along the viewing
+    # direction just shows where the mount is. No collision, not in the planning scene: the
+    # mount is outside the arm's reach.
+    SHOW_CAMERA_MARKER = True
+
+    def _ensure_camera_marker(self):
+        if not self.SHOW_CAMERA_MARKER or getattr(self, "_camera_spawned", False):
+            return
+        from orange_rl.vision_model import GlobalCamera
+        cam = GlobalCamera()
+        # model axes: x = viewing direction, y = image left, z = image up
+        qx, qy, qz, qw = self._quat_from_axes(cam.forward, -cam.right, -cam.down)
+        sdf = ("<sdf version='1.6'><model name='global_camera'><static>true</static><link name='link'>"
+               "<visual name='body'><geometry><box><size>0.025 0.090 0.025</size></box></geometry>"
+               "<material><ambient>0.15 0.15 0.17 1</ambient><diffuse>0.15 0.15 0.17 1</diffuse>"
+               "</material></visual>"
+               "<visual name='view'><pose>0.10 0 0 0 0 0</pose><geometry><box>"
+               "<size>0.18 0.004 0.004</size></box></geometry>"
+               "<material><ambient>0.1 0.5 0.9 1</ambient><diffuse>0.1 0.5 0.9 1</diffuse>"
+               "</material></visual></link></model></sdf>")
+        if not self._spawn_client.wait_for_service(timeout_sec=5.0):
+            return
+        req = SpawnEntity.Request()
+        req.name, req.xml = 'global_camera', sdf
+        (req.initial_pose.position.x, req.initial_pose.position.y,
+         req.initial_pose.position.z) = (float(v) for v in cam.c)
+        (req.initial_pose.orientation.x, req.initial_pose.orientation.y,
+         req.initial_pose.orientation.z, req.initial_pose.orientation.w) = qx, qy, qz, qw
+        future = self._spawn_client.call_async(req)
+        rclpy.spin_until_future_complete(self._node, future, timeout_sec=5.0)
+        res = future.result()
+        if res is not None and (res.success or 'exist' in res.status_message.lower()):
+            self._camera_spawned = True
+
     def _add_basket_to_scene(self):
         scene = PlanningScene(); scene.is_diff = True
         obj = CollisionObject()
@@ -811,12 +848,16 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         result = rf.result().result
         plan_s = float(getattr(result, "planning_time", 0.0) or (time.time() - t0))
         traj_s = 0.0
+        self._last_move_path = None
         try:
-            pts = result.planned_trajectory.joint_trajectory.points
+            jt = result.planned_trajectory.joint_trajectory
+            pts = jt.points
             if pts:
                 tfs = pts[-1].time_from_start
                 traj_s = float(tfs.sec) + 1e-9 * float(tfs.nanosec)
-        except AttributeError:
+                order = [list(jt.joint_names).index(n) for n in self.JOINT_NAMES]
+                self._last_move_path = [[float(p.positions[k]) for k in order] for p in pts]
+        except (AttributeError, ValueError):
             pass
         return result.error_code.val == 1, plan_s, traj_s
 
@@ -849,14 +890,16 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         neigh = np.zeros(6, dtype=np.float32)
         if self.orange_position is not None:
             others = [o for o in self.oranges
-                      if not o["picked"] and o is not self._current_orange()]
+                      if not o["picked"] and not o.get("unknown")
+                      and o is not self._current_orange()]
             others.sort(key=lambda o: np.linalg.norm(o["pos"] - tgt))
             for i, o in enumerate(others[:2]):
                 neigh[i * 3:(i + 1) * 3] = (o["pos"] - tgt).astype(np.float32)
 
         # fraction of the tree's capacity still hanging, in [0, 1] (was the raw count 0-20,
         # ~20x the scale of every other input; 2026-10-06, low-level v2)
-        n_remaining = np.float32(sum(1 for o in self.oranges if not o["picked"])
+        n_remaining = np.float32(sum(1 for o in self.oranges
+                                     if not o["picked"] and not o.get("unknown"))
                                  / float(self.MAX_TOTAL_FRUIT))
         return np.concatenate(
             [tgt, joints, feas, neigh, [n_remaining]]).astype(np.float32)
@@ -1710,7 +1753,7 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         # (not the target itself). Catches poses blocked by neighboring fruit.
         cur = self._current_orange()
         for o in self.oranges:
-            if o["picked"] or o is cur:
+            if o["picked"] or o is cur or o.get("unknown"):     # unknown = not yet detected
                 continue
             if self._seg_point_dist(a, b, o["pos"]) < (self.WRIST_RADIUS + self.ORANGE_RADIUS):
                 return False

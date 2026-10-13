@@ -1,0 +1,219 @@
+#!/usr/bin/env python3
+"""
+cluster_full_tree_perception_env.py -- the hierarchical harvesting env under PARTIAL
+KNOWLEDGE from a fixed global camera (stage 1 of the vision framework, 2026-10-13).
+
+Everything the system decides with comes from the geometric sensor model
+(vision_model.py): foliage -> visible share of each fruit -> detection (decided once per
+view) -> reported position with error. Replaces the old draft cluster_full_tree_vis_env.py,
+which leaked ground truth.
+
+WHAT IS TRUE vs WHAT IS KNOWN
+  o["true_pos"]  where the fruit really is. Used ONLY by the simulator side: Gazebo, the
+                 sensor model, the grasp/contact outcome, and the scoring.
+  o["pos"]       where the system BELIEVES a detected fruit is (reported position). All
+                 inherited decision code -- accessibility, blockers, masks, candidate
+                 poses, the low level's observation, the planning scene -- reads this.
+  o["unknown"]   True until the camera has detected the fruit. Unknown fruit are not
+                 selectable, not in any observation, not obstacles for the planner.
+
+SEQUENCE
+  reset: tree + census on the truth (for scoring) -> foliage and detector for this tree ->
+         first look from the home pose -> planning scene rebuilt from what was detected.
+  step:  one option as in the hierarchical env -> another look (after a pick the arm is
+         parked at the basket, out of the camera's way) -> newly detected fruit join the
+         fruit map and the planning scene; the mask and observation are refreshed.
+
+OUTCOMES THAT ONLY EXIST HERE
+  contact  the executed path came within reach of a fruit the planner did not know about
+           -> the attempt ends as a contact (existing penalty and retry cap). A contact on
+           the carry to the basket is counted but the pick stands.
+  miss     the gripper went to the reported position, but that is further than GRASP_TOL
+           from the fruit -> nothing grasped; the fruit is given up (a second try with the
+           same estimate would miss again -- refining it is the wrist camera's job).
+
+STAGE-1 ASSUMPTIONS (stated in docs/FOLIAGE_PROPOSAL.md)
+  - Wood (trunk, scaffolds, laterals) is known to the planner. Next step: only the wood
+    the camera has seen.
+  - Leaves block the camera, not the arm.
+  - Fruit are visual-only in Gazebo here, so an unseen fruit cannot jam the simulated arm;
+    contacts are detected geometrically from the executed path.
+  - The cached IK feasibility (census, at the true position) is reused for the high
+    level's accessibility of a detected fruit a few millimetres away; the low level's own
+    mask is recomputed live at the believed position.
+  - Scoring is against the TRUE reachable fruit: fruit never detected count as not picked.
+"""
+import numpy as np
+
+from gazebo_msgs.srv import SpawnEntity
+import rclpy
+
+from orange_rl import vision_model as vm
+from orange_rl.cluster_full_tree_hier_env import ClusterFullTreeHierEnv
+
+
+class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
+
+    FOLIAGE = vm.FoliageParams()        # leaf size / density (PROVISIONAL; see vision_model)
+    GRASP_TOL = 0.025                   # m; reported vs true position beyond this = miss
+                                        # (PROVISIONAL: measure on the real gripper)
+    CONTACT_CLEARANCE = 0.09            # m; arm centre-line to fruit centre (arm ~0.05 +
+                                        # fruit 0.04; same as the corridor's clearance)
+    ARM_VIEW_RADIUS = 0.07              # arm thickness when it blocks the camera's view
+
+    # ── lifecycle ────────────────────────────────────────────────
+    def reset(self, seed=None, options=None):
+        _obs, info = super().reset(seed=seed, options=options)   # tree, census on the TRUTH
+        self._init_perception()
+        info["known"] = self.percept["detected"]
+        return self._get_observation(), info
+
+    def _init_perception(self):
+        g = vm.tree_geometry(self)                    # o["pos"] is still the truth here
+        truth = g["fruit"]
+        self._wood = g["wood"]
+        # leaves and detector depend only on the tree itself -> same tree, same leaves
+        tree_seed = int(np.abs(np.round(truth * 1e4)).sum()) % (2 ** 31 - 1) if len(truth) else 0
+        self._foliage = vm.generate_foliage(g["laterals"], g["scaffolds"], truth,
+                                            self.ORANGE_RADIUS, tree_seed, self.FOLIAGE)
+        self._detector = vm.FruitDetector(len(truth), tree_seed)
+        if getattr(self, "_camera", None) is None:
+            self._camera = vm.GlobalCamera()
+        for o in self.oranges:
+            o["true_pos"] = np.asarray(o["pos"], dtype=np.float32).copy()
+            o["unknown"], o["seen_frac"], o["missed"] = True, 0.0, False
+        # public (readable through gym wrappers): per-episode perception counters
+        self.percept = dict(looks=0, detected=0, detected_at_start=0, contacts=0,
+                            carry_contacts=0, misses=0, leaves=len(self._foliage))
+        self._observe()
+        self.percept["detected_at_start"] = self.percept["detected"]
+        self._update_planning_scene()                 # drop undetected fruit from the scene
+        self._access_key = None
+
+    # ── sensing ──────────────────────────────────────────────────
+    def _observe(self):
+        """One look from the global camera with the arm where it is now. Fruit detected
+        for the first time join the fruit map; a fruit seen better than before gets its
+        better position estimate. Returns True if the fruit map changed."""
+        if not self.oranges:
+            return False
+        truth = np.array([o["true_pos"] for o in self.oranges], dtype=float)
+        alive = np.array([not o["picked"] for o in self.oranges])
+        arm = vm.ur5e_skeleton(np.asarray(self._joint_positions, dtype=float))
+        _inv, frac = self._camera.visibility(truth, self.ORANGE_RADIUS, wood=self._wood,
+                                             foliage=self._foliage, arm=arm,
+                                             arm_radius=self.ARM_VIEW_RADIUS, alive=alive)
+        det = self._detector.detected(frac)
+        rep = self._detector.position(truth, frac)
+        changed = False
+        for i, o in enumerate(self.oranges):
+            if o["picked"] or not det[i]:
+                continue
+            if o["unknown"] or frac[i] > o["seen_frac"] + 1e-9:
+                o["unknown"] = False
+                o["pos"] = rep[i].astype(np.float32)
+                o["seen_frac"] = float(frac[i])
+                changed = True
+        self.percept["looks"] += 1
+        self.percept["detected"] = sum(1 for o in self.oranges if not o["unknown"])
+        if changed:
+            self._scene_version += 1                  # the planning problem changed
+            self._access_key = None
+        return changed
+
+    def _known_fruit(self):
+        """Un-picked fruit the camera has detected (the fruit map)."""
+        return [i for i, o in enumerate(self.oranges[:self.N_MAX_FRUIT])
+                if not o["picked"] and not o.get("unknown")]
+
+    # ── one high-level decision, then look again ─────────────────
+    def step(self, action):
+        idx = int(action)
+        obs, reward, terminated, truncated, info = super().step(action)
+        if 0 <= idx < len(self.oranges) and self.oranges[idx].get("missed"):
+            self.oranges[idx]["resolved"] = True       # given up: estimate not good enough
+        if self._observe():
+            self._update_planning_scene()
+        # the fruit map may have grown: refresh what the sequencer sees and may choose
+        obs = self._get_observation()
+        info["action_mask"] = self.action_masks().copy()
+        terminated = self._hl_cleared()
+        reach = [o for o in self.oranges if o.get("reachable_from_home", False)]
+        info.update(known=self.percept["detected"], contacts=self.percept["contacts"],
+                    carry_contacts=self.percept["carry_contacts"], misses=self.percept["misses"],
+                    undetected_reachable=sum(1 for o in reach if o["unknown"] and not o["picked"]))
+        return obs, reward, terminated, truncated, info
+
+    # ── low level: a fruit that was missed is not tried again ────
+    def _pose_masks(self, apply_failed=True):
+        if self.target_idx is not None and self.oranges[self.target_idx].get("missed"):
+            m = np.zeros(self.N_POSES + 1, dtype=bool)
+            m[self.N_POSES] = True                     # only 'skip' -> the option ends
+            return m
+        return super()._pose_masks(apply_failed=apply_failed)
+
+    # ── what really happens when the arm moves ───────────────────
+    def _unknown_fruit(self):
+        return [(i, o) for i, o in enumerate(self.oranges) if not o["picked"] and o.get("unknown")]
+
+    def _execute_approach(self, pose):
+        ok, collision = super()._execute_approach(pose)
+        ex = self._last_exec or {}
+        if ex.get("error_code") != 1:                  # nothing was executed
+            return ok, collision
+        # 1. did the executed path touch a fruit the planner did not know about?
+        unk = self._unknown_fruit()
+        if unk and ex.get("path"):
+            hit = vm.path_touches(ex["path"], [o["true_pos"] for _, o in unk], self.CONTACT_CLEARANCE)
+            if hit:
+                self.percept["contacts"] += 1
+                self._last_contact = [unk[k][0] for k in hit]
+                ex["exec_s"] = ex.get("traj_s", 0.0)   # the motion happened: charge its time
+                return False, True                     # the attempt ends as a CONTACT
+        # 2. the gripper is at the REPORTED position: is the fruit actually there?
+        if ok and self.target_idx is not None:
+            o = self.oranges[self.target_idx]
+            if np.linalg.norm(np.asarray(o["pos"], float) - np.asarray(o["true_pos"], float)) > self.GRASP_TOL:
+                self.percept["misses"] += 1
+                o["missed"] = True
+                ex["exec_s"] = ex.get("traj_s", 0.0)
+                ex["missed"] = True
+                return False, False
+        return ok, collision
+
+    def _after_pick(self):
+        self._last_move_path = None
+        super()._after_pick()                          # carry to the basket
+        unk = self._unknown_fruit()
+        path = getattr(self, "_last_move_path", None)
+        if unk and path and vm.path_touches(path, [o["true_pos"] for _, o in unk], self.CONTACT_CLEARANCE):
+            self.percept["carry_contacts"] += 1        # counted; the pick stands
+
+    def _primitive_dt(self, picked):
+        dt = super()._primitive_dt(picked)
+        if (self._last_exec or {}).get("missed"):
+            dt += self.T_GRASP_RELEASE                 # the gripper closed on nothing
+        return dt
+
+    # ── Gazebo: fruit are visual-only here (see module docstring) ──
+    def _spawn_orange(self, name, pos):
+        sdf = ("<sdf version='1.6'><model name='%s'><static>true</static><link name='link'>"
+               "<visual name='visual'><geometry><sphere><radius>0.04</radius></sphere></geometry>"
+               "<material><ambient>1 0.5 0 1</ambient><diffuse>1 0.5 0 1</diffuse></material>"
+               "</visual></link></model></sdf>" % name)
+        if not self._spawn_client.wait_for_service(timeout_sec=5.0):
+            self._node.get_logger().error('spawn_entity service unavailable')
+            return False
+        req = SpawnEntity.Request()
+        req.name, req.xml = name, sdf
+        (req.initial_pose.position.x, req.initial_pose.position.y,
+         req.initial_pose.position.z) = (float(v) for v in pos)
+        req.initial_pose.orientation.w = 1.0
+        future = self._spawn_client.call_async(req)
+        rclpy.spin_until_future_complete(self._node, future, timeout_sec=5.0)
+        res = future.result()
+        if res is None or not res.success:
+            self._node.get_logger().error(
+                f'spawn failed for {name}: {None if res is None else res.status_message}')
+            return False
+        return True

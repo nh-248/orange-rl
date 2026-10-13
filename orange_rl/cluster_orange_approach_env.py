@@ -526,7 +526,8 @@ class ClusterOrangeApproachEnv(gym.Env):
             obj = CollisionObject()
             obj.header.frame_id = "base_link"
             obj.id = f"col_{o['name']}"
-            if o["picked"]:
+            # 'unknown' = not yet detected (perception env): the planner must not know it
+            if o["picked"] or o.get("unknown"):
                 obj.operation = CollisionObject.REMOVE
             else:
                 shape = SolidPrimitive()
@@ -763,11 +764,16 @@ class ClusterOrangeApproachEnv(gym.Env):
         self._last_exec["plan_s"] = float(getattr(result, "planning_time", 0.0)
                                           or (time.time() - _t_plan0))
         try:
-            pts = result.planned_trajectory.joint_trajectory.points
+            jt = result.planned_trajectory.joint_trajectory
+            pts = jt.points
             if pts:
                 tfs = pts[-1].time_from_start
                 self._last_exec["traj_s"] = float(tfs.sec) + 1e-9 * float(tfs.nanosec)
-        except AttributeError:
+                # planned joint path in JOINT_NAMES order (for the perception env's check
+                # of contact with fruit the planner did not know about)
+                order = [list(jt.joint_names).index(n) for n in self.JOINT_NAMES]
+                self._last_exec["path"] = [[float(p.positions[k]) for k in order] for p in pts]
+        except (AttributeError, ValueError):
             pass
 
         self._last_exec["error_code"] = int(result.error_code.val)
