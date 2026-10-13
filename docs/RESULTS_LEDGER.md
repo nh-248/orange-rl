@@ -33,6 +33,7 @@ Result files are in `~/agri_ws/experiment_results/`.
 | R12 | How often fruit block fruit (sequencing opportunity) | VALID (geometry only) |
 | R13 | Remaining plan failures are instant rejections, not timeouts | VALID (cause open) |
 | R14 | Fruit-order rules: order matters; nearest-first is the best rule; time budget 214 s | VALID, one run per rule |
+| R15 | Global-camera placement, no foliage: current mount sees 3% of reachable fruit | PROVISIONAL (no foliage, nominal field of view) |
 | — | Learned sequencer against rules (RQ2) | PENDING |
 | — | Perception (RQ3), real robot (RQ4) | PENDING |
 
@@ -259,6 +260,27 @@ Result files are in `~/agri_ws/experiment_results/`.
 - **Sources.** `eval_baselines_partial.json` (all arms, per-tree pick times), `eval_curves.json`.
 - **Figure.** `docs/fig_rule_comparison.pdf` (script `docs/make_rule_comparison_figure.py`).
 - **Code.** Build of 2026-10-12 (commit a51a802 or later).
+
+## R15. Global-camera placement study (no foliage)
+
+**Status: PROVISIONAL.** Geometry only; no foliage; field of view assumed 55 x 42.6 deg (D435i colour at 640x480, fx ~ 615 px; read the real intrinsics); "reachable" is the geometric proxy.
+
+- **Setup.** 150 sampled trees, 933 reachable fruit (centroid x −0.01, y 0.45, z 0.63 m; z from 0.31 to 0.98). A fruit is SEEN if it is inside the field of view, 0.2–3.0 m away, and at least half of 9 rays to it are clear of wood, other fruit and the arm parked at the deposit pose.
+- **Current real mount** (0, 0.30, 0.055), tilted 37 deg up: **3% seen**; 97% of reachable fruit are outside the field of view. The reachable canopy is almost overhead of the camera (centroid 0.15 m ahead and 0.58 m above it).
+- **Best per region** (80-tree follow-up sweep; tilt positive = up; pan negative = toward −x):
+
+| region | position (x, y, z) | tilt / pan | seen | distance to canopy centre |
+|---|---|---|---|---|
+| high, behind the robot | (0, −0.8, 1.5) | −39 deg / 0 | 92% | 1.5 m |
+| high, behind the robot | (0, −0.8, 1.8) | −46 deg / 0 | 93% | 1.7 m |
+| low, left side | (−0.9, −0.3, 0.10) | +25 deg / −50 deg | 88% | 1.3 m |
+| mid, left side | (−1.2, 0.0, 0.6) | +2 deg / −69 deg | 83% | 1.3 m |
+| directly above | (0, 0.0, 1.8) | −71 deg / 0 | 84% | 1.3 m |
+| low, centre line behind | (0, −0.6, 0.06) | +30 deg / 0 | 68% | 1.2 m |
+
+- **Portrait orientation** never beat landscape.
+- **Reading.** Without foliage, a high mount behind the robot looking down about 40–45 deg sees the most. This cannot decide the placement by itself: fruit hang BELOW the laterals and leaves, so a downward view will lose most to foliage and an upward or side view least. Re-run with the foliage model before fixing the mount.
+- **Script.** `offline_checks/camera_placement_study.py`.
 
 ## High-level smoke run (plumbing only, not a result)
 

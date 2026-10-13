@@ -153,6 +153,14 @@ Note: lambda belongs to the FRUIT-ORDER heuristic (distance minus lambda x dista
 
 **Still needed from the rig:** the camera intrinsics (field of view at 640x480); the detection rate on partly hidden fruit (to calibrate the miss model).
 
+**Camera-placement study, no foliage (2026-10-13; ledger R15):** the current mount would see 3% of the reachable fruit on the SIMULATED tree, because the canopy is almost overhead of it. Finalists:
+- (A) high behind the robot, (0, -0.8, 1.5), looking down ~40 deg: 92% seen;
+- (B) low on the left side, (-0.9, -0.3, 0.10), looking up 25 deg, panned 50 deg toward the tree: 88% seen.
+
+Choose between them AFTER the foliage model exists (downward views lose more to leaves). The user can move the camera and the tree; the simulated tree stays the reference (trunk 0.70-0.80 m in front of the base, fruit 0.3-1.0 m above the base plane) and the lab layout is matched to it.
+
+**Detector data:** `oranges26/dataset` (Roboflow orange26 v1) has 4,725 training images but only 23 validation and 18 test images, and three class names ('1', 'Orange', 'orange'). The recorded recall of 0.97 rests on 23 images. For the miss model, collect 30-50 images of the real leafy tree from the CHOSEN camera position and tag each fruit as clear, partly hidden or mostly hidden.
+
 **Next:** offline visibility study on sampled trees (field of view, wood/fruit occlusion, foliage density against share seen, reveals per pick), then a one-page design proposal for approval.
 
 ## Final RQ2 comparison on more trees (proposed 2026-10-13, awaiting user OK)
