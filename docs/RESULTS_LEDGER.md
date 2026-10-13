@@ -257,6 +257,7 @@ Result files are in `~/agri_ws/experiment_results/`.
 - **Unblocking is rare.** 0.37–0.40 picks per tree of a once-fruit-blocked fruit, for every rule (see R12).
 - **Caveats.** One run per rule; planner and IK randomness are inside the paired intervals. Per-tree clearance has a standard deviation of 15–23 points, so 30 trees resolve differences of about ±4 points; a learned gain of that size would need more evaluation trees. The budget depends on the low level in use: recalibrate if the low level is replaced.
 - **Sources.** `eval_baselines_partial.json` (all arms, per-tree pick times), `eval_curves.json`.
+- **Figure.** `docs/fig_rule_comparison.pdf` (script `docs/make_rule_comparison_figure.py`).
 - **Code.** Build of 2026-10-12 (commit a51a802 or later).
 
 ## High-level smoke run (plumbing only, not a result)
