@@ -280,7 +280,21 @@ Result files are in `~/agri_ws/experiment_results/`.
 
 - **Portrait orientation** never beat landscape.
 - **Reading.** Without foliage, a high mount behind the robot looking down about 40–45 deg sees the most. This cannot decide the placement by itself: fruit hang BELOW the laterals and leaves, so a downward view will lose most to foliage and an upward or side view least. Re-run with the foliage model before fixing the mount.
-- **Script.** `offline_checks/camera_placement_study.py`.
+- **With prototype foliage** (80 trees; leaf discs of 3 cm radius; uncalibrated). Share of reachable fruit seen / partly visible / fully hidden, in %:
+
+| foliage | leaves per tree | low, left side (−0.9, −0.3, 0.10) | mid height, left-behind (−1.0, −0.3, 0.6) | tripod 1.2 m, left-behind (−0.6, −0.6, 1.2) |
+|---|---|---|---|---|
+| none | 0 | 88 / 6 / 3 | 86 / 8 / 3 | 88 / 7 / 3 |
+| branch leaves, upper side only, 160 per metre | 426 | 87 / 6 / — | 84 / 9 / — | 82 / 10 / — |
+| branch leaves all around, 150 per metre | 399 | 81 / 11 / 4 | 75 / 17 / 5 | 63 / 26 / 10 |
+| + 8 twig leaves per fruit | 496 | 63 / 27 / 7 | 55 / 31 / 11 | 46 / 37 / 16 |
+| branch 300 per metre + 16 twig leaves per fruit | 992 | 40 / 42 / 15 | 35 / 40 / 22 | 29 / 37 / 32 |
+
+- **Reading of the foliage runs.**
+  - Leaves only along the upper side of the branches hide almost nothing from a low or side camera; leaves around the fruit do.
+  - The low left-side mount is best at every foliage level, and higher mounts lose more to leaves.
+  - The user has ruled out an overhead mount.
+- **Script.** `offline_checks/camera_placement_study.py`. Proposal: `docs/FOLIAGE_PROPOSAL.md`.
 
 ## High-level smoke run (plumbing only, not a result)
 

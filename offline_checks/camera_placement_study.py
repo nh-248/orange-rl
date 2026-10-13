@@ -61,6 +61,60 @@ def ur5e_skeleton(q):
     return np.array(pts)
 
 
+# ── PROTOTYPE foliage (2026-10-13; parameters NOT calibrated -- see docs/FOLIAGE_PROPOSAL.md) ──
+LEAF_R = 0.03            # leaf as a flat disc of this radius (~28 cm2)
+LEAF_OFFSET = (0.02, 0.10)   # distance of a leaf centre from its branch axis (m)
+LEAF_UP_BIAS = 1.0       # 0 = leaves all around the branch; larger = mostly above it
+LEAF_TILT_SD = np.deg2rad(35.0)   # spread of the leaf normal around vertical
+
+
+def add_foliage(tree, per_metre, seed, around_fruit=0, up_bias=None, offset=None,
+                fruit_shell=(0.055, 0.12)):
+    """Leaf discs. (1) BRANCH leaves: around every lateral (and, at half density, the outer
+    half of every scaffold), `per_metre` per metre, at a distance `offset` from the axis,
+    biased to the upper side by `up_bias` (0 = all around). (2) TWIG leaves: `around_fruit`
+    leaves in a shell `fruit_shell` (m from the fruit centre) around every fruit, in random
+    directions and orientations -- the leafy twigs a real fruit sits among, which the branch
+    skeleton does not have. Deterministic per tree. Stores centres 'lc' and normals 'ln'."""
+    rng = np.random.default_rng(1_000_003 * (seed + 1))
+    cs, ns = [], []
+    up = np.array([0.0, 0.0, 1.0])
+    up_bias = LEAF_UP_BIAS if up_bias is None else up_bias
+    offset = LEAF_OFFSET if offset is None else offset
+    for p in tree["pos"]:
+        for _ in range(int(around_fruit)):
+            d = rng.normal(size=3); d /= np.linalg.norm(d)
+            cs.append(p + d * rng.uniform(*fruit_shell))
+            n = rng.normal(size=3); ns.append(n / np.linalg.norm(n))
+    for (p0, p1, kind) in tree["branches"]:
+        axis = p1 - p0; length = np.linalg.norm(axis); axis = axis / length
+        lo, dens = (0.05, per_metre) if kind == "lateral" else (0.5, per_metre * 0.5)
+        up_perp = up - axis * (up @ axis)
+        up_perp = up_perp / np.linalg.norm(up_perp) if np.linalg.norm(up_perp) > 1e-6 else np.array([1.0, 0, 0])
+        for _ in range(int(round(dens * length * (1.0 - lo)))):
+            q = rng.normal(size=3); q -= axis * (q @ axis); q /= np.linalg.norm(q)
+            d = q + up_bias * up_perp; d /= np.linalg.norm(d)
+            cs.append(p0 + axis * length * rng.uniform(lo, 1.0) + d * rng.uniform(*offset))
+            tilt = abs(rng.normal(0.0, LEAF_TILT_SD)); az = rng.uniform(0, 2 * np.pi)
+            ns.append(np.array([np.sin(tilt) * np.cos(az), np.sin(tilt) * np.sin(az), np.cos(tilt)]))
+    tree["lc"] = np.array(cs).reshape(-1, 3); tree["ln"] = np.array(ns).reshape(-1, 3)
+    return len(cs)
+
+
+def leaves_block(c, S, lc, ln):
+    """(n,) bool: does the segment camera c -> sample S_i cross any leaf disc?"""
+    if len(lc) == 0:
+        return np.zeros(len(S), dtype=bool)
+    d = (S - c)[:, None, :]                                  # (n,1,3)
+    den = np.sum(d * ln[None], -1)                           # (n,L)
+    num = np.sum((lc - c)[None] * ln[None], -1)              # (1,L)
+    with np.errstate(divide='ignore', invalid='ignore'):
+        t = np.where(np.abs(den) > 1e-9, num / den, np.inf)
+    hit = c + d * t[..., None]
+    inside = np.linalg.norm(hit - lc[None], axis=-1) < LEAF_R
+    return ((t > 0.0) & (t < 1.0) & inside).any(1)
+
+
 def camera_axes(c, aim):
     f = aim - c; f = f / np.linalg.norm(f)
     right = np.cross(f, [0.0, 0.0, 1.0]); right /= np.linalg.norm(right)
@@ -88,8 +142,14 @@ def build_trees(n):
             usable.append(any(e._pose_in_workspace(e._get_candidate_pose(k))
                               and e._corridor_clear(e._get_candidate_pose(k), include_fruit=False)
                               for k in range(12)))
+        branches = ([(np.asarray(p["pos"] - p["axis"] * p["length"] / 2, float),
+                      np.asarray(p["pos"] + p["axis"] * p["length"] / 2, float), "scaffold")
+                     for p in e.primary_branches]
+                    + [(np.asarray(b["base"], float), np.asarray(b["tip"], float), "lateral")
+                       for b in e.branches if "base" in b])
         trees.append(dict(pos=pos, usable=np.array(usable), w0=np.array(wood0, float),
-                          w1=np.array(wood1, float), wr=np.array(woodr, float)))
+                          w1=np.array(wood1, float), wr=np.array(woodr, float), seed=seed,
+                          branches=branches, lc=np.zeros((0, 3)), ln=np.zeros((0, 3))))
     return trees
 
 
@@ -117,6 +177,7 @@ def seen_mask(tree, c, aim, arm, portrait=False):
         if len(others):                                           # other fruit: point-segment
             blocked |= (seg_seg_dist(c, S, others, others) < R_FRUIT).any(1)
         blocked |= (seg_seg_dist(c, S, arm[:-1], arm[1:]) < ARM_R).any(1)
+        blocked |= leaves_block(c, S, tree["lc"], tree["ln"])
         frac[i] = 1.0 - blocked.mean()
     return in_fov, frac
 
