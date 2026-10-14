@@ -458,7 +458,11 @@ def main():
         env = make_env(seed, ll_model)
         # ResumeCheckpoint -> wedge recovery (latest). SaveBestModel -> keep the PEAK
         # (final_stem), since rollout reward peaks ~mid-training then regresses.
-        cb = CallbackList([ResumeCheckpoint(ckpt_stem, buf_stem, save_freq=SAVE_FREQ),
+        # snapshots every SAVE_FREQ decisions (kept): the training length is chosen on the
+        # validation trees (v5 seed 0: the decision-2,004 model beat decision 3,000 by +2.1)
+        snap_stem = os.path.join(OUT_DIR, f'{MODEL_PREFIX}_snap_seed{seed}')
+        cb = CallbackList([ResumeCheckpoint(ckpt_stem, buf_stem, save_freq=SAVE_FREQ,
+                                            snapshot_stem=snap_stem),
                            SaveBestModel(final_stem, check_freq=SAVE_FREQ),
                            SequencerLogger()])    # TensorBoard: hl/* (clearance in budget, ...)
         t0 = time.time()

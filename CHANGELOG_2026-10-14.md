@@ -50,3 +50,13 @@ CycloneDDS was still affected by interface changes with `ROS_LOCALHOST_ONLY=1`. 
     - that gap is set to be worth a quarter of a delayed pick, giving 6.3 → 6.0 per m.
   - *Untrained behaviour:* the untrained sequencer is greedy nearest-first. The check confirms this on 50/50 states with the real observation code and the real nearest-first rule.
 - **Checks:** `check_residual_prior.py` 11/11 (new); `check_learner_fixes` 5/5; `check_hier_baselines` 24; `check_perception_env` 30; `check_gazebo_guard` 13.
+
+## Addendum 2: training snapshots (user approved)
+
+- **What changed:** `ResumeCheckpoint` takes an optional `snapshot_stem`. The high-level trainer passes `<prefix>_snap_seed<N>`, and a copy of the model is kept at every 500-decision checkpoint (`_step<N>.zip`, named by the true step, also across a resume). The low-level trainer is unchanged.
+- **Why:**
+  - v5 seed 0's smoothed reward peaked around decision 2,000 and fell by 3,000;
+  - its decision-2,004 model beat the decision-3,000 model by +2.1 points (−2.5 to +6.9) on the validation trees.
+  - v6r keeps 3,000 decisions, so the comparison with v5 is clean. The snapshots at 1,500 / 2,000 / 2,500 / 3,000 are evaluated on the validation trees to choose the training length for the remaining seeds.
+- **Not yet done:** the evaluation does not pick up snapshots yet (a `--snapshots` option is needed in `run_hier_eval_only.py`).
+- **Checks:** `check_snapshots.py` 5/5 (new); `check_residual_prior.py` 11/11.

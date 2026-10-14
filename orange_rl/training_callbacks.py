@@ -19,12 +19,16 @@ from stable_baselines3.common.callbacks import BaseCallback
 class ResumeCheckpoint(BaseCallback):
     """Overwrite ONE per-seed checkpoint (model + replay buffer) every save_freq steps,
     so a Gazebo wedge mid-seed is recoverable: relaunch Gazebo, rerun, and training
-    CONTINUES from here (reset_num_timesteps=False). One fixed file per seed."""
-    def __init__(self, model_stem, buffer_stem, save_freq=500):
+    CONTINUES from here (reset_num_timesteps=False). One fixed file per seed.
+    snapshot_stem (optional, 2026-10-14): ALSO keep a copy of the model at every checkpoint,
+    named by its step (<stem>_step<N>.zip, model only, ~1 MB), so the training length can be
+    chosen afterwards by evaluating the snapshots on the validation trees."""
+    def __init__(self, model_stem, buffer_stem, save_freq=500, snapshot_stem=None):
         super().__init__()
         self.model_stem = model_stem
         self.buffer_stem = buffer_stem
         self.save_freq = save_freq
+        self.snapshot_stem = snapshot_stem
 
     def _on_step(self):
         if self.n_calls % self.save_freq == 0:
@@ -32,6 +36,8 @@ class ResumeCheckpoint(BaseCallback):
             # a stem like 'lowlevel_v2_lambda0.0_seed0' has one ('.0_seed0')
             self.model.save(self.model_stem + '.zip')
             self.model.save_replay_buffer(self.buffer_stem + '.pkl')
+            if self.snapshot_stem:
+                self.model.save(f'{self.snapshot_stem}_step{self.model.num_timesteps}.zip')
         return True
 
 
