@@ -128,4 +128,15 @@ src = open('/home/eue/agri_ws/src/orange_rl/orange_rl/run_hier_experiments.py').
 esrc = open('/home/eue/agri_ws/src/orange_rl/orange_rl/run_hier_eval_only.py').read()
 show("trainer saves <prefix>_final_seed<N>.zip; the evaluation reports it as extra rows",
      "_final_seed{seed}.zip" in src and "_final_seed{seed}.zip" in esrc and "SequencerLogger()" in src)
+
+# 7. only seeds whose training FINISHED are evaluated (a seed in progress already has a
+#    best-so-far model on disk -- seen 2026-10-14 when seed 1 started by itself)
+d2 = tempfile.mkdtemp(); ev.OUT_DIR = d2
+show("no results CSV -> no finished seeds", ev.finished_seeds("hier_v5") == set())
+open(os.path.join(d2, "results_hier_v5.csv"), "w").write("seed,train_seconds\n0,44322.8\n")
+show("seed 0 has a results row -> finished; seed 1 (model on disk, no row) is not",
+     ev.finished_seeds("hier_v5") == {0})
+esrc2 = open('/home/eue/agri_ws/src/orange_rl/orange_rl/run_hier_eval_only.py').read()
+show("both learned loops (best and end-of-training models) skip unfinished seeds",
+     esrc2.count("if seed not in done_seeds:") == 2)
 print("\nALL CHECKS PASSED")

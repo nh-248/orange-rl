@@ -78,6 +78,18 @@ def _show(tag, r):
 #   tested under perception).
 _TAG = ('_perception' if PERCEPTION else '') + ('_smoke' if SMOKE else '')
 MODELS = sys.argv[sys.argv.index('--models') + 1] if '--models' in sys.argv else MODEL_PREFIX
+
+
+def finished_seeds(prefix):
+    """Seeds whose training COMPLETED (a row in results_<prefix>.csv). A seed still in
+    training already has a <prefix>_seed<N>.zip (the best model so far, written during
+    training) and must not be evaluated as if it were finished."""
+    path = os.path.join(OUT_DIR, f'results_{prefix}.csv')
+    if not os.path.exists(path):
+        return set()
+    import csv
+    with open(path) as fh:
+        return {int(r['seed']) for r in csv.DictReader(fh)}
 PARTIAL = os.path.join(OUT_DIR, f"eval_baselines_partial{_TAG}.json")
 N_TREES = EVAL_EPISODES
 if '--trees' in sys.argv and not SMOKE:
@@ -164,10 +176,14 @@ def main():
         print('  (smoke: 3 episodes per arm -- calibration NOT meaningful, plumbing check only)')
 
     # ---- learned: PER SEED (each seed is a different trained sequencer) ----
+    done_seeds = finished_seeds(MODELS)
     learned = {'clearance': [], 'front': [], 'reachable': [], 'unlock': [], 'opt': [],
                'ppm': [], 't80': [], 'clearT': []}
     learned_curves = {}
     for seed in SEEDS:
+        if seed not in done_seeds:
+            print(f'[skip] seed {seed}: training not finished (no row in results_{MODELS}.csv)')
+            continue
         ckpt = os.path.join(OUT_DIR, f'{MODELS}_seed{seed}.zip')
         if not os.path.exists(ckpt):
             print(f'[skip] no model for seed {seed}: {ckpt}')
@@ -190,6 +206,9 @@ def main():
     # ---- end-of-training models (reported as extra rows; not in the learned mean) ----
     finals = {}
     for seed in SEEDS:
+        if seed not in done_seeds:
+            print(f'[skip] seed {seed}: training not finished (no row in results_{MODELS}.csv)')
+            continue
         ckpt = os.path.join(OUT_DIR, f'{MODELS}_final_seed{seed}.zip')
         if not os.path.exists(ckpt):
             continue
