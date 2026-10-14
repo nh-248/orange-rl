@@ -371,6 +371,32 @@ Share of reachable fruit, in %: seen / partly visible / hidden / out of view; th
 - All seven rules cleared 100% of reachable fruit with unlimited time.
 - Clearance within the calibrated 158 s ranged 58–81% across rules; on 14 fruit this is not interpretable.
 
+## Perception smoke run (plumbing only, not a result)
+
+2026-10-14, 3 validation trees (9000–9002) per rule; global camera, foliage at 35 leaves per fruit (400 per tree); low level v3.
+
+- **Validity.** 22 trees, 0 fallbacks; carries 81 ok / 1 failed. No crashes.
+- **Detection.**
+  - 59% of all fruit were detected at the start.
+  - Of the 14 reachable fruit, 12 (86%) were detected by the end. The same 2 (tree 9000) were never detected under any rule.
+- **Contacts with undetected fruit, per tree:**
+
+  | rule | contacts during approaches | contacts on the carry |
+  |---|---|---|
+  | lam0.5 | 0.67 | 0 |
+  | easiest | 1.0 | 0.33 |
+  | random | 1.0 | 1.0 |
+  | quickest | 1.33 | 0.33 |
+  | nearest | 2.0 | 0.67 |
+  | keystone | 2.33 | 0 |
+  | lam1.0 | 4.0 | 0.33 |
+
+  Most contacts happen partway through an option, and a different pose then succeeds.
+- **Long trees.** lam1.0 took 526 s and keystone 406 s on tree 9000. This is consistent with repeated contacts against a hidden neighbour: no rule uses failure history. This is an inference from the per-pick times.
+- **Misses: 0**, as expected. Detected fruit have position error ≤ 8 mm per axis, so P(error > 25 mm) ≤ 2%.
+- **Pace.** Nearest-first managed 0.98 picks/min on these 3 trees, against 1.32 with full knowledge (R14 per-tree records).
+- **Not interpretable.** Clearance within 214 s ranged 56–81% across rules on 14 fruit.
+
 ## INVALID (do not quote)
 
 - Low-level baseline 65.5% ± 1.8% clearance (September).
