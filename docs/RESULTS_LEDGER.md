@@ -10,6 +10,7 @@ Every significant result and comparison, with its statistics, for the thesis wri
   - **INVALID**: do not quote.
 - Never delete an entry. If a result is superseded, change its status and point to the new entry.
 - Paired comparisons use the 30 fixed held-out trees (reset seeds 9000–9029) unless stated.
+- **From 2026-10-14 (user decision after R17):** trees 9000–9029 are VALIDATION trees, used to choose between methods. Final thesis claims use 90 fresh TEST trees (reset seeds 9100–9189), which are run only once the methods are frozen.
 - Intervals are 95% percentile bootstrap intervals over trees (20,000 resamples) unless stated.
 - All simulation results so far use GROUND-TRUTH scene knowledge (perfect sensor).
 

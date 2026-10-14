@@ -166,6 +166,7 @@ Choose between them AFTER the foliage model exists (downward views lose more to 
 ## Final RQ2 comparison on 90 trees (DECIDED by the user 2026-10-13, before any learned result)
 - The final learned-versus-rules table uses 90 held-out trees (reset seeds 9000-9089), whatever the 30-tree result shows.
 - Command: `run_hier_eval_only.py --trees 90`. The 30 trees already evaluated per rule are reused; only trees 30-89 are run (about 44 min per rule per 30 trees, so ~10 h for the seven rules), then pooled.
+- **AMENDED by the user 2026-10-14, after R17:** reset seeds 9000-9029 have now informed a method decision, so they are VALIDATION trees from here on. The final RQ2 (and RQ3) tables use **90 fresh test trees, reset seeds 9100-9189**, which are not used for any decision before the final runs. Code needed when the final table is run: a test-set switch in `run_hier_eval_only.py` (seed base 9100, its own partial-results and census-cache files, no reuse of the validation records). The rules must be run on the test trees too, about 10 h for the seven rules.
 - The pooling is valid only with the same code, the same low level and the same 214 s budget for every batch. If the low level is replaced (3,000-step retrain), rerun all 90.
 - The time budget stays at 214 s (calibrated on the first 30 trees; not readjusted).
 - The 30-tree comparison is still run first as a quick look.
