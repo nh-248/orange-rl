@@ -34,3 +34,19 @@ CycloneDDS was still affected by interface changes with `ROS_LOCALHOST_ONLY=1`. 
 - `check_gazebo_guard.py` 13/13 (new);
 - `check_tree_fallback` 12, `check_perception_env` 30, `check_deposit_seed` 7, `check_scene_purge` 7, `check_census_cache` 9;
 - `check_hier_baselines` 24.
+
+## Addendum 1: R17 result, tree split, residual nearest-first prior
+
+- **R17** (results ledger): the learned sequencer, seed 0, cleared 77.6% within 214 s against nearest-first's 80.3%, a difference of −2.8 (−5.5 to −0.3). It is level with quickest, lam0.5 and keystone.
+- **Tree split (user decision):** trees 9000–9029 are now VALIDATION trees. The final tables use 90 fresh TEST trees, 9100–9189 (`OPEN_ITEMS.md`). The test-set switch in `run_hier_eval_only.py` is not coded yet.
+- **Residual nearest-first prior (user approved).**
+  - *Policy:* `SetQNetwork` takes `prior_weight` and `prior_index`. Q = network − prior_weight × slot[prior_index], a fixed term with no parameters, used in the online and target nets, when acting, in the Double-DQN target and in evaluation. The defaults are 0 / None, so v5 models load and behave exactly as before.
+  - *Environment:* `ClusterFullTreeHierEnv.HL_DIST_INDEX = 12` names the existing dist_to_tool feature. No behaviour change.
+  - *Trainer:* `run_hier_experiments.py --prior` uses `PRIOR_WEIGHT = 6.0` per metre on that feature, with its own names (`hier_v6r*`, `results_hier_v6r.csv`, `tb_hier_v6r`; `hier_v6rp*` with `--perception`). Everything else is as in v5 (reward, budget, exploration 0.3, 3,000 decisions, network), so v5 is the from-scratch comparison.
+  - *Evaluation:* `run_hier_eval_only.py --prior` evaluates the v6r models against the saved rule results.
+  - *How the weight was set (before training, not tuned on results):*
+    - one pick delayed by one option (34 s) costs 10 × (1 − 0.95^3.4) = 1.6 in Q;
+    - the median gap between the two fruit nearest the basket on the validation trees is 0.063 m;
+    - that gap is set to be worth a quarter of a delayed pick, giving 6.3 → 6.0 per m.
+  - *Untrained behaviour:* the untrained sequencer is greedy nearest-first. The check confirms this on 50/50 states with the real observation code and the real nearest-first rule.
+- **Checks:** `check_residual_prior.py` 11/11 (new); `check_learner_fixes` 5/5; `check_hier_baselines` 24; `check_perception_env` 30; `check_gazebo_guard` 13.

@@ -14,6 +14,15 @@ the SAME weights:
     context = [masked_mean_i(phi_i), masked_max_i(phi_i), global]   over ALIVE slots
     q_i     = head([phi_i, context])                     per-fruit scorer (shared)
 
+RESIDUAL PRIOR (optional, 2026-10-14; off by default -> earlier models unchanged)
+    Q(s, i) = head(...) - prior_weight * x_i[prior_index]
+A FIXED (not learned) term added to every Q-value the network outputs -- online and target
+net, acting, the Double-DQN target and evaluation alike. With prior_index = the slot's
+distance-to-gripper feature, an untrained network (head ~ 0) is greedy NEAREST-FIRST, and
+what the network learns is when and how far to depart from it. Only a starting point: the
+objective, reward, masks and the set of representable policies are unchanged (the network
+sees the same feature and can cancel the prior wherever another fruit is worth more).
+
 Properties: works for any number of fruit (padding/masking only for batching); adding
 a per-fruit feature adds parameters once; every fruit in every transition trains the
 same weights; permuting the slots permutes the Q-values (no slot-index bias).
@@ -40,7 +49,7 @@ class SetQNetwork(QNetwork):
 
     def __init__(self, observation_space, action_space, features_extractor, features_dim,
                  net_arch=None, activation_fn=nn.ReLU, normalize_images=True,
-                 n_slots=20, slot_features=9, alive_index=8):
+                 n_slots=20, slot_features=9, alive_index=8, prior_weight=0.0, prior_index=None):
         # Skip QNetwork's flat MLP; build our own set network instead.
         BasePolicy.__init__(self, observation_space, action_space,
                             features_extractor=features_extractor,
@@ -51,6 +60,9 @@ class SetQNetwork(QNetwork):
         self.n_slots = int(n_slots)
         self.slot_features = int(slot_features)
         self.alive_index = int(alive_index)
+        self.prior_weight = float(prior_weight)
+        self.prior_index = None if prior_index is None else int(prior_index)
+        assert self.prior_weight == 0.0 or self.prior_index is not None, "prior needs prior_index"
         self.global_dim = int(features_dim - self.n_slots * self.slot_features)
         assert self.global_dim >= 0, "obs smaller than n_slots * slot_features"
         assert int(action_space.n) == self.n_slots, "one action per slot expected"
@@ -78,22 +90,28 @@ class SetQNetwork(QNetwork):
         ctx = th.cat([mean, mx, glob], dim=1)                            # (B, 2h+G)
 
         ctx_rep = ctx.unsqueeze(1).expand(b, n, ctx.shape[1])            # (B, N, 2h+G)
-        return self.head(th.cat([e, ctx_rep], dim=2)).squeeze(-1)        # (B, N)
+        q = self.head(th.cat([e, ctx_rep], dim=2)).squeeze(-1)           # (B, N)
+        if self.prior_weight:                                            # fixed residual prior
+            q = q - self.prior_weight * slots[:, :, self.prior_index]
+        return q
 
     def _get_constructor_parameters(self) -> Dict[str, Any]:
         data = super()._get_constructor_parameters()
         data.update(dict(n_slots=self.n_slots, slot_features=self.slot_features,
-                         alive_index=self.alive_index))
+                         alive_index=self.alive_index, prior_weight=self.prior_weight,
+                         prior_index=self.prior_index))
         return data
 
 
 class SetDQNPolicy(DQNPolicy):
     """DQNPolicy whose online and target Q-networks are SetQNetworks."""
 
-    def __init__(self, *args, n_slots=20, slot_features=9, alive_index=8, **kwargs):
+    def __init__(self, *args, n_slots=20, slot_features=9, alive_index=8,
+                 prior_weight=0.0, prior_index=None, **kwargs):
         # must exist before DQNPolicy.__init__ -> _build -> make_q_net
         self.set_kwargs = dict(n_slots=n_slots, slot_features=slot_features,
-                               alive_index=alive_index)
+                               alive_index=alive_index, prior_weight=prior_weight,
+                               prior_index=prior_index)
         super().__init__(*args, **kwargs)
 
     def make_q_net(self) -> SetQNetwork:

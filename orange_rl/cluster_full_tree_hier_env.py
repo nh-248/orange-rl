@@ -67,6 +67,7 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
                             #  11   retries_left in [0,1] (1 = fresh, 0 = about to abandon)
                             #  12   dist_to_tool (from the CURRENT gripper position)
                             #  13   alive (known, un-picked, reachable, not abandoned)
+    HL_DIST_INDEX = 12      # slot index of dist_to_tool (the residual prior reads it)
     GLOBAL_FEATURES = 9     # appended once: tool0 xyz (3) + joint angles (6) = ARM STATE
                             # (nearest-first always had tool0; the learner now does too)
     OPTION_BUDGET = 8       # max low-level primitive steps per option (safety cap)

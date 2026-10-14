@@ -44,6 +44,20 @@ SMOKE = '--smoke' in sys.argv
 # Same observation layout, action space, time budget and held-out trees as full knowledge,
 # so a sequencer trained either way can be evaluated either way.
 PERCEPTION = '--perception' in sys.argv
+# --prior: RESIDUAL NEAREST-FIRST PRIOR (2026-10-14, after R17). Q = network - PRIOR_WEIGHT *
+# distance(gripper, fruit): an untrained sequencer is greedy nearest-first and learns its
+# departures from it. Everything else (reward, budget, exploration, steps, network) as v5,
+# so v5 is the from-scratch comparison. Own names (hier_v6r*), never mixed with v5.
+PRIOR = '--prior' in sys.argv
+# PRIOR_WEIGHT, set from the time model BEFORE any training (not tuned on results):
+#  - one pick delayed by one option (median pick 34 s, R14) loses
+#    PICK_REWARD * (1 - 0.95**(34/10)) = 1.6 in Q;
+#  - the median gap between the two fruit nearest the basket on the validation trees is
+#    0.063 m (census cache, 30 trees);
+#  - that gap is made worth a QUARTER of one delayed pick: 0.4 / 0.063 m = 6.3 -> 6.0 per m.
+# Departing from nearest-first to a fruit 0.56 m further (the median nearest-to-farthest
+# spread) then needs a learned advantage of ~3.4, about two delayed picks.
+PRIOR_WEIGHT = 6.0
 
 # ─────────────────────────── CONFIG ───────────────────────────
 SEEDS            = [0, 1, 2]
@@ -92,15 +106,19 @@ SET_HIDDEN = 128
 def make_policy_kwargs(env):
     """Slot layout for SetDQNPolicy, read from the env so obs/network can't drift."""
     u = env.unwrapped
-    return dict(n_slots=u.N_MAX_FRUIT, slot_features=u.HL_FEATURES,
-                alive_index=u.HL_FEATURES - 1,   # alive flag is the LAST slot feature
-                net_arch=[SET_HIDDEN])
+    kw = dict(n_slots=u.N_MAX_FRUIT, slot_features=u.HL_FEATURES,
+              alive_index=u.HL_FEATURES - 1,     # alive flag is the LAST slot feature
+              net_arch=[SET_HIDDEN])
+    if PRIOR:
+        kw.update(prior_weight=PRIOR_WEIGHT, prior_index=u.HL_DIST_INDEX)
+    return kw
 
 MODEL_PREFIX = 'hier_v5'                  # saved models: <prefix>_seed<N>.zip
-if PERCEPTION:                            # 'p' = trained under perception; never mixed up
-    MODEL_PREFIX = 'hier_v5p'
-    CSV_NAME, JSON_NAME = 'results_hier_v5p.csv', 'results_hier_v5p.json'
-    TB_DIR = os.path.join(OUT_DIR, 'tb_hier_v5p')
+if PRIOR or PERCEPTION:                   # 'r' = residual prior, 'p' = trained under
+    _v = ('hier_v6r' if PRIOR else 'hier_v5') + ('p' if PERCEPTION else '')   # perception
+    MODEL_PREFIX = _v
+    CSV_NAME, JSON_NAME = f'results_{_v}.csv', f'results_{_v}.json'
+    TB_DIR = os.path.join(OUT_DIR, f'tb_{_v}')
 
 # PER-TREE TIME BUDGET (modelled seconds). None until calibrated: run
 # run_hier_eval_only.py (baselines, no budget) -> it prints the budget at which the
@@ -141,7 +159,7 @@ if SMOKE:
     TOTAL_TIMESTEPS = 60
     EVAL_EPISODES = 3
     HYPERPARAMS['learning_starts'] = 20   # so gradient updates ACTUALLY fire in smoke
-    _p = 'p' if PERCEPTION else ''
+    _p = ('r' if PRIOR else '') + ('p' if PERCEPTION else '')
     CSV_NAME = f'results_hier_smoke{_p}.csv'   # isolate smoke -> never poisons the real run's resume
     JSON_NAME = f'results_hier_smoke{_p}.json'
     TB_DIR = os.path.join(OUT_DIR, f'tb_hier_smoke{_p}')
