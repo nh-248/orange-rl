@@ -35,7 +35,8 @@ Result files are in `~/agri_ws/experiment_results/`.
 | R14 | Fruit-order rules: order matters; nearest-first is the best rule; time budget 214 s | VALID, one run per rule |
 | R15 | Global-camera placement, no foliage: current mount sees 3% of reachable fruit | PROVISIONAL (no foliage, nominal field of view) |
 | R16 | Botanical foliage model: share of reachable fruit seen and detected, by mount and leaf density | PROVISIONAL (leaf parameters and detection curve not yet calibrated) |
-| — | Learned sequencer against rules (RQ2) | PENDING |
+| R17 | Learned sequencer (seed 0) against rules, full knowledge: worse than nearest-first by 2.8 points, level with the middle rules | VALID, one training seed |
+| — | Learned sequencer against rules (RQ2), 3 seeds | PENDING |
 | — | Perception (RQ3), real robot (RQ4) | PENDING |
 
 ---
@@ -317,6 +318,51 @@ Share of reachable fruit, in %: seen / partly visible / hidden / out of view; th
 - **Reading.** The low left-side mount loses far less to leaves than the higher ones (shoots and leaves grow outward and upward from the branches; the fruit hang below). At the default density about 30% of reachable fruit are not detected at the start.
 - **Scripts.** `orange_rl/vision_model.py`, `offline_checks/check_vision_model.py` (30 checks), `offline_checks/camera_placement_study.py`.
 
+## R17. Learned sequencer, seed 0, against the rules (RQ2, full knowledge)
+
+**Status: VALID, one training seed.** Ground-truth scene; low level v3 seed 0 (best model) underneath.
+
+- **Setup.** High level `hier_v5`, seed 0: 3,000 decisions, SMDP time discount, 214 s budget. Two models were evaluated greedily over the masked actions:
+  - **best:** best by training reward, `hier_v5_seed0.zip`, saved 2026-10-13 23:15;
+  - **final:** end of training, `hier_v5_final_seed0.zip`.
+- **Data.** The same 30 held-out trees and the same 195 reachable fruit as R14 (census cache). The rule results are R14's.
+- **Run validity.**
+  - 61 trees with 0 fallbacks; carries 375 ok / 3 failed; 11 failed plans.
+  - Run on 2026-10-14 after the DDS loopback fix. The earlier attempt, cut off by the 15:12 stall, was discarded.
+- **Code.** Commit 1d93685 (evaluation code from 9593180).
+
+| | cleared within 214 s | difference from nearest (paired, 95% interval) | trees better / worse / equal | unlimited time | time to 80% |
+|---|---|---|---|---|---|
+| learned, best model | 77.6% | −2.8 (−5.5 to −0.3) | 1 / 6 / 23 | 96.9% | 228 s |
+| learned, final model | 75.4% | −4.9 (−9.5 to −0.6) | 4 / 10 / 16 | 97.6% | 221 s |
+| nearest (R14) | 80.3% | — | — | 96.7% | 218 s |
+
+- **Learned best model against the other rules** (paired, 95% interval):
+
+  | rule | difference |
+  |---|---|
+  | random | +7.8 (+3.8 to +11.9) |
+  | easiest | +5.0 (+0.7 to +10.1) |
+  | quickest | −0.2 (−3.5 to +3.1) |
+  | lam0.5 | +0.0 (−3.6 to +3.5) |
+  | keystone | +0.3 (−2.9 to +3.4) |
+- **Learned final model against the same rules:** random +5.6 (−0.6 to +11.9); quickest −2.3 (−6.9 to +2.1).
+- **Budget sensitivity** (best − nearest, points):
+
+  | budget | 150 s | 180 s | 214 s | 242 s | 270 s | 300 s |
+  |---|---|---|---|---|---|---|
+  | difference | −3.8 | −3.6 | −2.8 | −1.2 | −0.3 | +0.7 |
+
+  The learned order is slower early on and catches up by about 270 s.
+- **Picks.** 188 / 195 for the best model, 190 for the final model, 188 for nearest. Mean time per tree: 262.7 s, 254.9 s and 251.2 s.
+- **Reading.**
+  - With full knowledge, seed 0 learned that order matters: it beats random and easiest.
+  - It did not learn to beat nearest-first; it sits with the middle rules (quickest, lam0.5, keystone).
+  - The best-by-training-reward model is better than the end-of-training model, so the final model is not an improvement here either (compare R2 for the low level).
+  - Training-tree clearance in TensorBoard (82–85%) is on different trees and includes exploration, so it does not compare with these numbers.
+- **Caveat on the 30 trees.** These trees have now informed a decision about the learned method. If the method is changed because of this result, they become validation trees, and the final RQ2 claim should be made on trees not used for any decision.
+- **Files.** `eval_curves.json` (arms `learned0`, `final0`), `eval_baselines_partial.json`. The statistics were computed with the bootstrap of `docs/make_rule_comparison_figure.py`, extended to the learned arms.
+
 ## High-level smoke run (plumbing only, not a result)
 
 2026-10-12, 3 trees per arm, low level v3.
@@ -335,8 +381,7 @@ Reasons: stale fruit obstacles in MoveIt, the workspace box that excluded the le
 
 ## PENDING
 
-- **RQ2 baselines.** Seven fruit-order rules on the 30 trees with low-level v3: clearance-over-time curves and the time budget (`run_hier_eval_only.py`).
-- **RQ2.** Learned sequencer (3 seeds) against the rules: clearance within the budget.
+- **RQ2.** Learned sequencer, seeds 1 and 2 (seed 0 is R17), against the rules: clearance within the budget.
 - **RQ1 completion.** Three low-level seeds at 3,000 steps; optional nearest-posture rule arm.
 - **RQ3.** All comparisons under perception.
 - **RQ4.** Real-robot cycle-time measurements against the model.
