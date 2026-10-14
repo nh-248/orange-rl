@@ -139,4 +139,13 @@ show("seed 0 has a results row -> finished; seed 1 (model on disk, no row) is no
 esrc2 = open('/home/eue/agri_ws/src/orange_rl/orange_rl/run_hier_eval_only.py').read()
 show("both learned loops (best and end-of-training models) skip unfinished seeds",
      esrc2.count("if seed not in done_seeds:") == 2)
+
+# 8. learned models are saved per finished model too, keyed by file name + modification time
+esrc3 = open('/home/eue/agri_ws/src/orange_rl/orange_rl/run_hier_eval_only.py').read()
+show("both learned loops go through run_arm (saved per model, reused on a rerun, pooled to 90 trees)",
+     esrc3.count("r = run_arm(env, _model_key(ckpt)") == 2 and "r = evaluate(env, N_TREES" not in esrc3)
+fm = os.path.join(d2, "hier_v5_seed0.zip"); open(fm, "w").write("x")
+k1 = ev._model_key(fm); os.utime(fm, (1_000_000_000, 1_000_000_000)); k2 = ev._model_key(fm)
+show(f"a model file that changes gets a new key, so stale results are never reused ({k1} -> {k2})",
+     k1 != k2 and k2.startswith("model:hier_v5_seed0.zip:"))
 print("\nALL CHECKS PASSED")

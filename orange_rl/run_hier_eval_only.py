@@ -112,6 +112,11 @@ def load_partial():
     return {arm: r['curves'] for arm, r in d.get('arms', {}).items()}
 
 
+def _model_key(ckpt):
+    """Results of a learned model are reused only for exactly that file (name + mtime)."""
+    return f'model:{os.path.basename(ckpt)}:{int(os.path.getmtime(ckpt))}'
+
+
 def run_arm(env, name, chooser, have):
     """Evaluate `chooser` on the trees this arm does not have yet (have = its records so
     far, trees 0 .. len(have)-1), pool, and return the summary over the first N_TREES."""
@@ -194,7 +199,8 @@ def main():
             print(f'[skip] {ckpt}: trained on obs {model.observation_space.shape}, env is '
                   f'{env.observation_space.shape} (obsolete model)')
             continue
-        r = evaluate(env, N_TREES, lambda e, o, m: _masked_greedy(model, o, m))
+        # saved per finished model (keyed by file name + modification time), like the rules
+        r = run_arm(env, _model_key(ckpt), lambda e, o, m: _masked_greedy(model, o, m), have)
         print(f'\n===== LEARNED seed={seed} =====')
         _show(f'learned{seed}', r)
         learned['clearance'].append(r['clearance']); learned['front'].append(r['front_clearance'])
@@ -215,7 +221,7 @@ def main():
         model = SequencerDDQN.load(ckpt, device='auto')
         if model.observation_space.shape != env.observation_space.shape:
             continue
-        r = evaluate(env, N_TREES, lambda e, o, m: _masked_greedy(model, o, m))
+        r = run_arm(env, _model_key(ckpt), lambda e, o, m: _masked_greedy(model, o, m), have)
         print(f'\n===== LEARNED (end of training) seed={seed} =====')
         _show(f'final{seed}', r)
         finals[f'final{seed}'] = r
