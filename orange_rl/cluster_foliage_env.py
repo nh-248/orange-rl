@@ -237,7 +237,7 @@ class ClusterFoliageEnv(ClusterOrangeApproachEnv):
             </link>
           </model>
         </sdf>"""
-        if not self._spawn_client.wait_for_service(timeout_sec=5.0):
+        if not self._spawn_service_ready():
             self._node.get_logger().error('spawn_entity service unavailable')
             return False
         req = SpawnEntity.Request()
@@ -251,8 +251,7 @@ class ClusterFoliageEnv(ClusterOrangeApproachEnv):
         req.initial_pose.orientation.z = float(quat[2])
         req.initial_pose.orientation.w = float(quat[3])
         future = self._spawn_client.call_async(req)
-        rclpy.spin_until_future_complete(self._node, future, timeout_sec=5.0)
-        res = future.result()
+        res = self._spawn_reply(future)
         if res is None:
             self._node.get_logger().error(
                 f'spawn call timed out / returned no result for {name}')

@@ -567,7 +567,7 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
                f"<link name='link'>{visuals}<collision name='collision'><geometry><box>"
                f"<size>{sx} {sy} {sz}</size></box></geometry></collision></link>"
                f"</model></sdf>")
-        if not self._spawn_client.wait_for_service(timeout_sec=5.0):
+        if not self._spawn_service_ready():
             self._node.get_logger().error('spawn_entity unavailable (basket)')
             return
         req = SpawnEntity.Request()
@@ -576,8 +576,7 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
          req.initial_pose.position.z) = (float(v) for v in self.BASKET_CENTER)
         req.initial_pose.orientation.w = 1.0
         future = self._spawn_client.call_async(req)
-        rclpy.spin_until_future_complete(self._node, future, timeout_sec=5.0)
-        res = future.result()
+        res = self._spawn_reply(future)
         # 'already exists' = left over from an earlier run on the same Gazebo -> fine
         if res is not None and (res.success or 'exist' in res.status_message.lower()):
             self._basket_spawned = True
@@ -607,7 +606,7 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
                "<size>0.18 0.004 0.004</size></box></geometry>"
                "<material><ambient>0.1 0.5 0.9 1</ambient><diffuse>0.1 0.5 0.9 1</diffuse>"
                "</material></visual></link></model></sdf>")
-        if not self._spawn_client.wait_for_service(timeout_sec=5.0):
+        if not self._spawn_service_ready():
             return
         req = SpawnEntity.Request()
         req.name, req.xml = 'global_camera', sdf
@@ -616,8 +615,7 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         (req.initial_pose.orientation.x, req.initial_pose.orientation.y,
          req.initial_pose.orientation.z, req.initial_pose.orientation.w) = qx, qy, qz, qw
         future = self._spawn_client.call_async(req)
-        rclpy.spin_until_future_complete(self._node, future, timeout_sec=5.0)
-        res = future.result()
+        res = self._spawn_reply(future)
         if res is not None and (res.success or 'exist' in res.status_message.lower()):
             self._camera_spawned = True
 
@@ -1322,7 +1320,7 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
             </link>
           </model>
         </sdf>"""
-        if not self._spawn_client.wait_for_service(timeout_sec=5.0):
+        if not self._spawn_service_ready():
             self._node.get_logger().error('spawn_entity service unavailable (trunk)')
             return False
         req = SpawnEntity.Request()
@@ -1333,8 +1331,7 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         req.initial_pose.position.z = float(base[2] + height / 2.0)  # SDF cylinder centered
         req.initial_pose.orientation.w = 1.0
         future = self._spawn_client.call_async(req)
-        rclpy.spin_until_future_complete(self._node, future, timeout_sec=5.0)
-        res = future.result()
+        res = self._spawn_reply(future)
         if res is None:
             self._node.get_logger().error(
                 f'spawn call timed out / returned no result for {name}')
@@ -1489,7 +1486,7 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
             </link>
           </model>
         </sdf>"""
-        if not self._spawn_client.wait_for_service(timeout_sec=5.0):
+        if not self._spawn_service_ready():
             self._node.get_logger().error('spawn_entity service unavailable (primary)')
             return False
         req = SpawnEntity.Request()
@@ -1500,8 +1497,7 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         req.initial_pose.orientation.x, req.initial_pose.orientation.y, \
             req.initial_pose.orientation.z, req.initial_pose.orientation.w = map(float, quat)
         future = self._spawn_client.call_async(req)
-        rclpy.spin_until_future_complete(self._node, future, timeout_sec=5.0)
-        res = future.result()
+        res = self._spawn_reply(future)
         if res is None:
             self._node.get_logger().error(
                 f'spawn call timed out / returned no result for {name}')

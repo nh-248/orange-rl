@@ -201,7 +201,7 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
                "<visual name='visual'><geometry><sphere><radius>0.04</radius></sphere></geometry>"
                "<material><ambient>1 0.5 0 1</ambient><diffuse>1 0.5 0 1</diffuse></material>"
                "</visual></link></model></sdf>" % name)
-        if not self._spawn_client.wait_for_service(timeout_sec=5.0):
+        if not self._spawn_service_ready():
             self._node.get_logger().error('spawn_entity service unavailable')
             return False
         req = SpawnEntity.Request()
@@ -210,8 +210,7 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
          req.initial_pose.position.z) = (float(v) for v in pos)
         req.initial_pose.orientation.w = 1.0
         future = self._spawn_client.call_async(req)
-        rclpy.spin_until_future_complete(self._node, future, timeout_sec=5.0)
-        res = future.result()
+        res = self._spawn_reply(future)
         if res is None or not res.success:
             self._node.get_logger().error(
                 f'spawn failed for {name}: {None if res is None else res.status_message}')

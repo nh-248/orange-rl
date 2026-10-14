@@ -78,6 +78,14 @@ from tf2_ros import Buffer, TransformListener
 import time
 
 
+class GazeboLinkLost(RuntimeError):
+    """Gazebo's spawn service stayed unreachable several times in a row: the ROS graph is
+    broken (seen 2026-10-14: a Wi-Fi change stalled CycloneDDS). Raised so a training or
+    evaluation run STOPS instead of limping on with broken episodes -- the exception leaves
+    model.learn() before the next checkpoint, so nothing broken is ever saved, and a rerun
+    resumes from the last good checkpoint / per-arm results."""
+
+
 class ClusterOrangeApproachEnv(gym.Env):
 
     JOINT_NAMES = [
@@ -478,7 +486,7 @@ class ClusterOrangeApproachEnv(gym.Env):
           </model>
         </sdf>""" % name
 
-        if not self._spawn_client.wait_for_service(timeout_sec=5.0):
+        if not self._spawn_service_ready():
             self._node.get_logger().error('spawn_entity service unavailable')
             return False
         req = SpawnEntity.Request()
@@ -489,8 +497,7 @@ class ClusterOrangeApproachEnv(gym.Env):
         req.initial_pose.position.z = float(pos[2])
         req.initial_pose.orientation.w = 1.0
         future = self._spawn_client.call_async(req)
-        rclpy.spin_until_future_complete(self._node, future, timeout_sec=5.0)
-        res = future.result()
+        res = self._spawn_reply(future)
         if res is None:
             self._node.get_logger().error(
                 f'spawn call timed out / returned no result for {name}')
@@ -500,6 +507,43 @@ class ClusterOrangeApproachEnv(gym.Env):
                 f'spawn of {name} rejected by Gazebo: {res.status_message}')
             return False
         return True
+
+    # ── Gazebo link guard ──
+    # Patience first: a busy Gazebo can take a while to answer, so every spawn waits up to
+    # SPAWN_WAIT_S for the service and SPAWN_REPLY_S for the reply (both return at once
+    # when Gazebo is healthy, so normal runs lose no time). Only SPAWN_LOST_AFTER failures
+    # IN A ROW (no successful reply in between) count as a broken link -> GazeboLinkLost.
+    SPAWN_WAIT_S = 30.0
+    SPAWN_REPLY_S = 15.0
+    SPAWN_LOST_AFTER = 3
+
+    def _spawn_link_failure(self, what):
+        self._spawn_failures_in_row = getattr(self, "_spawn_failures_in_row", 0) + 1
+        n = self._spawn_failures_in_row
+        self._node.get_logger().error(
+            f'Gazebo spawn: {what} ({n}/{self.SPAWN_LOST_AFTER} in a row)')
+        if n >= self.SPAWN_LOST_AFTER:
+            raise GazeboLinkLost(
+                f'Gazebo spawn service unreachable {n} times in a row ({what}); stopping so '
+                f'no broken episode is trained on or saved. Restart Gazebo/MoveIt and rerun '
+                f'the same command: it resumes from the last checkpoint / saved results.')
+
+    def _spawn_service_ready(self):
+        if self._spawn_client.wait_for_service(timeout_sec=self.SPAWN_WAIT_S):
+            return True
+        self._spawn_link_failure(f'service not available after {self.SPAWN_WAIT_S:.0f} s')
+        return False
+
+    def _spawn_reply(self, future):
+        """Wait for a spawn reply; None (no reply in SPAWN_REPLY_S) counts toward the guard,
+        any reply -- accepted or rejected -- proves the link works and resets it."""
+        rclpy.spin_until_future_complete(self._node, future, timeout_sec=self.SPAWN_REPLY_S)
+        res = future.result()
+        if res is None:
+            self._spawn_link_failure(f'no reply within {self.SPAWN_REPLY_S:.0f} s')
+        else:
+            self._spawn_failures_in_row = 0
+        return res
 
     def _delete_entity(self, name):
         if not self._delete_client.wait_for_service(timeout_sec=3.0):
