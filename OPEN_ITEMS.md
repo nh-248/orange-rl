@@ -181,3 +181,12 @@ Choose between them AFTER the foliage model exists (downward views lose more to 
 - **PIN: wrist camera is part of the main plan**, right after the global-camera stage. With a fixed global camera and still leaves, hidden fruit stay hidden, so acting to see more only becomes possible with the wrist camera.
 - **PIN: detector retrain from fresh data**, after the mount is fixed: one class, split by scene, at least 100 validation and 100 test images, each fruit tagged clear / partly hidden / mostly hidden; report recall per level.
 - **To confirm:** detection fixed per view (no re-rolling at each look).
+
+## Resume point 2026-10-15 (set 2026-10-14 evening)
+- Overnight: `run_hier_experiments.py --prior` (v6r, residual nearest-first prior, full knowledge), seed 0 started 18:18, about 11-12 h; continues into seed 1 automatically. Snapshots every 500 decisions (`hier_v6r_snap_seed0_step*.zip`).
+- Next, in order:
+  1. Add `--snapshots` to `run_hier_eval_only.py`; evaluate v6r seed 0 (best, final, snapshots 1,500 / 2,000 / 2,500 / 3,000) on validation trees 9000-9029 against nearest-first and v5 seed 0 (R17). Ledger entry.
+  2. Rules under perception on the 30 validation trees (`run_hier_eval_only.py --perception`, about 5 h).
+  3. Decide with the user: does a contact reveal the touched fruit? Proposed: keep it strict (stays unknown) and state it as an assumption. Must be settled before any perception training.
+  4. Choose the training length from the snapshots; then the remaining v6r seeds. Finish v5 seed 1 (checkpoint 2,000, about 4 h) as the from-scratch comparison.
+  5. Later: test-set switch (trees 9100-9189) for the final tables.
