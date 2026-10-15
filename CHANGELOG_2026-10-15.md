@@ -36,3 +36,10 @@
 - **Gazebo:** the camera box follows the constants and appears at the new pose on the next fresh Gazebo.
 - **Checks:** `check_camera_mount.py` 9/9 (new); `check_vision_model` 30 (camera expectations updated); `check_perception_env` 30; `check_scene_purge` 7; `check_hier_baselines` 24.
 - **Not built yet:** the user asked to wait until v6r seed 0 finishes.
+
+## Addendum 2: evaluation options for v6r
+
+- **`run_hier_eval_only.py --snapshots [--snapshot-steps 1500,2000,...]`** adds the training snapshots of every finished seed as rows (`s<seed>@<step>`).
+- **`--also PREFIX[,PREFIX]`** adds the best and end-of-training models of other finished runs as rows (for example `v5b0`, `v5f0`). Their saved results are reused.
+- **Paired differences:** the run now prints the paired per-tree difference from nearest-first within the budget for every learned row (95% bootstrap over trees, as in the results ledger).
+- **Checks:** `check_eval_snapshots.py` 7/7 (new, end-to-end with stubs); `check_hier_baselines` 24 (one static expectation updated: three learned loops).

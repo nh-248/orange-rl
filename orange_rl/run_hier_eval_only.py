@@ -78,6 +78,15 @@ def _show(tag, r):
 #   tested under perception).
 _TAG = ('_perception' if PERCEPTION else '') + ('_smoke' if SMOKE else '')
 MODELS = sys.argv[sys.argv.index('--models') + 1] if '--models' in sys.argv else MODEL_PREFIX
+# --snapshots: also evaluate the training snapshots <MODELS>_snap_seed<N>_step<S>.zip of every
+#   finished seed (choose the training length on the validation trees); --snapshot-steps
+#   1500,2000 restricts them.
+# --also PREFIX[,PREFIX]: add the best and end-of-training models of other finished runs as
+#   rows (e.g. --prior --also hier_v5: v6r next to v5); their results are normally reused.
+SNAPSHOTS = '--snapshots' in sys.argv
+SNAP_STEPS = (set(int(v) for v in sys.argv[sys.argv.index('--snapshot-steps') + 1].split(','))
+              if '--snapshot-steps' in sys.argv else None)
+ALSO = (sys.argv[sys.argv.index('--also') + 1].split(',') if '--also' in sys.argv else [])
 
 
 def finished_seeds(prefix):
@@ -226,6 +235,33 @@ def main():
         _show(f'final{seed}', r)
         finals[f'final{seed}'] = r
         learned_curves[f'final{seed}'] = r['curves']
+    # ---- training snapshots (--snapshots) and other runs (--also) as extra rows ----
+    import glob, re
+    extra = []
+    if SNAPSHOTS:
+        for seed in sorted(done_seeds & set(SEEDS)):
+            snaps = []
+            for f in glob.glob(os.path.join(OUT_DIR, f'{MODELS}_snap_seed{seed}_step*.zip')):
+                step = int(re.search(r'_step(\d+)\.zip$', f).group(1))
+                if SNAP_STEPS is None or step in SNAP_STEPS:
+                    snaps.append((step, f))
+            extra += [(f's{seed}@{step}', f) for step, f in sorted(snaps)]
+    for prefix in ALSO:
+        for seed in sorted(finished_seeds(prefix) & set(SEEDS)):
+            for tag, name in (('best', f'{prefix}_seed{seed}.zip'), ('final', f'{prefix}_final_seed{seed}.zip')):
+                f = os.path.join(OUT_DIR, name)
+                if os.path.exists(f):
+                    extra.append((f'{prefix.replace("hier_", "")}{tag[0]}{seed}', f))
+    for arm, ckpt in extra:
+        model = SequencerDDQN.load(ckpt, device='auto')
+        if model.observation_space.shape != env.observation_space.shape:
+            print(f'[skip] {ckpt}: obsolete observation layout')
+            continue
+        r = run_arm(env, _model_key(ckpt), lambda e, o, m: _masked_greedy(model, o, m), have)
+        print(f'\n===== {arm}  ({os.path.basename(ckpt)}) =====')
+        _show(arm, r)
+        finals[arm] = r
+        learned_curves[arm] = r['curves']
     stats = dict(getattr(env.unwrapped, "spawn_stats", {}))
     env.close()
     print(f'\nenv stats this session (trees, fallbacks, layout rejections, carries): {stats}')
@@ -252,6 +288,24 @@ def main():
     print(f'{N_TREES} held-out trees (reset seeds 9000-{9000 + N_TREES - 1}).')
     print(f'{hdr_T} (per-reachable clearance within the time budget) is the comparison metric; '
           f'PER-REACHABLE = unlimited time. Compare learned vs EVERY heuristic arm.')
+
+    # paired per-tree difference from nearest-first within the budget (95% bootstrap, as the
+    # results ledger): every learned row
+    if T is not None and 'nearest' in heur:
+        def per_tree(curves):
+            return np.array([sum(t <= T for t in c['reach_times']) / c['n_reach']
+                             for c in curves if c['n_reach']])
+        near = per_tree(heur['nearest'])
+        rng = np.random.default_rng(0)
+        print(f'\npaired difference from nearest within {T:.0f} s (points, 95% bootstrap over trees):')
+        for arm, curves in learned_curves.items():
+            d = 100.0 * (per_tree(curves) - near)
+            if len(d) != len(near):
+                continue
+            b = [rng.choice(d, len(d)).mean() for _ in range(20000)]
+            lo, hi = np.percentile(b, [2.5, 97.5])
+            print(f"  {arm:>12}: {d.mean():+5.1f} ({lo:+.1f} to {hi:+.1f})   trees better/worse/equal "
+                  f"{(d > 0).sum()}/{(d < 0).sum()}/{(d == 0).sum()}")
 
     # save all curves for plotting / re-calibration
     out = os.path.join(OUT_DIR, f"eval_curves{_TAG}.json")
