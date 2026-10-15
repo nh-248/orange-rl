@@ -61,8 +61,8 @@ show("vegetative leaves stay within 30 cm of a branch (asserted per tree above)"
 # ── 3. camera ──
 c = vm.GlobalCamera()
 show(f"default camera = the chosen mount {tuple(c.c)}, looking up {vm.MOUNT_TILT_DEG:.0f} deg and turned "
-     f"toward +x (forward {np.round(c.forward, 2)})", np.allclose(c.c, (-0.9, -0.3, 0.10))
-     and c.forward[0] > 0 and c.forward[1] > 0 and abs(np.rad2deg(np.arcsin(c.forward[2])) - 25) < 1e-6)
+     f"toward +x (forward {np.round(c.forward, 2)})", np.allclose(c.c, (-0.57, -0.19, 0.07))
+     and c.forward[0] > 0 and c.forward[1] > 0 and abs(np.rad2deg(np.arcsin(c.forward[2])) - 35) < 1e-6)
 show("camera axes are orthonormal, image-down points downward",
      abs(c.forward @ c.right) < 1e-9 and abs(c.forward @ c.down) < 1e-9 and c.down[2] < 0
      and np.isclose(np.linalg.norm(c.right), 1) and np.isclose(np.linalg.norm(c.down), 1))
@@ -71,8 +71,8 @@ show("a fruit on the optical axis at 1.2 m is in view; at 3.5 m or 0.1 m it is o
      c.in_view(on_axis, 0.04)[0] and not c.in_view(c.c + c.forward * 3.5, 0.04)[0]
      and not c.in_view(c.c + c.forward * 0.1, 0.04)[0])
 off = lambda deg, ax: c.c + 1.2 * (np.cos(np.deg2rad(deg)) * c.forward + np.sin(np.deg2rad(deg)) * ax)
-show("field of view 55 x 42.6 deg: 24 deg sideways in view, 29 deg out; 18 deg up in view, 23 deg out",
-     c.in_view(off(24, c.right), 0.04)[0] and not c.in_view(off(29, c.right), 0.04)[0]
+show("field of view 69.4 x 42.5 deg (16:9): 31 deg sideways in view, 36 out; 18 deg up in view, 23 out",
+     c.in_view(off(31, c.right), 0.04)[0] and not c.in_view(off(36, c.right), 0.04)[0]
      and c.in_view(off(18, -c.down), 0.04)[0] and not c.in_view(off(23, -c.down), 0.04)[0])
 aimed = vm.GlobalCamera.aimed_at((-0.9, -0.3, 0.10), (0.0, 0.45, 0.65))
 show(f"aimed_at the canopy centre gives about the chosen tilt/pan (forward {np.round(aimed.forward, 2)})",

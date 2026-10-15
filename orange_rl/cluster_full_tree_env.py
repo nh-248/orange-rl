@@ -637,6 +637,34 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         self._scene_pub.publish(scene)
         time.sleep(0.05)
 
+    # The global camera and its bracket as a MoveIt obstacle (2026-10-15: the camera now sits
+    # 0.6 m from the base, inside the arm's reach). On in the perception env; off here so the
+    # full-knowledge env stays exactly as v5/v6r were trained (the box is at floor level, well
+    # away from every approach and carry).
+    CAMERA_IN_SCENE = False
+    CAMERA_BOX = (0.12, 0.12, 0.09)    # m, axis-aligned, covers the 9 cm D435i at any pan
+                                       # plus the bracket down to the floor
+
+    def _add_camera_to_scene(self):
+        from orange_rl.vision_model import MOUNT_POSITION
+        scene = PlanningScene(); scene.is_diff = True
+        obj = CollisionObject()
+        obj.header.frame_id = "base_link"
+        obj.id = "col_camera"
+        shape = SolidPrimitive()
+        shape.type = SolidPrimitive.BOX
+        shape.dimensions = [float(v) for v in self.CAMERA_BOX]
+        p = Pose()
+        p.position.x, p.position.y = float(MOUNT_POSITION[0]), float(MOUNT_POSITION[1])
+        p.position.z = self.CAMERA_BOX[2] / 2.0
+        p.orientation.w = 1.0
+        obj.primitives.append(shape)
+        obj.primitive_poses.append(p)
+        obj.operation = CollisionObject.ADD
+        scene.world.collision_objects.append(obj)
+        self._scene_pub.publish(scene)
+        time.sleep(0.05)
+
     def _clears_basket(self, p0, p1, obstacle_radius):
         """True if segment p0-p1 stays >= obstacle_radius + BASKET_CLEARANCE from the
         basket box (sampled along the segment; exact enough for spawn gating)."""
@@ -1693,6 +1721,8 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         if self.trunk is not None:
             self._add_trunk_to_scene()
         self._add_basket_to_scene()        # collection basket (static)
+        if self.CAMERA_IN_SCENE:
+            self._add_camera_to_scene()    # global camera + bracket (static)
 
     # ── corridor check: TRUNK + PRIMARY branches (the occlusion signal) ──
     def _corridor_clear(self, pose, include_fruit=True):

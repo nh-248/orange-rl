@@ -410,12 +410,13 @@ Share of reachable fruit, in %: seen / partly visible / hidden / out of view; th
   | −0.3 | 38.1 | 52.0 | 46.5 | 60.9 |
 
   The best tilt-only spot is straight behind the robot, (0, −0.5 to −0.7): 69–71%, against 76% for the panned mount at 0.6 m left-behind.
+- **Decision (user, 2026-10-15).** Adopt the fixed angled bracket: (−0.57, −0.19, 0.07), tilt 35°, pan −30°, 16:9 colour stream. The global camera stays fixed relative to the base during operation; only the wrist camera will move.
 - **Real camera.** The detection node (`oranges26/orange_detection_node.py`) streams colour and depth at 640 × 480 (4:3) and aligns depth to colour. 848 × 480 is a 16:9 mode of the D435i.
 - **Scripts.** `offline_checks/base_camera_study.py`, `offline_checks/camera_distance_study.py`, `offline_checks/camera_nopan_study.py`.
 
 ## Perception smoke run (plumbing only, not a result)
 
-2026-10-14, 3 validation trees (9000–9002) per rule; global camera, foliage at 35 leaves per fruit (400 per tree); low level v3.
+2026-10-14, 3 validation trees (9000–9002) per rule; global camera at the OLD mount (−0.90, −0.30, 0.10), 640×480 (replaced 2026-10-15, R18); foliage at 35 leaves per fruit (400 per tree); low level v3.
 
 - **Validity.** 22 trees, 0 fallbacks; carries 81 ok / 1 failed. No crashes.
 - **Detection.**

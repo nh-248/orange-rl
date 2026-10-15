@@ -60,6 +60,7 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
     CONTACT_CLEARANCE = 0.09            # m; arm centre-line to fruit centre (arm ~0.05 +
                                         # fruit 0.04; same as the corridor's clearance)
     ARM_VIEW_RADIUS = 0.07              # arm thickness when it blocks the camera's view
+    CAMERA_IN_SCENE = True              # the camera + bracket is a MoveIt obstacle here
 
     # ── lifecycle ────────────────────────────────────────────────
     def reset(self, seed=None, options=None):

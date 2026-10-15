@@ -17,3 +17,22 @@
 - **What changed:** `ClusterOrangeApproachEnv._spawn_reply` now counts a reply whose message says Gazebo timed out toward the guard, as well as no reply at all. Three in a row raise `GazeboLinkLost`, so the run stops within a minute or two of a wedge.
 - **Unchanged:** genuine rejections (for example "already exists") still reset the count.
 - **Checks:** `check_gazebo_guard.py` 16/16; `check_tree_fallback` 12; `check_perception_env` 30.
+
+## Addendum 1: global camera moved (user decision, R18)
+
+- **New mount** in `vision_model.py`: (−0.57, −0.19, 0.07), tilt 35°, pan −30°, 16:9 colour view (69.4 × 42.5°). It sits on the ground 0.6 m from the base on the left-behind side, on a bracket with a fixed tilt and a fixed sideways angle, and never moves during operation.
+- **Why:**
+
+  | mount | detected (R18) | median distance to reachable fruit |
+  |---|---|---|
+  | old, about 1 m away | 74% | 1.25 m |
+  | new, 0.6 m away | 76% | 1.02 m |
+  | at the robot base (bracket height 7 cm) | 18–48% | — |
+
+  At the base most of the reachable fruit fall outside the field of view.
+- **The old mount is recorded** in the comments. The perception smoke run of 2026-10-14 used it.
+- **Camera as a MoveIt obstacle:** `ClusterFullTreeEnv.CAMERA_IN_SCENE` / `_add_camera_to_scene()` adds the box `col_camera`, 0.12 × 0.12 × 0.09 m, from the floor up. It is on in the perception env and off in the full-knowledge env, so v5/v6r stay exactly as trained. It is 0.53 m from the arm at home and at the deposit pose, and at least 0.51 m from any wood or fruit on 100 sampled trees.
+- **Real rig, to do:** in `oranges26/orange_detection_node.py`, set both streams to 848 × 480 and add the pan to the camera-to-base transform. Then read the real intrinsics and confirm the field of view.
+- **Gazebo:** the camera box follows the constants and appears at the new pose on the next fresh Gazebo.
+- **Checks:** `check_camera_mount.py` 9/9 (new); `check_vision_model` 30 (camera expectations updated); `check_perception_env` 30; `check_scene_purge` 7; `check_hier_baselines` 24.
+- **Not built yet:** the user asked to wait until v6r seed 0 finishes.

@@ -201,13 +201,19 @@ def leaves_block(c, s, fol):
 
 
 # ────────────────────────────────── camera ──────────────────────────────────
-# Mount chosen from the placement study (results ledger R15): low on the LEFT side (away
-# from the basket), looking up and across at the canopy. Coordinates in base_link.
-MOUNT_POSITION = (-0.90, -0.30, 0.10)
-MOUNT_TILT_DEG = 25.0          # above horizontal
-MOUNT_PAN_DEG = -50.0          # from +y (toward the tree), negative = turned toward +x
-# D435i colour stream at 640x480 with fx ~ 615 px -- PROVISIONAL: read the real intrinsics
-HFOV_DEG, VFOV_DEG = 55.0, 42.6
+# Mount (user decision 2026-10-15, results ledger R18): FIXED relative to the robot base
+# (never moved during operation), on the ground 0.6 m from the base on the LEFT-BEHIND side
+# (away from the basket), on a bracket with a fixed tilt AND a fixed sideways angle (pan),
+# with the D435i colour stream at 16:9 (848x480). 76% of reachable fruit detected at the
+# default foliage, median 1.02 m to the fruit. Coordinates in base_link (optical centre).
+# Before 2026-10-15 (R15/R16 and the perception smoke run): (-0.90, -0.30, 0.10), tilt 25,
+# pan -50, 640x480 (55 x 42.6 deg).
+MOUNT_POSITION = (-0.57, -0.19, 0.07)
+MOUNT_TILT_DEG = 35.0          # above horizontal
+MOUNT_PAN_DEG = -30.0          # from +y (toward the tree), negative = turned toward +x
+# D435i colour stream at 848x480 (16:9: the full sensor width; 640x480 crops it to 55 deg)
+# -- PROVISIONAL: read the real intrinsics (HFOV = 2 atan(width / 2 fx))
+HFOV_DEG, VFOV_DEG = 69.4, 42.5
 DEPTH_RANGE = (0.2, 3.0)       # m, as accepted by the real detection node
 
 
