@@ -187,6 +187,6 @@ Choose between them AFTER the foliage model exists (downward views lose more to 
 - Next, in order:
   1. Add `--snapshots` to `run_hier_eval_only.py`; evaluate v6r seed 0 (best, final, snapshots 1,500 / 2,000 / 2,500 / 3,000) on validation trees 9000-9029 against nearest-first and v5 seed 0 (R17). Ledger entry.
   2. Rules under perception on the 30 validation trees (`run_hier_eval_only.py --perception`, about 5 h).
-  3. Decide with the user: does a contact reveal the touched fruit? Proposed: keep it strict (stays unknown) and state it as an assumption. Must be settled before any perception training.
+  3. DECIDED 2026-10-15: option A, strict (a touched undetected fruit stays unknown). Global camera moved to the fixed angled mount (R18).
   4. Choose the training length from the snapshots; then the remaining v6r seeds. Finish v5 seed 1 (checkpoint 2,000, about 4 h) as the from-scratch comparison.
   5. Later: test-set switch (trees 9100-9189) for the final tables.

@@ -100,6 +100,8 @@ Once the mount is fixed:
 | Mount | **Whichever gives the better view: low on the left side**, (-0.9, -0.3, 0.10) m, up ~25 deg, turned ~50 deg toward the tree. Confirm with the real intrinsics. |
 | "Start fresh and retrain" | **The fruit detector**, as assumed above. |
 | Wrist camera | **Part of the main plan**, after the global-camera stage (pinned). |
+| Global camera mount (2026-10-15) | **Fixed relative to the robot base, never moved or tilted during operation.** New mount (R18): fixed angled bracket at (−0.57, −0.19, 0.07), tilt 35°, pan −30°, 16:9 colour stream. |
+| What a contact reveals (2026-10-15) | **Option A, strict.** Contact can only happen with an UNDETECTED fruit (wood and detected fruit are in MoveIt's scene). The attempt fails and its time is charged, but the touched fruit stays unknown, because no sensor at this stage would report it. The robot only knows that its target's attempt ended in a contact (failure features). Revisit with the wrist camera. Wood contacts will be modelled separately, and more harshly, once wood is known only from the camera. |
 
 ## Matching a real small orange tree
 
