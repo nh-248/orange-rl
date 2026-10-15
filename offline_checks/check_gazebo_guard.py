@@ -32,8 +32,11 @@ class Client:
         return True
     def call_async(self, req):
         kind = self.script.pop(0)
+        msg = {'ok': '', 'reject': 'Entity [trunk] already exists.',
+               'wedged': 'Entity pushed to spawn queue, but spawn service timed out'
+                         'waiting for entity to appear in simulation under the name [trunk]'}
         res = None if kind == 'silent' else types.SimpleNamespace(
-            success=(kind == 'ok'), status_message='' if kind == 'ok' else 'rejected')
+            success=(kind == 'ok'), status_message=msg[kind])
         return types.SimpleNamespace(result=lambda: res)
 
 spins = []
@@ -72,6 +75,22 @@ except GazeboLinkLost as ex:
 show("the 3rd failure in a row raises GazeboLinkLost", raised is not None)
 show("the message says how to recover", raised and 'rerun' in raised and 'resumes' in raised)
 show("each failure is logged with its count", any('3/3 in a row' in m for m in errors))
+
+
+# 3b. the Gazebo WEDGE (2026-10-15): the service replies, but "spawn service timed out
+#     waiting for entity to appear" -- must count, or the run limps on for hours
+e._spawn_failures_in_row = 0
+trunk(['wedged']); trunk(['wedged'])
+show("a 'spawn service timed out' rejection counts toward the guard (Gazebo not processing)",
+     e._spawn_failures_in_row == 2)
+try:
+    trunk(['wedged']); raised2 = False
+except GazeboLinkLost:
+    raised2 = True
+show("three wedged spawns in a row raise GazeboLinkLost", raised2)
+e._spawn_failures_in_row = 0
+trunk(['wedged']); trunk(['reject'])
+show("a genuine rejection ('already exists') still resets the count", e._spawn_failures_in_row == 0)
 
 # 4. every spawn site in the env chain goes through the guard
 src = {f: open(f'/home/eue/agri_ws/src/orange_rl/orange_rl/{f}').read() for f in

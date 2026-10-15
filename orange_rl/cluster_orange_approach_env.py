@@ -535,12 +535,18 @@ class ClusterOrangeApproachEnv(gym.Env):
         return False
 
     def _spawn_reply(self, future):
-        """Wait for a spawn reply; None (no reply in SPAWN_REPLY_S) counts toward the guard,
-        any reply -- accepted or rejected -- proves the link works and resets it."""
+        """Wait for a spawn reply. Counts toward the guard: no reply in SPAWN_REPLY_S, AND a
+        reply saying Gazebo itself timed out ("Entity pushed to spawn queue, but spawn service
+        timed out waiting for entity to appear"): the service answers but the simulation has
+        stopped processing -- the Gazebo wedge (2026-10-15, v6r seed 0 limped from 00:30 to
+        10:40 with every spawn rejected this way). Any other reply -- accepted, or a genuine
+        rejection such as 'already exists' -- proves Gazebo works and resets the count."""
         rclpy.spin_until_future_complete(self._node, future, timeout_sec=self.SPAWN_REPLY_S)
         res = future.result()
         if res is None:
             self._spawn_link_failure(f'no reply within {self.SPAWN_REPLY_S:.0f} s')
+        elif not res.success and 'timed out' in (res.status_message or '').lower():
+            self._spawn_link_failure('Gazebo did not create the entity (simulation not processing)')
         else:
             self._spawn_failures_in_row = 0
         return res
