@@ -190,3 +190,15 @@ Choose between them AFTER the foliage model exists (downward views lose more to 
   3. DECIDED 2026-10-15: option A, strict (a touched undetected fruit stays unknown). Global camera moved to the fixed angled mount (R18).
   4. Choose the training length from the snapshots; then the remaining v6r seeds. Finish v5 seed 1 (checkpoint 2,000, about 4 h) as the from-scratch comparison.
   5. Later: test-set switch (trees 9100-9189) for the final tables.
+
+## Resume point 2026-10-16 (set 2026-10-15 evening; PC switched off, nothing ran overnight)
+- State:
+  - v6r seed 0 finished: best model = snapshot 2,000 (byte-identical); final = 3,000; snapshots 500-3,000; results row written.
+  - `train_seconds` in `results_hier_v6r.csv` (20,914 s) counts only the part after the resume. The true total is about 12 h; correct it in the ledger.
+  - v6r seed 1 was started and stopped at once; ignore or delete its files.
+  - The new camera mount, the evaluation options and the guard fix are committed but NOT yet built.
+- Start with:
+  1. `colcon build --packages-select orange_rl`; fresh Gazebo (gui:=false) and MoveIt.
+  2. `run_hier_eval_only.py --prior --snapshots --snapshot-steps 1500,2500 --also hier_v5 | tee eval_v6r_seed0.log` (about 3-4 h): v6r best (2,000), final (3,000), snapshots 1,500 / 2,500 against the rules and v5; paired differences printed. Ledger entry R19.
+  3. `run_hier_eval_only.py --perception | tee eval_perception_rules.log` (about 5 h): the seven rules under perception, new mount, contact model A. Ledger entry.
+  4. Then decide: v6r seeds 1-2 (and their training length from the snapshots); finish v5 seed 1 (checkpoint 2,000) as the from-scratch comparison.
