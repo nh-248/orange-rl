@@ -37,6 +37,7 @@ Result files are in `~/agri_ws/experiment_results/`.
 | R15 | Global-camera placement, no foliage: current mount sees 3% of reachable fruit | PROVISIONAL (no foliage, nominal field of view) |
 | R16 | Botanical foliage model: share of reachable fruit seen and detected, by mount and leaf density | PROVISIONAL (leaf parameters and detection curve not yet calibrated) |
 | R17 | Learned sequencer (seed 0) against rules, full knowledge: worse than nearest-first by 2.8 points, level with the middle rules | VALID, one training seed |
+| R18 | Camera distance: at the robot base 18–48% detected; at 0.6 m with the 16:9 colour stream as good as the current 1 m mount (~75%) | PROVISIONAL (field of view nominal, foliage uncalibrated) |
 | — | Learned sequencer against rules (RQ2), 3 seeds | PENDING |
 | — | Perception (RQ3), real robot (RQ4) | PENDING |
 
@@ -370,6 +371,36 @@ Share of reachable fruit, in %: seen / partly visible / hidden / out of view; th
 - 25 trees, 0 fallbacks; carries 111 ok / 1 failed.
 - All seven rules cleared 100% of reachable fruit with unlimited time.
 - Clearance within the calibrated 158 s ranged 58–81% across rules; on 14 fruit this is not interpretable.
+
+## R18. Camera distance from the robot: base mount against the current mount (RQ3 set-up)
+
+**Status: PROVISIONAL.** Geometry only. It uses the R16 model (botanical foliage at 35 leaves per fruit, detection curve), with the arm at home for the first look and at the deposit pose afterwards. The field of view is nominal.
+
+- **Question.** The user asked whether to move the camera to the robot base (bracket height ~7 cm) instead of about 1 m away.
+- **Method.**
+  - 150 sampled trees (seeds 0–149, as R16), 933 reachable fruit by the geometric proxy.
+  - For each position, the tilt, pan and landscape/portrait orientation were chosen on 40 separate trees (seeds 1000–1039).
+  - Two fields of view: 55 × 42.6° (640 × 480, the 4:3 crop of the colour sensor) and 69.4 × 42.5° (16:9 colour stream, D435i nominal).
+- **Results** (share of reachable fruit detected, %; 10th–90th percentile per tree):
+
+| position (optical centre) | 55 × 43° | 69 × 42° (16:9) |
+|---|---|---|
+| at the base, r = 0.15 m (front, front-left, left, back-left, back) | 35 / 38 / 44 / 41 / 18 | — |
+| at the base, r = 0.25 m (front, front-left, left, back-left, back) | 32 / 39 / 48 / 48 / 45 | — |
+| 0.30 m from the base, left-behind, z 0.07 | 55.5 (32–91) | 67.8 (47–94) |
+| 0.45 m, left-behind | 65.1 (39–93) | 72.3 (48–94) |
+| 0.60 m, left-behind | 69.1 (43–93) | **75.9 (54–94)** |
+| 0.75 m, left-behind | 73.7 (50–95) | 75.3 (54–95) |
+| 0.95 m, left-behind | 75.1 (56–93) | 75.1 (56–93) |
+| 0.45 / 0.60 / 0.75 m straight left | 56.2 / 62.4 / 70.8 | 66.4 / 71.8 / 74.8 |
+| current mount (−0.90, −0.30, 0.10) | 74.2 (53–93) at tilt 30, pan −40 | 74.3 |
+
+- **Reading.**
+  - At the base the camera sees only 37–77% of the reachable fruit inside its field of view at all. The reachable canopy spans more angle than the frame from that close.
+  - The limit is the field of view, not the distance: with the 16:9 colour stream the camera can come in to about 0.6 m and match the current mount.
+  - Closer also means smaller real depth error (D435i depth error grows roughly with the square of distance). The sensor model does not yet include this, so the benefit of moving closer is understated here.
+  - Re-tuning the current mount's aim (tilt 30, pan −40 instead of 25 / −50) gives 74% against R16's 70%.
+- **Scripts.** `offline_checks/base_camera_study.py`, `offline_checks/camera_distance_study.py`.
 
 ## Perception smoke run (plumbing only, not a result)
 
