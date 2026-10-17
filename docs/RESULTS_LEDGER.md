@@ -38,6 +38,7 @@ Result files are in `~/agri_ws/experiment_results/`.
 | R16 | Botanical foliage model: share of reachable fruit seen and detected, by mount and leaf density | PROVISIONAL (leaf parameters and detection curve not yet calibrated) |
 | R17 | Learned sequencer (seed 0) against rules, full knowledge: worse than nearest-first by 2.8 points, level with the middle rules | VALID, one training seed |
 | R18 | Camera distance: at the robot base 18–48% detected; at 0.6 m with the 16:9 colour stream as good as the current 1 m mount (~75%) | PROVISIONAL (field of view nominal, foliage uncalibrated) |
+| R19 | Residual nearest-first prior (v6r seed 0): no gain over nearest-first or over v5; training drifts away from its nearest-first start (2,000: 78.3%, 3,000: 73.1%) | VALID, one training seed |
 | — | Learned sequencer against rules (RQ2), 3 seeds | PENDING |
 | — | Perception (RQ3), real robot (RQ4) | PENDING |
 
@@ -371,6 +372,46 @@ Share of reachable fruit, in %: seen / partly visible / hidden / out of view; th
 - 25 trees, 0 fallbacks; carries 111 ok / 1 failed.
 - All seven rules cleared 100% of reachable fruit with unlimited time.
 - Clearance within the calibrated 158 s ranged 58–81% across rules; on 14 fruit this is not interpretable.
+
+## R19. Learned sequencer with the residual nearest-first prior (v6r), seed 0 (RQ2, full knowledge)
+
+**Status: VALID, one training seed.** Ground-truth scene; low level v3 seed 0 underneath. Validation trees 9000–9029, the same 195 reachable fruit as R14/R17 (census cache).
+
+- **Setup.**
+  - `hier_v6r` = v5 plus a fixed residual prior: Q = network − 6.0 × distance to gripper (m). The untrained sequencer is greedy nearest-first (offline check, 50/50 states).
+  - Everything else as v5: 3,000 decisions, exploration 0.3, SMDP discount, 214 s budget.
+  - Training: 2026-10-14 18:18 to 2026-10-15 16:38. Real training time is about 12 h: 6.2 h to the Gazebo wedge at decision 1,570, resumed from 1,500, then 5.8 h. `results_hier_v6r.csv` records only the 5.8 h after the resume.
+  - Models evaluated: best by training reward (= snapshot 2,000, byte-identical), snapshots 1,500 and 2,500, and the end-of-training model (3,000). Rules (R14) and v5 (R17) are reused from their own runs.
+- **Run validity.** 121 trees, 0 fallbacks; carries 737 ok / 11 failed. 253 failed plans (169 with code −4, 69 with −2; 248 rejected in under 1 s), far more than in the v5 evaluation session (11). Failed options per model in this session: best 15%, 1,500 17%, 2,500 8%, final 6% (v5: 7%). Because the rate differs by model within the same session, this looks like behaviour, not the session. A control re-run of v5 in a fresh session is recommended to confirm (see the Reading).
+
+| model | cleared within 214 s | difference from nearest (paired, 95%) | better / worse / equal | unlimited time | failed options |
+|---|---|---|---|---|---|
+| nearest-first (= v6r before training, by construction) | 80.3% | — | — | 96.7% | 6% |
+| v6r snapshot 1,500 | 76.7% | −3.6 (−9.0 to +0.5) | 3 / 8 / 19 | 94.2% | 17% |
+| **v6r best = 2,000** | **78.3%** | **−2.1 (−5.4 to +1.2)** | 4 / 8 / 18 | 95.3% | 15% |
+| v6r snapshot 2,500 | 75.0% | −5.3 (−9.1 to −1.7) | 2 / 11 / 17 | 98.2% | 8% |
+| v6r final = 3,000 | 73.1% | −7.2 (−10.3 to −4.3) | 0 / 14 / 16 | 98.2% | 6% |
+| v5 best (R17) | 77.6% | −2.8 (−5.5 to −0.3) | 1 / 6 / 23 | 96.9% | 7% |
+| v5 final (R17) | 75.4% | −4.9 (−9.4 to −0.5) | 4 / 10 / 16 | 97.6% | 7% |
+
+- **Other paired comparisons** (within 214 s, 95% bootstrap):
+
+  | comparison | difference |
+  |---|---|
+  | v6r best − v5 best | +0.7 (−2.3 to +3.9) |
+  | v6r final − v5 final | −2.3 (−6.8 to +2.3) |
+  | v6r best − v6r final | +5.1 (+0.7 to +9.6) |
+  | v6r best − snapshot 2,500 | +3.2 (−0.2 to +6.8) |
+  | v6r best − lam0.5 | +0.7 (−3.2 to +4.7) |
+  | v6r best − quickest | +0.5 (−2.4 to +3.5) |
+  | v6r best − random | +8.5 (+4.8 to +12.4) |
+- **Reading.**
+  - The head start did not help. v6r's best model is indistinguishable from v5's best (+0.7) and from nearest-first (−2.1, interval includes 0). It is not better than nearest-first on any measure.
+  - Training moved the policy AWAY from its nearest-first start: 80.3% at step 0 (by construction), then 76.7 / 78.3 / 75.0 / 73.1% at 1,500 / 2,000 / 2,500 / 3,000. The end-of-training model is clearly worse than the best (−5.1, +0.7 to +9.6) and than nearest-first (−7.2).
+  - Both v5 and v6r peak around decision 2,000 and decline after.
+  - Under full knowledge, the learned corrections to nearest-first are, on balance, harmful. This is consistent with the small headroom (best rule per tree +4.3 points, R14) and noisy returns.
+  - The best model gives up on more fruit than nearest (unlimited time 95.3% vs 96.7%) and has more failed options (15% vs 6%).
+- **Files.** `eval_v6r_seed0.log`, `eval_curves.json` (arms `learned0`, `final0`, `s0@1500`, `s0@2500`, `v5b0`, `v5f0`), `eval_baselines_partial.json`.
 
 ## R18. Camera distance from the robot: base mount against the current mount (RQ3 set-up)
 
