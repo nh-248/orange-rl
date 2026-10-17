@@ -202,3 +202,12 @@ Choose between them AFTER the foliage model exists (downward views lose more to 
   2. `run_hier_eval_only.py --prior --snapshots --snapshot-steps 1500,2500 --also hier_v5 | tee eval_v6r_seed0.log` (about 3-4 h): v6r best (2,000), final (3,000), snapshots 1,500 / 2,500 against the rules and v5; paired differences printed. Ledger entry R19.
   3. `run_hier_eval_only.py --perception | tee eval_perception_rules.log` (about 5 h): the seven rules under perception, new mount, contact model A. Ledger entry.
   4. Then decide: v6r seeds 1-2 (and their training length from the snapshots); finish v5 seed 1 (checkpoint 2,000) as the from-scratch comparison.
+
+## Resume point 2026-10-18 (set 2026-10-17)
+- Done 2026-10-17: v6r seed 0 evaluated (ledger R19). Best (2,000) 78.3% vs nearest 80.3%, −2.1 (−5.4 to +1.2); no gain over v5 best (+0.7); training drifts away from the nearest-first start (final 73.1%). The build with the new camera mount and the evaluation options IS installed now.
+- Next, in order:
+  1. Control: re-run v5 best in a fresh session (about 45 min). The current session had 253 failed plans in 121 trees, against 11 in 61 for v5, so this checks the cross-session comparison and measures run-to-run noise:
+     `cp hier_v5_seed0.zip hier_v5ctrl_seed0.zip; printf 'seed,train_seconds\n0,0\n' > results_hier_v5ctrl.csv; run_hier_eval_only.py --models hier_v5ctrl | tee eval_v5_control.log`
+  2. Perception rules (about 5 h): `run_hier_eval_only.py --perception | tee eval_perception_rules.log`. Ledger entry.
+  3. Decide: finish v5 seed 1 (checkpoint 2,000, about 4 h) for two from-scratch seeds; v6r seeds 1-2 only if wanted.
+  4. Before perception training: deal with the drift away from the starting policy (stop at about 2,000 decisions / choose by validation snapshots; lower learning rate as a candidate).
