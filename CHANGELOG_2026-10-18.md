@@ -1,0 +1,28 @@
+# Changelog 2026-10-18: start-state rejection artefact found and fixed; evaluation v2
+
+## Finding (results ledger R20)
+
+- **What it is:** MoveIt rejects a trajectory at once when the simulated arm is more than 0.01 rad from the plan's start ("start point deviates from current robot state", CONTROL_FAILED −4). In Gazebo the arm sometimes has not settled from the previous motion, and the env counted these rejections as failed attempts.
+- **How much it varies:** the rate differs by session, from 0.8% (the v5 evaluation, R17) to 19.9% (today's control re-run) of executions, according to the move_group logs.
+- **Evidence:** the same v5 model cleared 77.6% and 75.9% within 214 s in two sessions.
+- **Consequences:** R17 and R19 are now PROVISIONAL (session confound). R13's "instant rejections" are this artefact.
+
+## Fix
+
+- **Retry:** `ClusterOrangeApproachEnv._move_group_result()` sends every MoveGroup goal (approaches and the deposit move). On CONTROL_FAILED within 0.75 s of the end of planning, it waits 0.5 s for the arm to settle and sends the goal again, up to 2 retries. A failure partway through a motion, or any other error code, is returned unchanged.
+- **Time:** the modelled time uses the successful attempt; the retries cost wall-clock time only.
+- **New run statistics:** `exec_start_rejected`, `exec_start_retry_ok`, `exec_start_retry_other`, `exec_start_retry_gave_up`.
+- **Evaluation v2:** `run_hier_eval_only.py` now writes `eval_baselines_partial_v2*.json` and `eval_curves_v2*.json`, with `eval_version` in the metadata, so results from before and after the fix never mix. The v1 files stay on disk untouched as the evidence for R14/R17/R19.
+- **Control files:** the control re-run left `hier_v5ctrl_seed0.zip` (a copy of `hier_v5_seed0.zip`) and `results_hier_v5ctrl.csv`. Keep them with `eval_v5_control.log`.
+
+**Checks:**
+- `check_exec_retry.py` 9/9 (new);
+- `check_hier_baselines` 24 (one test's metadata updated), `check_eval_snapshots` 7;
+- `check_gazebo_guard` 16, `check_perception_env` 30, `check_tree_fallback` 12, `check_deposit_seed` 7, `check_closest_ik` 19.
+
+## Next
+
+1. Re-evaluate everything in one set-up with the fix: the seven rules plus v5 and v6r (best, final, snapshots 1,500 / 2,500), about 9-10 h.
+2. Then the perception rules.
+
+No retraining: the models are judged on equal terms. They were trained with the artefact adding noise, which the thesis will state.

@@ -551,6 +551,60 @@ class ClusterOrangeApproachEnv(gym.Env):
             self._spawn_failures_in_row = 0
         return res
 
+    # ── start-state rejection retry (2026-10-18, results ledger R20) ──
+    # MoveIt executes a planned trajectory only if the arm is within 0.01 rad of its first
+    # point. In Gazebo the arm sometimes has not settled from the previous motion, and MoveIt
+    # rejects the trajectory AT ONCE ("start point deviates from current robot state",
+    # CONTROL_FAILED). That is a simulator artefact (0.8-20% of executions depending on the
+    # session), not a property of the task or the policy. So: wait for the arm to settle and
+    # send the same goal again, up to EXEC_START_RETRIES times. A rejection is recognised as
+    # CONTROL_FAILED with less than EXEC_START_REJECT_S between the end of planning and the
+    # result (a real execution failure happens partway through a motion, seconds later).
+    # The retries cost wall-clock time only: the modelled time uses the successful attempt.
+    EXEC_START_RETRIES = 2
+    EXEC_SETTLE_S = 0.5
+    EXEC_START_REJECT_S = 0.75
+    CONTROL_FAILED = -4
+
+    def _settle(self, seconds):
+        t_end = time.time() + seconds
+        while time.time() < t_end:
+            rclpy.spin_once(self._node, timeout_sec=0.05)
+
+    def _move_group_result(self, goal, send_timeout=15.0, result_timeout=20.0):
+        """Send a MoveGroup goal; returns (result or None, retries). None = not accepted or no
+        result in time (as before). Start-state rejections are retried (see above)."""
+        retries = 0
+        while True:
+            t0 = time.time()
+            future = self._move_client.send_goal_async(goal)
+            rclpy.spin_until_future_complete(self._node, future, timeout_sec=send_timeout)
+            gh = future.result()
+            if gh is None or not gh.accepted:
+                return None, retries
+            rf = gh.get_result_async()
+            rclpy.spin_until_future_complete(self._node, rf, timeout_sec=result_timeout)
+            if rf.result() is None:
+                return None, retries
+            result = rf.result().result
+            after_plan = (time.time() - t0) - float(getattr(result, "planning_time", 0.0) or 0.0)
+            rejected_at_start = (int(result.error_code.val) == self.CONTROL_FAILED
+                                 and after_plan < self.EXEC_START_REJECT_S)
+            stat = getattr(self, "_spawn_stat", None)
+            if not rejected_at_start:
+                if retries and stat:
+                    stat("exec_start_retry_ok" if int(result.error_code.val) == 1
+                         else "exec_start_retry_other")
+                return result, retries
+            if stat:
+                stat("exec_start_rejected")
+            if retries >= self.EXEC_START_RETRIES:
+                if stat:
+                    stat("exec_start_retry_gave_up")
+                return result, retries
+            retries += 1
+            self._settle(self.EXEC_SETTLE_S)
+
     def _delete_entity(self, name):
         if not self._delete_client.wait_for_service(timeout_sec=3.0):
             return False
@@ -795,20 +849,12 @@ class ClusterOrangeApproachEnv(gym.Env):
 
         self._last_exec["planned"] = True
         _t_plan0 = time.time()
-        future = self._move_client.send_goal_async(goal)
-        rclpy.spin_until_future_complete(self._node, future, timeout_sec=15.0)
-        gh = future.result()
-        if gh is None or not gh.accepted:
+        result, retries = self._move_group_result(goal)    # retries start-state rejections
+        self._last_exec["exec_start_retries"] = retries
+        if result is None:
+            self._node.get_logger().warn('MoveGroup goal not accepted / no result -> planning failure')
             self._last_exec["plan_s"] = time.time() - _t_plan0
             return False, False
-
-        rf = gh.get_result_async()
-        rclpy.spin_until_future_complete(self._node, rf, timeout_sec=20.0)
-        if rf.result() is None:
-            self._node.get_logger().warn('Result future timed out -> planning failure')
-            self._last_exec["plan_s"] = time.time() - _t_plan0
-            return False, False
-        result = rf.result().result
 
         # MoveIt-reported planning time (fallback: wall clock) + planned duration
         self._last_exec["plan_s"] = float(getattr(result, "planning_time", 0.0)

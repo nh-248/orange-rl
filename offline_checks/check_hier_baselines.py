@@ -69,7 +69,7 @@ def rec(i, old=False):                       # tree i: 4 reachable, i % 4 + 1 pi
                  taus=[1] * 5, outcomes=dict(picked=i % 4 + 1, plan_fail=4 - i % 4, contact=0))
     return r
 old30 = [rec(i, old=True) for i in range(30)]          # records in the pre-10-13 format
-json.dump({"meta": {"low_level": ev.META["low_level"], "episodes": 30},
+json.dump({"meta": {**ev.META, "episodes": 30},
            "arms": {"nearest": rh.aggregate(old30)}}, open(ev.PARTIAL, "w"))
 have = ev.load_partial()
 show("30 trees saved in the OLD record format are loaded (old 'episodes' key ignored)",

@@ -862,16 +862,9 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
             cs.joint_constraints.append(jc)
         goal.request.goal_constraints.append(cs)
         t0 = time.time()
-        future = self._move_client.send_goal_async(goal)
-        rclpy.spin_until_future_complete(self._node, future, timeout_sec=15.0)
-        gh = future.result()
-        if gh is None or not gh.accepted:
+        result, _retries = self._move_group_result(goal)   # retries start-state rejections
+        if result is None:
             return False, time.time() - t0, 0.0
-        rf = gh.get_result_async()
-        rclpy.spin_until_future_complete(self._node, rf, timeout_sec=20.0)
-        if rf.result() is None:
-            return False, time.time() - t0, 0.0
-        result = rf.result().result
         plan_s = float(getattr(result, "planning_time", 0.0) or (time.time() - t0))
         traj_s = 0.0
         self._last_move_path = None

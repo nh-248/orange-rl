@@ -99,11 +99,16 @@ def finished_seeds(prefix):
     import csv
     with open(path) as fh:
         return {int(r['seed']) for r in csv.DictReader(fh)}
-PARTIAL = os.path.join(OUT_DIR, f"eval_baselines_partial{_TAG}.json")
+# EVAL_VERSION 2 (2026-10-18, results ledger R20): start-state rejections are retried in the
+# env, so results before and after are not comparable. v2 results go to their own files; the
+# v1 files (eval_baselines_partial*.json, eval_curves*.json) stay untouched on disk.
+EVAL_VERSION = 2
+_V = f'_v{EVAL_VERSION}'
+PARTIAL = os.path.join(OUT_DIR, f"eval_baselines_partial{_V}{_TAG}.json")
 N_TREES = EVAL_EPISODES
 if '--trees' in sys.argv and not SMOKE:
     N_TREES = int(sys.argv[sys.argv.index('--trees') + 1])
-META = {'low_level': os.path.basename(LOW_LEVEL_CKPT)}
+META = {'low_level': os.path.basename(LOW_LEVEL_CKPT), 'eval_version': EVAL_VERSION}
 FLOOR_ARMS = ('random',)          # reported, but never the 'best heuristic' for calibration
 
 
@@ -116,7 +121,7 @@ def load_partial():
         d = json.load(open(PARTIAL))
     except Exception:
         return {}
-    if d.get('meta', {}).get('low_level') != META['low_level']:
+    if any(d.get('meta', {}).get(k) != v for k, v in META.items()):
         return {}
     return {arm: r['curves'] for arm, r in d.get('arms', {}).items()}
 
@@ -308,7 +313,7 @@ def main():
                   f"{(d > 0).sum()}/{(d < 0).sum()}/{(d == 0).sum()}")
 
     # save all curves for plotting / re-calibration
-    out = os.path.join(OUT_DIR, f"eval_curves{_TAG}.json")
+    out = os.path.join(OUT_DIR, f"eval_curves{_V}{_TAG}.json")
     with open(out, 'w') as fh:
         json.dump({'budget_s': T, 'calibration': cal,
                    'curves': {**heur, **learned_curves}}, fh)
