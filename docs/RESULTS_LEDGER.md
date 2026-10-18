@@ -41,6 +41,7 @@ Result files are in `~/agri_ws/experiment_results/`.
 | R18 | Camera distance: at the robot base 18–48% detected; at 0.6 m with the 16:9 colour stream as good as the current 1 m mount (~75%) | PROVISIONAL (field of view nominal, foliage uncalibrated) |
 | R19 | Residual nearest-first prior (v6r seed 0): no gain over nearest-first or over v5; training drifts away from its nearest-first start (2,000: 78.3%, 3,000: 73.1%) | PROVISIONAL: session confound (R20) |
 | R20 | Simulator artefact: MoveIt rejects 0.8–20% of executions per session because the arm has not settled (start-state deviation); same v5 model 77.6% vs 75.9% across sessions. Explains R13 | VALID (diagnostic) |
+| R21 | After the lateral fix: the arm still makes physical contact with tree objects in Gazebo (mostly forearm vs laterals) on many trees; sustained contact makes it shake and causes start rejections on a few trees (9005, 9029) | VALID (diagnostic) |
 | — | Learned sequencer against rules (RQ2), 3 seeds | PENDING |
 | — | Perception (RQ3), real robot (RQ4) | PENDING |
 
@@ -374,6 +375,31 @@ Share of reachable fruit, in %: seen / partly visible / hidden / out of view; th
 - 25 trees, 0 fallbacks; carries 111 ok / 1 failed.
 - All seven rules cleared 100% of reachable fruit with unlimited time.
 - Clearance within the calibrated 158 s ranged 58–81% across rules; on 14 fruit this is not interpretable.
+
+## R21. Residual simulator artefact: physical arm-tree contact in Gazebo (after the R20 fix)
+
+**Status: VALID (diagnostic).** Observed live during the v3 evaluation, 2026-10-18 17:43–17:54, with a monitor reading Gazebo's contact topic (`/gazebo/default/physics/contacts`) and the arm controller's state.
+
+- **The lateral fix worked.** MoveIt logged 0 start states in collision in the v3 session.
+- **Contact remains.** The arm still touches tree objects in Gazebo, on 5 of the ~8 trees watched.
+  - Objects touched: laterals 38 events, scaffolds 5, fruit 3.
+  - Robot links: forearm 23, upper arm 9, wrist_2 8, wrist_1 4, wrist_3 2.
+- **When contact is sustained, the arm shakes.** On quickest-first tree 9029:
+  - a MoveIt trajectory reported SUCCEEDED left the forearm pressed against lateral `feeder_1560` for about 50 s;
+  - the joints oscillated at rest, wrist_1 by about 0.6 rad peak-to-peak;
+  - all 44 following executions were rejected ("start point deviates"), because the arm was moving between planning and execution. That gave 14 failed plans and 13 unresolved retries on that tree.
+- **Per-tree health so far:**
+
+  | arm | trees | start rejections | flagged trees |
+  |---|---|---|---|
+  | nearest | 30 | 28 | 9005, 9029 |
+  | quickest | 30 | 44 | 9029 |
+  | easiest | 5 | 0 | — |
+
+  Tree 9029 is flagged in two arms, so the problem is tree-specific geometry combined with the poses visited.
+- **Likely mechanism, not yet confirmed.** MoveIt accepts paths that pass at zero clearance, and small tracking errors at the end of a motion leave the arm touching rigid static branches in Gazebo. The position controller then fights the contact. Real branches would flex.
+- **Proposed fix (decision pending).** Make the tree visual-only in Gazebo for full-knowledge runs, so MoveIt is the only collision authority; the perception env's fruit are already visual-only. Optionally also add an explicit clearance (padding) around wood in MoveIt. That would change reachability, so it needs a separate decision.
+- **Files.** Monitor log `osc_events.log` (scratchpad), `eval_v3/health_per_tree.csv`, `eval_v3/health_alerts.txt`.
 
 ## R20. Simulator artefact: start-state deviation rejections, varying by session (explains R13)
 
