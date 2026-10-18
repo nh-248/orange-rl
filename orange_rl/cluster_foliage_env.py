@@ -184,14 +184,19 @@ class ClusterFoliageEnv(ClusterOrangeApproachEnv):
         return out
 
     # ── Gazebo + scene ───────────────────────────────────────────
-    def _add_branch_to_scene(self, name, pos, quat):
+    def _add_branch_to_scene(self, name, pos, quat, length=None, radius=None):
+        # length/radius: the branch's OWN size (2026-10-18 fix). Before, every branch went to
+        # MoveIt at the class BRANCH_LENGTH (0.26 m) while the full tree spawns its laterals
+        # in Gazebo at random lengths 0.15-0.30 m: MoveIt had phantom wood beyond the short
+        # laterals and missed up to 2 cm of the long ones (results ledger R20).
         scene = PlanningScene(); scene.is_diff = True
         obj = CollisionObject()
         obj.header.frame_id = "base_link"
         obj.id = f"col_{name}"
         shape = SolidPrimitive()
         shape.type = SolidPrimitive.CYLINDER
-        shape.dimensions = [self.BRANCH_LENGTH, self.BRANCH_RADIUS]
+        shape.dimensions = [float(self.BRANCH_LENGTH if length is None else length),
+                            float(self.BRANCH_RADIUS if radius is None else radius)]
         p = Pose()
         p.position.x, p.position.y, p.position.z = map(float, pos)
         p.orientation.x, p.orientation.y, p.orientation.z, p.orientation.w = map(float, quat)
@@ -656,8 +661,9 @@ class ClusterFoliageEnv(ClusterOrangeApproachEnv):
 
     def _update_planning_scene(self):
         super()._update_planning_scene()      # base env: oranges + gripper
-        for b in self.branches:               # foliage: feeder branches
-            self._add_branch_to_scene(b["name"], b["pos"], b["quat"])
+        for b in self.branches:               # foliage: feeder branches, at their own size
+            self._add_branch_to_scene(b["name"], b["pos"], b["quat"],
+                                      length=b.get("length"), radius=b.get("radius"))
         self._add_ground_to_scene()           # foliage: ground plane at z=0
 
     # ═══════════════════════════════════════════════════════════════

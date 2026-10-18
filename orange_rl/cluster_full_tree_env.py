@@ -1629,7 +1629,8 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
                 return None
             self._spin_once()
             return dict(name=name, pos=pos, quat=quat, axis=axis, tip=tip,
-                        base=attach, length=length, primary_name=primary["name"])
+                        base=attach, length=length, radius=self.FEEDER_RADIUS,
+                        primary_name=primary["name"])
 
         self._node.get_logger().warn(
             f'feeder_{idx}: no placement clearing the robot column in 40 tries')
@@ -1839,8 +1840,10 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
     CENSUS_CACHE = None
 
     def _census_signature(self):
+        # '|lat2': laterals in MoveIt at their true length (2026-10-18); the census IK uses
+        # MoveIt's scene, so masks cached before that fix are not reused
         return (f"{self.APPROACH_FRAME}|{self.APPROACH_ROLL}|{self.GRIPPER_LEN}|"
-                f"{self.GRASP_INSET}|{self.N_POSES}|{self.TWO_STAGE}")
+                f"{self.GRASP_INSET}|{self.N_POSES}|{self.TWO_STAGE}|lat2")
 
     def _census_cache_load(self):
         path = self.CENSUS_CACHE

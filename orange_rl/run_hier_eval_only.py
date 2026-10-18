@@ -102,7 +102,9 @@ def finished_seeds(prefix):
 # EVAL_VERSION 2 (2026-10-18, results ledger R20): start-state rejections are retried in the
 # env, so results before and after are not comparable. v2 results go to their own files; the
 # v1 files (eval_baselines_partial*.json, eval_curves*.json) stay untouched on disk.
-EVAL_VERSION = 2
+# EVAL_VERSION 3 (2026-10-18 evening): laterals in MoveIt at their true length (R20). v2
+# was halted; its partial file is kept as a record of the bug.
+EVAL_VERSION = 3
 _V = f'_v{EVAL_VERSION}'
 PARTIAL = os.path.join(OUT_DIR, f"eval_baselines_partial{_V}{_TAG}.json")
 N_TREES = EVAL_EPISODES
@@ -156,7 +158,7 @@ def main():
     # recorded; clearance within any budget T is then read off the curves
     env.unwrapped.TIME_BUDGET = None
     # same reachable set and per-pose IK answers for EVERY arm and every later run
-    env.unwrapped.CENSUS_CACHE = os.path.join(OUT_DIR, 'census_cache_eval.json')
+    env.unwrapped.CENSUS_CACHE = os.path.join(OUT_DIR, f'census_cache_eval{_V}.json')
 
     # ---- baselines: SEED-INDEPENDENT (same frozen low level, same trees) -> eval ONCE ----
     print(f'\n===== BASELINES (evaluated once; seed-independent; low level '

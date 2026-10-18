@@ -26,3 +26,19 @@
 2. Then the perception rules.
 
 No retraining: the models are judged on equal terms. They were trained with the artefact adding noise, which the thesis will state.
+
+## Addendum 1: the real cause (evening)
+
+- **Retry mostly ineffective:** the settle-and-retry fix rescued only 2 of 11 rejection streaks in the v2 run.
+- **What the MoveIt log showed:** "Start state appears to be in collision" (forearm against a lateral, or gripper against the forearm). MoveIt's start-state-fix adapter then plans from a jiggled state, and execution rejects it.
+- **Live check:** the arm controller showed the shoulder blocked 0.087 rad short of its reference at rest in 6% of samples.
+- **Bug:** laterals went to MoveIt at the fixed class length 0.26 m (`ClusterFoliageEnv.BRANCH_LENGTH`) instead of their own random 0.15–0.30 m. Gazebo had the true lengths, so MoveIt had phantom wood beyond short laterals and was missing the tips of long ones.
+- **Fix:**
+  - `_add_branch_to_scene(..., length, radius)`; `_update_planning_scene` passes each lateral's own size; lateral dicts carry `radius`.
+  - The census signature gets `|lat2`; evaluation v3 (`eval_*_v3*.json`, `census_cache_eval_v3.json`); the low-level eval cache also moved to `census_cache_eval_v3.json`.
+  - The v2 run was halted; its partial file is kept as a record.
+- **Scope:** every MoveIt-based result since the laterals got random lengths used the mismatch (results ledger R20). The settle-and-retry stays as a harmless safety net.
+- **Checks:**
+  - `check_lateral_scene.py` 4/4 (new);
+  - `check_eval_snapshots` 7, `check_exec_retry` 9 (version expectations generalised);
+  - `check_census_cache` 9, `check_scene_purge` 7, `check_tree_fallback` 12, `check_perception_env` 30, `check_hier_baselines` 24, `check_camera_mount` 9, `check_deposit_seed` 7.

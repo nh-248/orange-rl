@@ -73,6 +73,6 @@ n_before = len(calls)
 with contextlib.redirect_stdout(io.StringIO()):
     ev.main()
 show("a second run reuses every saved result (no new evaluations)", len(calls) == n_before)
-saved = json.load(open(os.path.join(d, 'eval_curves_v2.json')))['curves']
+saved = json.load(open(os.path.join(d, f'eval_curves_v{ev.EVAL_VERSION}.json')))['curves']
 show("snapshot and v5 curves are saved for plotting", {'s0@1500', 's0@2000', 'v5b0', 'v5f0'} <= set(saved))
 print("\nALL CHECKS PASSED")

@@ -13,6 +13,7 @@ Every significant result and comparison, with its statistics, for the thesis wri
 - **From 2026-10-14 (user decision after R17):** trees 9000–9029 are VALIDATION trees, used to choose between methods. Final thesis claims use 90 fresh TEST trees (reset seeds 9100–9189), which are run only once the methods are frozen.
 - Intervals are 95% percentile bootstrap intervals over trees (20,000 resamples) unless stated.
 - All simulation results so far use GROUND-TRUTH scene knowledge (perfect sensor).
+- **2026-10-18: every MoveIt-based result before evaluation v3 used a planning scene with wrong lateral lengths (R20).** Re-measure with v3 before quoting absolute numbers.
 
 Result files are in `~/agri_ws/experiment_results/`.
 
@@ -394,6 +395,12 @@ Share of reachable fruit, in %: seen / partly visible / hidden / out of view; th
 - **Not a real-robot effect.** It comes from the simulated controller's settling. The real UR settles within tolerance.
 - **Fix proposed (2026-10-18).** Wait for the arm to settle before each new plan, and re-plan once if a trajectory is still rejected at the start. Count these as infrastructure retries, not policy failures. Then re-evaluate the rules and learned models in one set-up.
 - **Update 2026-10-18 afternoon: the settle-and-retry fix is mostly ineffective, and the main cause is different.** In the v2 run (session from 12:19), 65 of 1,651 executions were rejected, in 11 streaks; the retry rescued only 2. MoveIt's log shows that in 10 of the rejections the arm's START STATE WAS IN COLLISION. Mostly the forearm was in contact with a lateral (`col_feeder_*`), and sometimes the attached gripper box with the forearm or a branch. MoveIt's "Fix Start State In Collision" adapter then plans from a nearby collision-free state, 0.02–0.54 rad away, and execution rejects that trajectory because it does not start where the arm is. Retrying cannot help while the arm stays put; streaks of up to 16 rejections followed. The remaining rejections show the same mismatch without a logged collision. Planned fix (needs approval): before each motion, check the current state with `/check_state_validity`; if it is invalid, move the arm by a direct controller command back to the last validated configuration, then plan.
+- **ROOT CAUSE FOUND (2026-10-18 evening): a geometry bug in our code, not MoveIt.** Every lateral was added to MoveIt's planning scene at the class default length of 0.26 m (`ClusterFoliageEnv.BRANCH_LENGTH`), while Gazebo spawns each lateral at its own random length, 0.15–0.30 m (`FEEDER_LENGTH_RANGE`).
+  - *Short laterals:* MoveIt had phantom wood beyond their ends, so an arm resting in that space is "in collision" for MoveIt. That gives the start-in-collision → jiggled start → rejection chain.
+  - *Long laterals (about a quarter):* their real tips extended up to 2 cm beyond MoveIt's model, so planned paths could hit them in Gazebo.
+  - *Live confirmation:* the arm controller's state showed the shoulder held 0.087 rad (5°) short of its reference at rest in 6% of at-rest samples, i.e. the arm was physically blocked.
+  - *Fix:* laterals go to MoveIt at their own length and radius (`check_lateral_scene.py`: 396 laterals on 40 trees, identical to Gazebo). Census cache signature `|lat2`, evaluation v3.
+  - *Scope:* every MoveIt-based result since the laterals got random lengths (early October) was measured with this mismatch. Comparisons WITHIN one run share it, but absolute numbers and cross-run comparisons must be re-measured with v3 before quoting. That covers R1–R6, R9, R11, R13, R14, R17 and R19. The geometry-only results (R7, R8, R10, R12, R15, R16, R18) are unaffected.
 - **Run-to-run variation of the same rule (v2 against v1, both 30 trees):** nearest 77.1% against 80.3%, quickest 78.5% against 77.7%, easiest 74.2% against 72.6%. So the same rule moves by up to ±3 points between runs. The R14 ranking among the top rules is within this noise.
 - **Files.** `eval_v5_control.log`; move_group logs listed by session in `~/.ros/log/`.
 

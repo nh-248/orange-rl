@@ -76,6 +76,7 @@ show("only the helper sends MoveGroup goals", src.count("_move_client.send_goal_
 
 # evaluation files: v2, v1 untouched
 import orange_rl.run_hier_eval_only as ev
-show(f"evaluation writes v2 files ({ev.PARTIAL.split('/')[-1]}); v1 records (no eval_version) are ignored",
-     ev.PARTIAL.endswith("eval_baselines_partial_v2.json") and ev.META.get("eval_version") == 2)
+show(f"evaluation writes versioned files ({ev.PARTIAL.split('/')[-1]}); records of other versions are ignored",
+     ev.EVAL_VERSION >= 2 and ev.PARTIAL.endswith(f"eval_baselines_partial_v{ev.EVAL_VERSION}.json")
+     and ev.META.get("eval_version") == ev.EVAL_VERSION)
 print("\nALL CHECKS PASSED")
