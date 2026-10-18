@@ -211,3 +211,14 @@ Choose between them AFTER the foliage model exists (downward views lose more to 
   2. Perception rules (about 5 h): `run_hier_eval_only.py --perception | tee eval_perception_rules.log`. Ledger entry.
   3. Decide: finish v5 seed 1 (checkpoint 2,000, about 4 h) for two from-scratch seeds; v6r seeds 1-2 only if wanted.
   4. Before perception training: deal with the drift away from the starting policy (stop at about 2,000 decisions / choose by validation snapshots; lower learning rate as a candidate).
+
+## Resume point 2026-10-19 (set 2026-10-18 evening)
+- Running overnight: the v3 evaluation (`eval_v3/`, 13 arms, finish about 02:30). It has its own health log. Alerts so far: nearest-first trees 9005 and 9029 (arm oscillation at rest, start rejections; 0 start states in collision, so the lateral bug is gone). Nearest-first 80.0% within 214 s; the budget recalibrates to 216 s, so 214 s stays.
+- Tomorrow:
+  1. Analyse v3: redo R14 / R17 / R19 on the clean numbers, with and without the trees flagged in any arm; read the alerts and `health_moveit_per_arm.csv`. Ledger.
+  2. Investigate the oscillation (trees 9005 / 9029): does the wrist rest against a fruit collision sphere in Gazebo? Fix options: start tolerance, no Gazebo collision on fruit in the full-knowledge env.
+  3. Collect nearest-first demonstrations: `run_hier_experiments.py --collect-demos 100` (about 2-3 h, training seeds 50000+). Then `--imitation --steps 2000` overnight (v7i), and from-scratch v7 (`--steps 2000`) the next night.
+  4. Perception rules (`run_hier_eval_only.py --perception`, about 5 h) when Gazebo is free.
+  5. YOLO retraining: the user will find a labelled Roboflow orange dataset. THIS PC HAS NO GPU (CPU only, 7 GB RAM) -> train on Colab/Kaggle/lab GPU or Roboflow-hosted. Single class `orange`, unaugmented val/test, split by scene. The detection curve still needs our own tagged photos from the real mount.
+- Real rig (user): angled bracket; detection node at 848x480 for both streams; pan in the camera-to-base transform; print the colour intrinsics.
+- Later: test-set switch (trees 9100-9189) before the final tables; RQ4 real-robot time calibration; wrist-camera stage (orange + branch segmentation); thesis writing.
