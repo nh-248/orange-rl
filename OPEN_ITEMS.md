@@ -222,3 +222,11 @@ Choose between them AFTER the foliage model exists (downward views lose more to 
   5. YOLO retraining: the user will find a labelled Roboflow orange dataset. THIS PC HAS NO GPU (CPU only, 7 GB RAM) -> train on Colab/Kaggle/lab GPU or Roboflow-hosted. Single class `orange`, unaugmented val/test, split by scene. The detection curve still needs our own tagged photos from the real mount.
 - Real rig (user): angled bracket; detection node at 848x480 for both streams; pan in the camera-to-base transform; print the colour intrinsics.
 - Later: test-set switch (trees 9100-9189) before the final tables; RQ4 real-robot time calibration; wrist-camera stage (orange + branch segmentation); thesis writing.
+
+## Addendum to the 2026-10-19 resume point (set 2026-10-18 evening)
+- R21 found: the arm still makes physical contact with tree objects in Gazebo (forearm vs laterals); sustained contact makes it shake, and then start rejections follow (trees 9005, 9029). USER TO DECIDE tomorrow, both options have framework consequences:
+  A. tree visual-only in Gazebo for full-knowledge runs (MoveIt the sole collision authority; reachability unchanged; recommended);
+  B. (optionally on top) a 1-2 cm clearance padding around wood in MoveIt (more realistic; changes reachability -> another full re-run).
+- The decision is needed BEFORE the demonstration collection and the v7 training.
+- The v3 run is left to finish. Report each comparison with all trees and excluding trees flagged in any arm.
+- Colab YOLO walkthrough and licence notes were given in chat. The user will pick a CC BY (or more permissive) Roboflow dataset and record name/author/URL/version/licence.
