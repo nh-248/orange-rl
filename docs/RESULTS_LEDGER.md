@@ -32,13 +32,14 @@ Result files are in `~/agri_ws/experiment_results/`.
 | R10 | Quickest-first and easiest-first are different rules | VALID (geometry only) |
 | R11 | Planner, collision resolution and gripper roll | PROVISIONAL |
 | R12 | How often fruit block fruit (sequencing opportunity) | VALID (geometry only) |
-| R13 | Remaining plan failures are instant rejections, not timeouts | VALID (cause open) |
+| R13 | Remaining plan failures are instant rejections, not timeouts | VALID (cause found: R20) |
 | R14 | Fruit-order rules: order matters; nearest-first is the best rule; time budget 214 s | VALID, one run per rule |
 | R15 | Global-camera placement, no foliage: current mount sees 3% of reachable fruit | PROVISIONAL (no foliage, nominal field of view) |
 | R16 | Botanical foliage model: share of reachable fruit seen and detected, by mount and leaf density | PROVISIONAL (leaf parameters and detection curve not yet calibrated) |
-| R17 | Learned sequencer (seed 0) against rules, full knowledge: worse than nearest-first by 2.8 points, level with the middle rules | VALID, one training seed |
+| R17 | Learned sequencer (seed 0) against rules, full knowledge: worse than nearest-first by 2.8 points, level with the middle rules | PROVISIONAL: session confound (R20) |
 | R18 | Camera distance: at the robot base 18–48% detected; at 0.6 m with the 16:9 colour stream as good as the current 1 m mount (~75%) | PROVISIONAL (field of view nominal, foliage uncalibrated) |
-| R19 | Residual nearest-first prior (v6r seed 0): no gain over nearest-first or over v5; training drifts away from its nearest-first start (2,000: 78.3%, 3,000: 73.1%) | VALID, one training seed |
+| R19 | Residual nearest-first prior (v6r seed 0): no gain over nearest-first or over v5; training drifts away from its nearest-first start (2,000: 78.3%, 3,000: 73.1%) | PROVISIONAL: session confound (R20) |
+| R20 | Simulator artefact: MoveIt rejects 0.8–20% of executions per session because the arm has not settled (start-state deviation); same v5 model 77.6% vs 75.9% across sessions. Explains R13 | VALID (diagnostic) |
 | — | Learned sequencer against rules (RQ2), 3 seeds | PENDING |
 | — | Perception (RQ3), real robot (RQ4) | PENDING |
 
@@ -323,7 +324,7 @@ Share of reachable fruit, in %: seen / partly visible / hidden / out of view; th
 
 ## R17. Learned sequencer, seed 0, against the rules (RQ2, full knowledge)
 
-**Status: VALID, one training seed.** Ground-truth scene; low level v3 seed 0 (best model) underneath.
+**Status: PROVISIONAL (2026-10-18): session confound, see R20. The rules, this model and R19 were evaluated in sessions with different rates of a simulator artefact. Re-evaluate everything in one fixed set-up before quoting.** Ground-truth scene; low level v3 seed 0 (best model) underneath.
 
 - **Setup.** High level `hier_v5`, seed 0: 3,000 decisions, SMDP time discount, 214 s budget. Two models were evaluated greedily over the masked actions:
   - **best:** best by training reward, `hier_v5_seed0.zip`, saved 2026-10-13 23:15;
@@ -373,9 +374,30 @@ Share of reachable fruit, in %: seen / partly visible / hidden / out of view; th
 - All seven rules cleared 100% of reachable fruit with unlimited time.
 - Clearance within the calibrated 158 s ranged 58–81% across rules; on 14 fruit this is not interpretable.
 
+## R20. Simulator artefact: start-state deviation rejections, varying by session (explains R13)
+
+**Status: VALID (diagnostic).** Source: MoveIt `move_group` logs in `~/.ros/log/`.
+
+- **What happens.** Before executing, MoveIt's trajectory execution manager checks that the robot is within `allowed_start_tolerance` = 0.01 rad of the plan's first point. In Gazebo the arm sometimes has not settled from the previous motion. MoveIt then rejects the trajectory at once ("Invalid Trajectory: start point deviates from current robot state more than 0.01") with CONTROL_FAILED (−4). The env counts this as a failed attempt. These are the "instant rejections" of R13, and the −2 codes are related start-state problems.
+- **Rate by session** (rejections / executions in the move_group log):
+
+  | session | rejected / executions | rate |
+  |---|---|---|
+  | rules, Oct 12 | 145 / 4,944 | 2.9% |
+  | rules, Oct 13 | 208 / 3,026 | 6.9% |
+  | v5 training, Oct 13–14 | 560 / 10,279 | 5.4% |
+  | v5 evaluation (R17), Oct 14 | 9 / 1,082 | 0.8% |
+  | v6r training | 201 / 3,019 and 62 / 2,845 | 6.7% and 2.2% |
+  | v6r evaluation (R19), Oct 17 | 178 / 1,663 | 10.7% |
+  | v5 control re-run, Oct 18 | 90 / 453 | 19.9% |
+- **Effect on the results.** The same model (v5 best) cleared 77.6% within 214 s in the 0.8% session and 75.9% in the 19.9% session. Its failed options were 7% and 13%, and the control re-run is −4.4 (−9.9 to −0.3) from nearest. Because R14 (rules), R17 and R19 come from different sessions, their differences mix policy and session. The artefact also adds policy-independent noise to training returns.
+- **Not a real-robot effect.** It comes from the simulated controller's settling. The real UR settles within tolerance.
+- **Fix proposed (2026-10-18).** Wait for the arm to settle before each new plan, and re-plan once if a trajectory is still rejected at the start. Count these as infrastructure retries, not policy failures. Then re-evaluate the rules and learned models in one set-up.
+- **Files.** `eval_v5_control.log`; move_group logs listed by session in `~/.ros/log/`.
+
 ## R19. Learned sequencer with the residual nearest-first prior (v6r), seed 0 (RQ2, full knowledge)
 
-**Status: VALID, one training seed.** Ground-truth scene; low level v3 seed 0 underneath. Validation trees 9000–9029, the same 195 reachable fruit as R14/R17 (census cache).
+**Status: PROVISIONAL (2026-10-18): session confound, see R20.** Ground-truth scene; low level v3 seed 0 underneath. Validation trees 9000–9029, the same 195 reachable fruit as R14/R17 (census cache).
 
 - **Setup.**
   - `hier_v6r` = v5 plus a fixed residual prior: Q = network − 6.0 × distance to gripper (m). The untrained sequencer is greedy nearest-first (offline check, 50/50 states).
