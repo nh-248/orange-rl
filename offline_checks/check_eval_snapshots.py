@@ -14,7 +14,7 @@ def show(msg, cond):
 show("flags parsed: --prior -> hier_v7r models; snapshots 1500 and 2000; also hier_v5",
      ev.MODELS == 'hier_v7r' and ev.SNAPSHOTS and ev.SNAP_STEPS == {1500, 2000} and ev.ALSO == ['hier_v5'])
 
-d = tempfile.mkdtemp(); ev.OUT_DIR = d; ev.PARTIAL = os.path.join(d, 'partial.json')
+d = tempfile.mkdtemp(); ev.OUT_DIR = d; ev.RUN_DIR = d; ev.PARTIAL = os.path.join(d, 'partial.json')
 for f in ['hier_v7r_seed0.zip', 'hier_v7r_final_seed0.zip', 'hier_v5_seed0.zip', 'hier_v5_final_seed0.zip',
           'hier_v7r_snap_seed1_step1500.zip'] + [f'hier_v7r_snap_seed0_step{s}.zip' for s in (500, 1000, 1500, 2000, 2500)]:
     open(os.path.join(d, f), 'w').write('x')

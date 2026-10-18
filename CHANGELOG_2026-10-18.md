@@ -66,3 +66,22 @@ No retraining: the models are judged on equal terms. They were trained with the 
 
   More pretraining steps improve both the ranking and the values; with TD only, the values carry the usual overestimation bias.
 - **Tests updated for the v7 names:** `check_residual_prior`, `check_hier_baselines`, `check_eval_snapshots`.
+
+## Addendum 3: evaluation health monitor, own run folder, TensorBoard (user request)
+
+- **Own folder:** everything one evaluation writes goes to `experiment_results/eval_v3/` (`eval_v3_perception/`, `eval_v3_smoke/`, ...):
+  - per-tree results (`eval_baselines_partial_v3.json`) and curves;
+  - `health_per_tree.csv`, `health_moveit_per_arm.csv`, `health_alerts.txt`;
+  - a TensorBoard log in `tb/`.
+
+  The census cache stays shared in `experiment_results/census_cache_eval_v3.json`.
+- **Per tree:** `run_hier_experiments.evaluate` records what the env counted during each tree in `record["health"]`: failed plans by MoveIt code, start-state rejections, retries and give-ups, failed carries, layout rejections, fallback and wall time. It then calls `EVAL_TREE_HOOK`.
+- **`Health`** (`run_hier_eval_only.py`) writes the CSV and the TensorBoard scalars (`<arm>/clear_budget`, `failed_plans`, `start_rejected`, `retry_gave_up`, `deposit_failed`, `failed_option_frac`, `wall_s`, and `all_trees/*`).
+- **Alerts** (`[HEALTH ALERT]` on screen and in `health_alerts.txt`) are raised for:
+  - a tree with 3 or more failed plans;
+  - any start-state rejection not resolved by retrying;
+  - 2 or more failed carries;
+  - a fallback tree;
+  - 50% or more failed options.
+- **Per arm:** MoveIt's own `move_group` log is counted per arm (executions, start-state rejections, start states in collision). It alerts on any start state in collision or a rejection rate above 2%; this is the check that would have caught the lateral bug.
+- **Checks:** `check_eval_health.py` 8/8 (new); `check_eval_snapshots` 7 (now writes to a temp run folder); `check_hier_baselines` 24; `check_exec_retry` 9; `check_lateral_scene` 4; `check_imitation` 15.

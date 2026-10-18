@@ -295,6 +295,11 @@ def _easiest_first(env, mask):
                                          float(np.linalg.norm(u.oranges[i]["pos"] - tool0)))))
 
 
+# Called after every evaluated tree with its record (run_hier_eval_only.py sets it for the
+# per-tree health log / TensorBoard). None = no hook.
+EVAL_TREE_HOOK = None
+
+
 def evaluate(env, n_episodes, chooser, first=0):
     """chooser(env, obs, mask) -> action. Runs the held-out trees with reset seeds
     EVAL_SEED_BASE + first ... + first + n_episodes - 1 and returns aggregate(curves): the
@@ -303,8 +308,10 @@ def evaluate(env, n_episodes, chooser, first=0):
     curves and calling aggregate() again (run_hier_eval_only.py --trees)."""
     curves = []
     for ep in range(first, first + n_episodes):
-        obs, _ = env.reset(seed=EVAL_SEED_BASE + ep)
         u = env.unwrapped
+        stats0 = dict(getattr(u, "spawn_stats", {}))      # per-tree health = delta of these
+        t_wall = time.time()
+        obs, _ = env.reset(seed=EVAL_SEED_BASE + ep)
         n_spawn = len(u.oranges)
         n_reach = sum(1 for o in u.oranges if o.get("reachable_from_home", False))
         n_front = sum(1 for o in u.oranges if o.get("is_front", True))
@@ -334,6 +341,16 @@ def evaluate(env, n_episodes, chooser, first=0):
             retried=sum(1 for o in u.oranges if o["picked"] and o.get("was_deferred", False)),
             options=len(outcomes), taus=taus,
             outcomes={k: outcomes.count(k) for k in ("picked", "plan_fail", "contact")}))
+        # HEALTH of this tree (2026-10-18, after the lateral bug): what the env counted during
+        # it (failed plans by MoveIt code, start-state rejections and retries, failed carries,
+        # layout rejections) and whether the tree fell back to the flat cluster
+        stats1 = dict(getattr(u, "spawn_stats", {}))
+        curves[-1]["health"] = dict({k: stats1.get(k, 0) - stats0.get(k, 0) for k in stats1
+                                     if stats1.get(k, 0) != stats0.get(k, 0)},
+                                    tree_fallback=int(bool(getattr(u, "tree_fallback", False))),
+                                    wall_s=round(time.time() - t_wall, 1))
+        if EVAL_TREE_HOOK is not None:
+            EVAL_TREE_HOOK(curves[-1])
         pc = getattr(u, "percept", None)             # perception env only
         if pc is not None:
             reach = [o for o in u.oranges if o.get("reachable_from_home", False)]

@@ -31,6 +31,7 @@ Run (Gazebo + MoveIt up):
 import os
 import sys
 import json
+import time
 import numpy as np
 import rclpy
 import statistics as st
@@ -106,7 +107,10 @@ def finished_seeds(prefix):
 # was halted; its partial file is kept as a record of the bug.
 EVAL_VERSION = 3
 _V = f'_v{EVAL_VERSION}'
-PARTIAL = os.path.join(OUT_DIR, f"eval_baselines_partial{_V}{_TAG}.json")
+# Everything one evaluation writes goes to its OWN folder (2026-10-18): per-tree results,
+# curves, the per-tree health log, MoveIt-log counts per arm, alerts and a TensorBoard log.
+RUN_DIR = os.path.join(OUT_DIR, f"eval{_V}{_TAG}")
+PARTIAL = os.path.join(RUN_DIR, f"eval_baselines_partial{_V}{_TAG}.json")
 N_TREES = EVAL_EPISODES
 if '--trees' in sys.argv and not SMOKE:
     N_TREES = int(sys.argv[sys.argv.index('--trees') + 1])
@@ -133,6 +137,122 @@ def _model_key(ckpt):
     return f'model:{os.path.basename(ckpt)}:{int(os.path.getmtime(ckpt))}'
 
 
+class Health:
+    """Per-tree and per-arm health of an evaluation (after the lateral bug, results ledger
+    R20): anything that looks like an infrastructure failure rather than a policy outcome is
+    logged, sent to TensorBoard and raised as an ALERT, so a new failure mode is seen during
+    the run, not afterwards.
+      per tree (env counters, record['health']): failed plans by MoveIt code, start-state
+        rejections / retries / give-ups, failed carries, flat-cluster fallback, failed-option
+        share, clearance within the budget, wall time;
+      per arm (MoveIt's own log): executions, start-state deviation rejections,
+        start-states-in-collision."""
+    TREE_ALERTS = dict(failed_plans=3, deposit_failed=2, failed_option_frac=0.5)
+    ARM_ALERT_REJECT_RATE = 0.02
+
+    def __init__(self, run_dir):
+        os.makedirs(run_dir, exist_ok=True)
+        self.dir, self.arm, self.n = run_dir, None, 0
+        self.csv = os.path.join(run_dir, 'health_per_tree.csv')
+        self.arm_csv = os.path.join(run_dir, 'health_moveit_per_arm.csv')
+        self.alerts = os.path.join(run_dir, 'health_alerts.txt')
+        try:
+            from torch.utils.tensorboard import SummaryWriter
+            self.tb = SummaryWriter(os.path.join(run_dir, 'tb'))
+        except Exception as e:                       # never let logging stop an evaluation
+            print(f'[health] TensorBoard unavailable ({e}); CSV logs only')
+            self.tb = None
+        self._mg0 = self._moveit_counts()
+
+    @staticmethod
+    def _moveit_counts():
+        import glob
+        logs = glob.glob(os.path.expanduser('~/.ros/log/move_group_*.log'))
+        if not logs:
+            return None
+        f = max(logs, key=os.path.getmtime)
+        try:
+            txt = open(f, errors='ignore').read()
+        except OSError:
+            return None
+        return dict(file=f, executions=txt.count('Validating trajectory'),
+                    rejections=txt.count('deviates from current robot state'),
+                    start_in_collision=txt.count('Start state appears to be in collision'))
+
+    def _alert(self, msg):
+        print(f'[HEALTH ALERT] {msg}')
+        with open(self.alerts, 'a') as fh:
+            fh.write(time.strftime('%Y-%m-%d %H:%M:%S ') + msg + '\n')
+
+    def start_arm(self, arm):
+        self.arm, self._mg0 = arm, self._moveit_counts()
+
+    def tree(self, rec):
+        h = rec.get('health', {})
+        failed_plans = sum(v for k, v in h.items() if k.startswith('plan_fail_code_'))
+        fo = rec['outcomes']['plan_fail'] / max(rec['options'], 1) if 'outcomes' in rec else 0.0
+        clear = (sum(t <= TIME_BUDGET_S for t in rec['reach_times']) / rec['n_reach']
+                 if rec['n_reach'] and TIME_BUDGET_S else float('nan'))
+        row = dict(arm=self.arm, seed=rec['seed'], n_reach=rec['n_reach'], picked=len(rec['all_times']),
+                   clear_budget=round(clear, 3), failed_plans=failed_plans,
+                   start_rejected=h.get('exec_start_rejected', 0),
+                   retry_ok=h.get('exec_start_retry_ok', 0), retry_gave_up=h.get('exec_start_retry_gave_up', 0),
+                   deposit_failed=h.get('deposit_failed', 0), tree_fallback=h.get('tree_fallback', 0),
+                   failed_option_frac=round(fo, 3), wall_s=h.get('wall_s', 0),
+                   counters=json.dumps({k: v for k, v in h.items() if k not in ('wall_s',)}))
+        new = not os.path.exists(self.csv)
+        import csv
+        with open(self.csv, 'a', newline='') as fh:
+            w = csv.DictWriter(fh, fieldnames=list(row))
+            if new:
+                w.writeheader()
+            w.writerow(row)
+        self.n += 1
+        if self.tb is not None:
+            for k in ('clear_budget', 'failed_plans', 'start_rejected', 'retry_gave_up', 'deposit_failed',
+                      'failed_option_frac', 'wall_s'):
+                self.tb.add_scalar(f'{self.arm}/{k}', row[k], rec['seed'] - 9000)
+                self.tb.add_scalar(f'all_trees/{k}', row[k], self.n)
+            self.tb.flush()
+        bad = []
+        if failed_plans >= self.TREE_ALERTS['failed_plans']:
+            bad.append(f'{failed_plans} failed plans {json.loads(row["counters"])}')
+        if row['retry_gave_up']:
+            bad.append(f'{row["retry_gave_up"]} start-state rejection(s) not resolved by retrying')
+        if row['deposit_failed'] >= self.TREE_ALERTS['deposit_failed']:
+            bad.append(f'{row["deposit_failed"]} failed carries')
+        if row['tree_fallback']:
+            bad.append('flat-cluster FALLBACK (not a tree)')
+        if fo >= self.TREE_ALERTS['failed_option_frac'] and rec.get('options', 0) >= 4:
+            bad.append(f'{100 * fo:.0f}% of options failed')
+        if bad:
+            self._alert(f'{self.arm} tree {rec["seed"]}: ' + '; '.join(bad))
+
+    def end_arm(self):
+        m1 = self._moveit_counts()
+        if not (self._mg0 and m1) or m1['file'] != self._mg0['file']:
+            return
+        d = {k: m1[k] - self._mg0[k] for k in ('executions', 'rejections', 'start_in_collision')}
+        rate = d['rejections'] / max(d['executions'], 1)
+        new = not os.path.exists(self.arm_csv)
+        with open(self.arm_csv, 'a') as fh:
+            if new:
+                fh.write('arm,executions,start_rejections,start_in_collision,rejection_rate\n')
+            fh.write(f"{self.arm},{d['executions']},{d['rejections']},{d['start_in_collision']},{rate:.4f}\n")
+        if self.tb is not None:
+            self.tb.add_text('moveit_per_arm', f"{self.arm}: {d}", self.n)
+            self.tb.flush()
+        print(f'  [health] {self.arm}: MoveIt executions {d["executions"]}, start rejections '
+              f'{d["rejections"]} ({100 * rate:.1f}%), start states in collision {d["start_in_collision"]}')
+        if d['start_in_collision'] or rate > self.ARM_ALERT_REJECT_RATE:
+            self._alert(f'{self.arm}: MoveIt log shows {d["rejections"]} start rejections '
+                        f'({100 * rate:.1f}% of {d["executions"]}) and {d["start_in_collision"]} start states '
+                        f'in collision -- check ~/.ros/log/move_group_*.log')
+
+
+HEALTH = None
+
+
 def run_arm(env, name, chooser, have):
     """Evaluate `chooser` on the trees this arm does not have yet (have = its records so
     far, trees 0 .. len(have)-1), pool, and return the summary over the first N_TREES."""
@@ -140,7 +260,11 @@ def run_arm(env, name, chooser, have):
     if done < N_TREES:
         if done:
             print(f'  [{name}: reusing trees 0-{done - 1}, running {done}-{N_TREES - 1}]')
+        if HEALTH is not None:
+            HEALTH.start_arm(name)
         new = evaluate(env, N_TREES - done, chooser, first=done)['curves']
+        if HEALTH is not None:
+            HEALTH.end_arm()
         have[name] = have.get(name, []) + new
         with open(PARTIAL, 'w') as fh:                  # finished arm -> safe on disk
             json.dump({'meta': META, 'arms': {a: aggregate(c) for a, c in have.items()}}, fh)
@@ -148,8 +272,15 @@ def run_arm(env, name, chooser, have):
 
 
 def main():
+    global HEALTH
     if not rclpy.ok():
         rclpy.init()
+    os.makedirs(RUN_DIR, exist_ok=True)
+    HEALTH = Health(RUN_DIR)
+    import orange_rl.run_hier_experiments as _rh
+    _rh.EVAL_TREE_HOOK = HEALTH.tree                  # per-tree health log + TensorBoard
+    print(f'[eval] everything from this run goes to {RUN_DIR} '
+          f'(TensorBoard: tensorboard --logdir {os.path.join(RUN_DIR, "tb")})')
     ll_model = load_low_level(LOW_LEVEL_CKPT)
     # ONE env for everything: evaluate() resets on FIXED eval seeds (EVAL_SEED_BASE),
     # so the make_env seed is irrelevant -- all arms see the same held-out trees.
@@ -315,11 +446,14 @@ def main():
                   f"{(d > 0).sum()}/{(d < 0).sum()}/{(d == 0).sum()}")
 
     # save all curves for plotting / re-calibration
-    out = os.path.join(OUT_DIR, f"eval_curves{_V}{_TAG}.json")
+    out = os.path.join(RUN_DIR, f"eval_curves{_V}{_TAG}.json")
     with open(out, 'w') as fh:
         json.dump({'budget_s': T, 'calibration': cal,
                    'curves': {**heur, **learned_curves}}, fh)
     print(f'curves saved to {out}')
+    n_alerts = sum(1 for _ in open(HEALTH.alerts)) if os.path.exists(HEALTH.alerts) else 0
+    print(f'health: {HEALTH.n} trees logged to {HEALTH.csv}; MoveIt counts per arm in '
+          f'{HEALTH.arm_csv}; {n_alerts} ALERT(S)' + (f' -> read {HEALTH.alerts}' if n_alerts else ''))
 
 
 if __name__ == '__main__':
