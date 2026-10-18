@@ -42,3 +42,27 @@ No retraining: the models are judged on equal terms. They were trained with the 
   - `check_lateral_scene.py` 4/4 (new);
   - `check_eval_snapshots` 7, `check_exec_retry` 9 (version expectations generalised);
   - `check_census_cache` 9, `check_scene_purge` 7, `check_tree_fallback` 12, `check_perception_env` 30, `check_hier_baselines` 24, `check_camera_mount` 9, `check_deposit_seed` 7.
+
+## Addendum 2: imitation start for the high level (user decision)
+
+- **`orange_rl/imitation.py`** (DQfD-style, Hester et al. 2018):
+  - `collect_demos`: nearest-first plays training trees and stores full transitions. It is resumable.
+  - `dqfd_pretrain`: masked Double-DQN TD loss plus a margin loss, with DQfD's 0.8 scaled to our reward, i.e. 8.0. Margin-only augmentation (`subset_rule`): each demo state with a random subset of fruit hidden, labelled with nearest-first's choice.
+  - `demos_into_buffer`: the demos stay in the replay memory during fine-tuning.
+- **Trainer** (`run_hier_experiments.py`):
+  - `--collect-demos N`: training seeds 50,000+, never validation or test trees; output `demos_nearest_v7.npz`.
+  - `--imitation`: pretrain 6,000 steps, then fine-tune. Exploration starts at 0.2, not 1.0, because the pretrained policy is already competent. The pretrained model is saved as snapshot step 0.
+  - `--steps N`.
+- **New names:** models trained after the lateral fix are `hier_v7` (from scratch), `hier_v7r` (prior), `hier_v7i` (imitation), with suffix `p` for perception. v5/v6r stay old-environment models (reach them with `--models` / `--also`).
+- **Offline evidence** (synthetic set env, `check_imitation.py` 15/15):
+
+  | setting | copies nearest-first (seen states) | on unseen trees | Q vs actual returns |
+  |---|---|---|---|
+  | ~700 demonstrations, 6,000 pretraining steps | 99% | 93% | correlation 0.94, mean error 19% |
+  | ~200 demonstrations | — | 88% | — |
+  | ~730 demonstrations | — | 95% | — |
+  | TD only, no margin | 78% | — | mean error 42% |
+  | TD + margin | — | — | mean error 32% (3,000 steps), 19% (6,000 steps) |
+
+  More pretraining steps improve both the ranking and the values; with TD only, the values carry the usual overestimation bias.
+- **Tests updated for the v7 names:** `check_residual_prior`, `check_hier_baselines`, `check_eval_snapshots`.

@@ -41,8 +41,8 @@ class SetEnv(gym.Env):
 
 # 1. trainer switch and names
 show(f"--prior -> its own names: {rh.MODEL_PREFIX}, {rh.CSV_NAME}, {os.path.basename(rh.TB_DIR)}",
-     rh.MODEL_PREFIX == 'hier_v6r' and rh.CSV_NAME == 'results_hier_v6r.csv'
-     and rh.TB_DIR.endswith('tb_hier_v6r'))
+     rh.MODEL_PREFIX == 'hier_v7r' and rh.CSV_NAME == 'results_hier_v7r.csv'
+     and rh.TB_DIR.endswith('tb_hier_v7r'))   # v7 = fixed env (2026-10-18)
 stub = types.SimpleNamespace(unwrapped=types.SimpleNamespace(N_MAX_FRUIT=N, HL_FEATURES=F,
                                                              HL_DIST_INDEX=DI))
 kw = rh.make_policy_kwargs(stub)

@@ -43,9 +43,9 @@ show(f"random floor: only selectable fruit, both get chosen ({sorted(set(picks))
 # 2. configuration: low level v3, v5 names (obsolete Sept models / CSVs never picked up)
 show(f"frozen low level = {os.path.basename(rh.LOW_LEVEL_CKPT)}",
      os.path.basename(rh.LOW_LEVEL_CKPT) == "lowlevel_v3_lambda0.0_seed0")
-show(f"v5 names: models {rh.MODEL_PREFIX}_seed<N>.zip, {rh.CSV_NAME}, {os.path.basename(rh.TB_DIR)}",
-     rh.MODEL_PREFIX == "hier_v5" and rh.CSV_NAME == "results_hier_v5.csv"
-     and rh.TB_DIR.endswith("tb_hier_v5"))
+show(f"v7 names (fixed env, 2026-10-18): models {rh.MODEL_PREFIX}_seed<N>.zip, {rh.CSV_NAME}, {os.path.basename(rh.TB_DIR)}",
+     rh.MODEL_PREFIX == "hier_v7" and rh.CSV_NAME == "results_hier_v7.csv"
+     and rh.TB_DIR.endswith("tb_hier_v7"))
 show(f"time budget fixed at the calibrated value: {rh.TIME_BUDGET_S} s", rh.TIME_BUDGET_S == 214.0)
 
 # 3. calibration ignores the floor arm even if it were (absurdly) the fastest

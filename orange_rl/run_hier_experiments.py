@@ -58,11 +58,28 @@ PRIOR = '--prior' in sys.argv
 # Departing from nearest-first to a fruit 0.56 m further (the median nearest-to-farthest
 # spread) then needs a learned advantage of ~3.4, about two delayed picks.
 PRIOR_WEIGHT = 6.0
+# --imitation: start from nearest-first by IMITATION (imitation.py, DQfD-style; user decision
+# 2026-10-18): pretrain on nearest-first demonstrations (TD + margin loss), keep the demos in
+# the replay memory, then fine-tune as usual. Every parameter stays learnable.
+# --collect-demos N: only collect N nearest-first demonstration trees (training seeds
+# DEMO_SEED_BASE.., never the validation 9000-9029 or test 9100-9189 trees) and exit.
+IMITATION = '--imitation' in sys.argv
+COLLECT_DEMOS = int(sys.argv[sys.argv.index('--collect-demos') + 1]) if '--collect-demos' in sys.argv else 0
+DEMO_SEED_BASE = 50_000
+# margin: DQfD's 0.8 for rewards of size 1, scaled to our PICK_REWARD of 10
+IMITATION_PRETRAIN = dict(steps=6000, batch_size=32, margin=0.8 * ClusterFullTreeHierEnv.PICK_REWARD,
+                          lam=1.0, target_every=500)
+# a pretrained sequencer is already competent: exploring from fully random (1.0) would fill
+# the memory with random-order experience, so it starts at 0.2 (decays to 0.05 as usual)
+IMITATION_EXPLORATION_START = 0.2
+assert not (PRIOR and IMITATION), "--prior and --imitation are alternatives"
 
 # ─────────────────────────── CONFIG ───────────────────────────
 SEEDS            = [0, 1, 2]
 FIXED_GAMMA      = 0.95
-TOTAL_TIMESTEPS  = 3_000        # 3k: fits before the ~3344-step Gazebo wedge at 20 fruit
+TOTAL_TIMESTEPS  = (int(sys.argv[sys.argv.index('--steps') + 1]) if '--steps' in sys.argv
+                    else 3_000)  # --steps N overrides
+                                # 3k: fits before the ~3344-step Gazebo wedge at 20 fruit
                                 # (5k can't finish a seed; denser env leaks memory ~3x faster).
                                 # Restart Gazebo per seed. For a true 5k, add checkpoint-resume.
 EVAL_EPISODES    = 30
@@ -113,12 +130,14 @@ def make_policy_kwargs(env):
         kw.update(prior_weight=PRIOR_WEIGHT, prior_index=u.HL_DIST_INDEX)
     return kw
 
-MODEL_PREFIX = 'hier_v5'                  # saved models: <prefix>_seed<N>.zip
-if PRIOR or PERCEPTION:                   # 'r' = residual prior, 'p' = trained under
-    _v = ('hier_v6r' if PRIOR else 'hier_v5') + ('p' if PERCEPTION else '')   # perception
-    MODEL_PREFIX = _v
-    CSV_NAME, JSON_NAME = f'results_{_v}.csv', f'results_{_v}.json'
-    TB_DIR = os.path.join(OUT_DIR, f'tb_{_v}')
+# v7 = models trained AFTER the lateral-geometry fix (2026-10-18, results ledger R20).
+# hier_v5 (from scratch) and hier_v6r (residual prior) were trained in the old env; reach them
+# with --models / --also. Suffixes: 'r' residual prior, 'i' imitation, 'p' under perception.
+_v = 'hier_v7' + ('r' if PRIOR else '') + ('i' if IMITATION else '') + ('p' if PERCEPTION else '')
+MODEL_PREFIX = _v                         # saved models: <prefix>_seed<N>.zip
+CSV_NAME, JSON_NAME = f'results_{_v}.csv', f'results_{_v}.json'
+TB_DIR = os.path.join(OUT_DIR, f'tb_{_v}')
+DEMO_FILE = os.path.join(OUT_DIR, 'demos_nearest_v7.npz')
 
 # PER-TREE TIME BUDGET (modelled seconds). None until calibrated: run
 # run_hier_eval_only.py (baselines, no budget) -> it prints the budget at which the
@@ -159,7 +178,7 @@ if SMOKE:
     TOTAL_TIMESTEPS = 60
     EVAL_EPISODES = 3
     HYPERPARAMS['learning_starts'] = 20   # so gradient updates ACTUALLY fire in smoke
-    _p = ('r' if PRIOR else '') + ('p' if PERCEPTION else '')
+    _p = ('r' if PRIOR else '') + ('i' if IMITATION else '') + ('p' if PERCEPTION else '')
     CSV_NAME = f'results_hier_smoke{_p}.csv'   # isolate smoke -> never poisons the real run's resume
     JSON_NAME = f'results_hier_smoke{_p}.json'
     TB_DIR = os.path.join(OUT_DIR, f'tb_hier_smoke{_p}')
@@ -435,6 +454,15 @@ def main():
     if not rclpy.ok():
         rclpy.init()
     ll_model = load_low_level(LOW_LEVEL_CKPT)
+    if COLLECT_DEMOS:
+        from orange_rl.imitation import collect_demos
+        env = make_env(DEMO_SEED_BASE, ll_model)
+        d = collect_demos(env, _nearest_first, range(DEMO_SEED_BASE, DEMO_SEED_BASE + COLLECT_DEMOS),
+                          DEMO_FILE)
+        print(f'DEMOS DONE: {len(d["act"])} nearest-first decisions on {len(set(d["seed"].tolist()))} '
+              f'training trees -> {DEMO_FILE}')
+        env.close()
+        return
     # seeds with a final train-marker row; a smoke run ALWAYS trains fresh (an old smoke
     # CSV would otherwise mark seed 0 done and silently skip training)
     done = set() if SMOKE else load_completed()
@@ -484,9 +512,27 @@ def main():
             print(f'===== TRAIN seed={seed} (fresh) =====')
             # gamma here is only the FALLBACK for transitions without info["discount"];
             # the hier env supplies gamma^(dt/T0) per option (SMDP time discount).
+            hp = dict(HYPERPARAMS)
+            if IMITATION:
+                hp['exploration_initial_eps'] = IMITATION_EXPLORATION_START
             model = SequencerDDQN(SetDQNPolicy, env, gamma=FIXED_GAMMA, seed=seed,
                                   tensorboard_log=TB_DIR,
-                                  policy_kwargs=make_policy_kwargs(env), **HYPERPARAMS)
+                                  policy_kwargs=make_policy_kwargs(env), **hp)
+            if IMITATION:
+                from orange_rl.imitation import load_demos, dqfd_pretrain, demos_into_buffer
+                if not os.path.exists(DEMO_FILE):
+                    raise FileNotFoundError(f'{DEMO_FILE}: run with --collect-demos N first')
+                demos = load_demos(DEMO_FILE)
+                u = env.unwrapped
+                st = dqfd_pretrain(model, demos, seed=seed, subset_rule=(u.HL_FEATURES, u.HL_DIST_INDEX),
+                                   **IMITATION_PRETRAIN)
+                n_in = demos_into_buffer(model, demos)
+                print(f'[imitation] pretrained on {st["transitions"]} demonstrations: agreement with '
+                      f'nearest-first {st["agreement_before"]:.2f} -> {st["agreement_after"]:.2f}; '
+                      f'{n_in} demos kept in the replay memory')
+                with open(os.path.join(OUT_DIR, f'{MODEL_PREFIX}_pretrain_seed{seed}.json'), 'w') as fh:
+                    json.dump(st, fh, indent=1)
+                model.save(os.path.join(OUT_DIR, f'{MODEL_PREFIX}_snap_seed{seed}_step0.zip'))
             model.learn(total_timesteps=TOTAL_TIMESTEPS,
                         tb_log_name=f'seed{seed}', callback=cb)
         train_s = time.time() - t0
