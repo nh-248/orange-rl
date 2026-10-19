@@ -51,6 +51,9 @@ No paper was found that does all of the following together:
 | Invalid-action masking | Huang & Ontañón, "A Closer Look at Invalid Action Masking in Policy Gradient Algorithms", FLAIRS 35, 2022 (arXiv 2006.14171) | arXiv; FLAIRS proceedings. Note: it analyses POLICY-GRADIENT methods, so cite it for masking in general, not for masked Q-learning targets. |
 | Set networks | Zaheer et al., "Deep Sets", NeurIPS 2017 | NeurIPS proceedings |
 | Set networks in value-based RL | Huegle et al., "Dynamic Input for Deep Reinforcement Learning in Autonomous Driving" (DeepSet-Q), arXiv 1907.10994; Karch et al., "Deep Sets for Generalization in RL", arXiv 2003.09443 | arXiv |
+| Learning from demonstrations (the imitation start of the sequencer) | Hester, Vecerik, Pietquin, Lanctot, Schaul, Piot, Horgan, Quan, Sendonaris, Osband, Dulac-Arnold, Agapiou, Leibo & Gruslys, "Deep Q-learning from Demonstrations", AAAI 2018 (arXiv 1704.03732) | arXiv v4 PDF; methods and hyperparameter appendix READ IN FULL 2026-10-19. Differences from our use are listed under "DQfD and our imitation start" below. |
+| Large-margin loss used by DQfD | Piot, Geist & Pietquin, "Boosted Bellman residual minimization handling expert demonstrations", ECML-PKDD 2014 | cited by DQfD as the source of the margin loss; not yet looked up |
+| Prioritised experience replay (the one DQfD component we leave out) | Schaul, Quan, Antonoglou & Silver, "Prioritized Experience Replay", ICLR 2016 (arXiv 1511.05952) | cited by DQfD; not yet looked up |
 | Sampling-based planning | Kuffner & LaValle, "RRT-Connect: An efficient approach to single-query path planning", ICRA 2000, 995–1001 | Illinois Experts; UU PDF |
 | Harvesting-robot reviews | Bac, van Henten, Hemming & Edan, "Harvesting Robots for High-value Crops: State-of-the-art Review and Challenges Ahead", J. Field Robotics, 2014. Zhou, Wang, Au, Kang & Chen, "Intelligent robots for fruit harvesting: recent developments and future challenges", Precision Agriculture, 2022 | BGU repository; Springer |
 | Related problem outside agriculture | Kurenkov et al., "Visuomotor Mechanical Search: Learning to Retrieve Target Objects in Clutter", arXiv 2008.06073 | arXiv |
@@ -59,6 +62,35 @@ Useful figures from Bac et al. 2014 for the introduction (check them in the pape
 - average harvest success 66%;
 - average cycle time 33 s;
 - none of 50 reviewed robots commercialised.
+
+### DQfD and our imitation start: what we take and how we differ (for the Methods chapter)
+
+All DQfD values below are from the paper (arXiv 1704.03732v4, Algorithm 1 and Supplementary Material).
+
+**What we take from DQfD:**
+- pretraining on demonstrations only, before any interaction;
+- the combined TD + large-margin loss, `J_E = max_a [Q(s,a) + l(a_E,a)] − Q(s,a_E)`;
+- demonstrations kept permanently in the replay memory;
+- the margin loss applied to demonstration samples during interaction as well, and not to self-generated data;
+- the margin loss with the same weight in both phases (`λ2 = 1.0`).
+
+| aspect | DQfD (Hester et al. 2018) | our imitation start (2026-10-19) |
+|---|---|---|
+| task | Atari (42 games), pixel input, 18 actions per step | high-level fruit sequencer: each action is an option (harvest fruit i via the frozen low-level policy); per-fruit feature sets; illegal fruit masked |
+| demonstrator | a human player; 5,574 to 75,472 transitions per game | a hand-designed rule (nearest-first) playing 100 training trees, about 700 transitions; more can be generated on demand |
+| losses | 1-step double-Q + n-step double-Q (n = 10, λ1 = 1.0) + large margin (λ2 = 1.0) + L2 regularisation (λ3 = 1e-5) | 1-step masked, SMDP-discounted double-Q + large margin (λ = 1.0). **No n-step loss, no L2 term.** |
+| margin | l = 0.8 (rewards log-scaled: r = sign(r) log(1+\|r\|)) | l = 8.0, i.e. DQfD's 0.8 scaled to our reward of 10 per pick, which is not log-transformed |
+| max in the margin loss | over all actions | over the **legal** actions only (masking) |
+| extra ranking examples | none | each demonstrated state also yields margin-only examples with a random subset of fruit hidden, labelled by the rule (possible because the expert is a known rule) |
+| pretraining length | 750,000 mini-batch updates | 6,000 updates |
+| replay sampling | proportional **prioritised** replay (α = 0.4, β0 = 0.6), with a demonstration bonus (ε_d = 1.0 vs ε_a = 0.001) so demonstrations are sampled more often | **uniform** sampling, no demonstration bonus: the share of demonstrations in a batch is their share of the memory, so it falls as the agent's own data grows |
+| demonstration storage | never overwritten | the same in effect: the demonstrations sit at the start of a 5,000-transition memory that a 2,500-decision run never fills |
+| exploration during interaction | ε-greedy, ε = 0.01 | ε-greedy from 0.2 down to 0.05 over the first 30% of training |
+| target network update | every 10,000 steps | every 500 decisions |
+| network | dueling convolutional network | Deep Sets set network over fruit (no dueling head) |
+| discount | γ = 0.99 per step | 0.95 per 10 s of modelled robot time (SMDP, varying option durations) |
+
+**Main consequence of uniform sampling.** In DQfD the demonstration bonus keeps demonstrations a large, roughly steady share of every batch, so the margin's pull stays strong throughout. In ours their share falls from 100% at the start towards roughly 20% by decision 2,500 (about 700 of 3,200 stored transitions), so the pull weakens over training. This is a deliberate simplification: no other run in the thesis uses prioritised replay, which keeps the from-scratch / prior / imitation comparison clean. It should be stated as a difference from DQfD and as a possible extension.
 
 ## 3. Still to do
 
@@ -69,6 +101,8 @@ Useful figures from Bac et al. 2014 for the introduction (check them in the pape
 - [ ] Masked Q-learning targets: find a reference that treats masking in VALUE-based methods.
 
 ## Sources
+
+- https://arxiv.org/abs/1704.03732 (Hester et al., Deep Q-learning from Demonstrations, AAAI 2018; PDF read 2026-10-19)
 
 - https://arxiv.org/abs/2303.00460 (Li, Xie, Xiong & Feng 2023)
 - https://doi.org/10.3390/horticulturae11010088 (multi-arm, multiple constraints, 2025; not read)

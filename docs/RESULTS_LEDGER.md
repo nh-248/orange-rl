@@ -50,6 +50,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R20 | 2026-10-18 | env-v1 → v3 | CURRENT (diagnostic) | the lateral bug |
 | R21 | 2026-10-18 | env-v3 | CURRENT (diagnostic) | Gazebo contact |
 | **R22** | **2026-10-18/19** | **env-v3** | **CURRENT** | rules, v5, v6r re-measured; files in `experiment_results/eval_v3/` |
+| R23 | 2026-10-19 | env-v3 (census only) | CURRENT | wood margin cost; `experiment_results/wood_margin_study.json` |
 
 **Rule from now on:** every entry states its measurement date, environment version, result folder and code commit. Each evaluation writes to its own folder (`experiment_results/eval_v<N>[_perception|_smoke]/`), never over an older one.
 
@@ -79,6 +80,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R20 | Simulator artefact: MoveIt rejects 0.8–20% of executions per session because the arm has not settled (start-state deviation); same v5 model 77.6% vs 75.9% across sessions. Explains R13 | VALID (diagnostic) |
 | R21 | After the lateral fix: the arm still makes physical contact with tree objects in Gazebo (mostly forearm vs laterals) on many trees; sustained contact makes it shake and causes start rejections on a few trees (9005, 9029) | VALID (diagnostic) |
 | R22 | v3 re-measurement (lateral fix, one session): nearest-first still the best rule (80.0%); v6r best = nearest (+0.5) and BEATS v5 best (+4.5, +1.4 to +7.6); learned models drift after decision 2,000 | VALID, one training seed each; robust to excluding the 5 flagged trees |
+| R23 | Cost of a wood clearance margin in MoveIt: 0.5 cm none measurable; 1 cm about 1 fruit of 194 and 3% of approach poses | VALID (census, one run) |
 | — | Learned sequencer against rules (RQ2), 3 seeds | PENDING |
 | — | Perception (RQ3), real robot (RQ4) | PENDING |
 
@@ -412,6 +414,22 @@ Share of reachable fruit, in %: seen / partly visible / hidden / out of view; th
 - 25 trees, 0 fallbacks; carries 111 ok / 1 failed.
 - All seven rules cleared 100% of reachable fruit with unlimited time.
 - Clearance within the calibrated 158 s ranged 58–81% across rules; on 14 fruit this is not interpretable.
+
+## R23. What a clearance margin around the wood costs in reachability
+
+**Status: VALID (census, one run).** Measured 2026-10-19 with `orange_rl/measure_wood_margin.py` on the 30 validation trees. Each tree was built once; the census (IK in MoveIt's scene + wood-clear corridor) was then re-run on that same tree with the wood inflated in MoveIt by the margin (radius + m, length + 2m). Fruit and Gazebo unchanged. Code: commit 23ae68a. File: `experiment_results/wood_margin_study.json`.
+
+| margin | reachable fruit | fruit lost | IK-feasible approach poses | trees with home pose in collision |
+|---|---|---|---|---|
+| 0 | 194 | — | 1,206 | 0 |
+| 0.5 cm | 195 | 0 | 1,190 (98.7%) | 0 |
+| 1.0 cm | 193 | 1 (tree 9007, fruit 13) | 1,167 (96.8%) | 0 |
+
+- **Noise level.**
+  - The census has run-to-run noise from MoveIt's random IK restarts (R8: ±1 fruit). Here it shows as one fruit GAINED at 0.5 cm (tree 9008) and pose counts that rise with the margin on two trees (9007: 39 → 43, 9008: 47 → 49), which inflating obstacles cannot cause.
+  - So 0.5 cm has no measurable cost.
+  - 1 cm costs about 1 fruit in 194 (within noise) and about 3% of approach poses: 17 of 30 trees lose some poses, at most 8 on one tree.
+- **Reading.** A 1 cm clearance around rigid wood is cheap in reachability. The thesis can therefore require that plans keep at least 1 cm from wood, as one would for the physical robot, without materially changing the task.
 
 ## R22. Re-measurement of rules, v5 and v6r in one fixed set-up (evaluation v3)
 
