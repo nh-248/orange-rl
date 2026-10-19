@@ -35,7 +35,7 @@ from stable_baselines3.common.callbacks import CallbackList
 from orange_rl.training_callbacks import ResumeCheckpoint, SaveBestModel, SequencerLogger
 
 from orange_rl.cluster_full_tree_hier_env import ClusterFullTreeHierEnv
-from orange_rl.masked_dqn import MaskedDQN, SequencerDDQN, SMDPMaskedReplayBuffer
+from orange_rl.masked_dqn import MaskedDQN, SequencerDDQN, SequencerDQfD, SMDPMaskedReplayBuffer
 from orange_rl.set_policy import SetDQNPolicy
 
 SMOKE = '--smoke' in sys.argv
@@ -515,7 +515,10 @@ def main():
         t0 = time.time()
 
         if os.path.exists(ckpt_file):
-            model = SequencerDDQN.load(ckpt_stem, env=env, tensorboard_log=TB_DIR)
+            # imitation runs fine-tune with DQfD's margin loss on the demos (SequencerDQfD);
+            # n_demos / demo_masks are restored with the model, the demos with the buffer
+            Algo = SequencerDQfD if IMITATION else SequencerDDQN
+            model = Algo.load(ckpt_stem, env=env, tensorboard_log=TB_DIR)
             if os.path.exists(buf_file):
                 try:
                     model.load_replay_buffer(buf_stem)
@@ -534,9 +537,9 @@ def main():
             hp = dict(HYPERPARAMS)
             if IMITATION:
                 hp['exploration_initial_eps'] = IMITATION_EXPLORATION_START
-            model = SequencerDDQN(SetDQNPolicy, env, gamma=FIXED_GAMMA, seed=seed,
-                                  tensorboard_log=TB_DIR,
-                                  policy_kwargs=make_policy_kwargs(env), **hp)
+            Algo = SequencerDQfD if IMITATION else SequencerDDQN
+            model = Algo(SetDQNPolicy, env, gamma=FIXED_GAMMA, seed=seed,
+                         tensorboard_log=TB_DIR, policy_kwargs=make_policy_kwargs(env), **hp)
             if IMITATION:
                 from orange_rl.imitation import load_demos, dqfd_pretrain, demos_into_buffer
                 if not os.path.exists(DEMO_FILE):
@@ -546,6 +549,11 @@ def main():
                 st = dqfd_pretrain(model, demos, seed=seed, subset_rule=(u.HL_FEATURES, u.HL_DIST_INDEX),
                                    **IMITATION_PRETRAIN)
                 n_in = demos_into_buffer(model, demos)
+                # DQfD phase 2: the margin loss stays on for the demos during fine-tuning,
+                # same margin and weight as pretraining
+                model.n_demos, model.demo_masks = n_in, demos["mask"].astype(bool)
+                model.demo_margin = IMITATION_PRETRAIN['margin']
+                model.demo_lambda = IMITATION_PRETRAIN['lam']
                 print(f'[imitation] pretrained on {st["transitions"]} demonstrations: agreement with '
                       f'nearest-first {st["agreement_before"]:.2f} -> {st["agreement_after"]:.2f}; '
                       f'{n_in} demos kept in the replay memory')

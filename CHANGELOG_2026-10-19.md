@@ -9,3 +9,12 @@
 - **`orange_rl/measure_wood_margin.py`:** re-runs the census on each validation tree with margins 0 / 0.5 / 1 cm (same tree; MoveIt needed) and reports reachable fruit, IK-feasible poses and home-pose collisions. Output `wood_margin_study.json`.
 - **Results ledger:** dated results index (measured date, environment version, use / obsolete).
 - **Checks:** `check_wood_margin.py` 7/7 (new); `check_lateral_scene` 4, `check_camera_mount` 9, `check_scene_purge` 7, `check_snapshots` 5, `check_census_cache` 9.
+
+## Addendum 1: DQfD phase 2 for the imitation variant (user approved)
+
+- **`masked_dqn.SequencerDQfD`** (subclass of `SequencerDDQN`): during fine-tuning, every batch gets the masked Double-DQN TD loss on all samples. The demonstration samples in the batch (replay indices 0 .. n_demos-1, never overwritten because the memory is never full) also get DQfD's large-margin loss, summed over the batch and divided by the batch size, with the same margin (8.0) and weight (1.0) as pretraining. The loss is zero for the agent's own data, so its pull weakens as the agent's experience grows. Sampling is uniform (DQfD used prioritised replay).
+- **Logging:** `train/demo_margin_loss`, `train/demo_fraction`.
+- **Refactor:** `MaskedDQN._ddqn_target()` now holds the target computation, shared with `SequencerDQfD`; the result is unchanged (`check_learner_fixes` 3: max |target - hand-computed| = 0).
+- **Trainer:** `--imitation` uses `SequencerDQfD` for fresh and resumed runs and sets `n_demos` / `demo_masks` / margin / weight after loading the demos; these survive save/load.
+- **Offline evidence (synthetic env):** after 1,500 decisions of fine-tuning from the same pretrained network, agreement with nearest-first on unseen trees was DQfD 0.93–0.94 against plain DDQN 0.88–0.89.
+- **Checks:** `check_dqfd_finetune.py` 7/7 (new); `check_learner_fixes` 5/5; `check_imitation` 15; `check_residual_prior` 11; `check_hier_baselines`, `check_eval_snapshots`, `check_snapshots`, `check_exec_retry` pass.

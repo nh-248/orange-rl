@@ -136,30 +136,7 @@ class MaskedDQN(DQN):
         for _ in range(gradient_steps):
             replay_data = self.replay_buffer.sample(
                 batch_size, env=self._vec_normalize_env)
-
-            with torch.no_grad():
-                # DOUBLE DQN: online net SELECTS the next action, target net EVALUATES it
-                next_q_online = self.q_net(replay_data.next_observations)
-                next_masks = getattr(replay_data, "next_masks", None)
-                if next_masks is not None:
-                    # MASKED target: select only among LEGAL next actions
-                    next_masks = next_masks.bool()
-                    next_q_online = next_q_online.masked_fill(~next_masks, -1e9)
-                next_actions = next_q_online.argmax(dim=1, keepdim=True)
-                next_q_values = self.q_net_target(
-                    replay_data.next_observations).gather(1, next_actions)
-                if next_masks is not None:
-                    # no legal next action (episode over) -> bootstrap value 0
-                    next_q_values = next_q_values * next_masks.any(dim=1, keepdim=True)
-                # SMDP discount: gamma^(dt/T0) per transition when the env provides it
-                discounts = getattr(replay_data, "discounts", None)
-                if discounts is None:
-                    gamma = self.gamma
-                else:
-                    gamma = torch.where(torch.isnan(discounts),
-                                        torch.full_like(discounts, self.gamma), discounts)
-                target_q_values = replay_data.rewards + \
-                    (1 - replay_data.dones) * gamma * next_q_values
+            target_q_values = self._ddqn_target(replay_data)
 
             # current Q(s,a) for the actions actually taken
             current_q_values = self.q_net(replay_data.observations)
@@ -178,6 +155,34 @@ class MaskedDQN(DQN):
         self._n_updates += gradient_steps
         self.logger.record("train/n_updates", self._n_updates, exclude="tensorboard")
         self.logger.record("train/loss", np.mean(losses))
+
+    def _ddqn_target(self, replay_data):
+        """Masked, SMDP-discounted Double-DQN target for a replay batch (shared by train()
+        and SequencerDQfD.train())."""
+        with torch.no_grad():
+            # DOUBLE DQN: online net SELECTS the next action, target net EVALUATES it
+            next_q_online = self.q_net(replay_data.next_observations)
+            next_masks = getattr(replay_data, "next_masks", None)
+            if next_masks is not None:
+                # MASKED target: select only among LEGAL next actions
+                next_masks = next_masks.bool()
+                next_q_online = next_q_online.masked_fill(~next_masks, -1e9)
+            next_actions = next_q_online.argmax(dim=1, keepdim=True)
+            next_q_values = self.q_net_target(
+                replay_data.next_observations).gather(1, next_actions)
+            if next_masks is not None:
+                # no legal next action (episode over) -> bootstrap value 0
+                next_q_values = next_q_values * next_masks.any(dim=1, keepdim=True)
+            # SMDP discount: gamma^(dt/T0) per transition when the env provides it
+            discounts = getattr(replay_data, "discounts", None)
+            if discounts is None:
+                gamma = self.gamma
+            else:
+                gamma = torch.where(torch.isnan(discounts),
+                                    torch.full_like(discounts, self.gamma), discounts)
+            target_q_values = replay_data.rewards + \
+                (1 - replay_data.dones) * gamma * next_q_values
+        return target_q_values
 
 
 class SequencerDDQN(MaskedDQN):
@@ -210,3 +215,62 @@ class SequencerDDQN(MaskedDQN):
                 q_values[~masks] = -1e9
                 action = np.array([int(np.argmax(q_values))])
         return action, action
+
+
+class SequencerDQfD(SequencerDDQN):
+    """SequencerDDQN + DQfD's second phase (Hester et al., AAAI 2018), 2026-10-19.
+
+    The demonstrations sit at the START of the replay memory (indices 0 .. n_demos-1, put there
+    by imitation.demos_into_buffer before training; the 5,000 memory is never full in a run, so
+    they are never overwritten). Every fine-tuning batch gets the usual masked Double-DQN TD
+    loss on ALL samples PLUS, on the demonstration samples in it, the same large-margin loss as
+    in pretraining:  J = J_TD + lam * (1/B) * sum over demo samples of
+                         [ max_{legal a} (Q(s,a) + l(a_E,a)) - Q(s,a_E) ].
+    Summed over the batch and divided by the batch size, as in DQfD (the supervised loss is zero
+    for the agent's own data), so its pull weakens as the agent's own experience fills the
+    memory. Same margin and weight as pretraining (DQfD uses one weight in both phases).
+    Sampling is uniform (DQfD used prioritised replay with a demonstration bonus)."""
+
+    n_demos = 0              # demonstrations at replay indices 0 .. n_demos-1
+    demo_masks = None        # (n_demos, A) legal actions in each demonstration state
+    demo_margin = 8.0
+    demo_lambda = 1.0
+
+    def train(self, gradient_steps: int, batch_size: int = 100) -> None:
+        rb = self.replay_buffer
+        if not self.n_demos or self.demo_masks is None:
+            return super().train(gradient_steps, batch_size)
+        if rb.full:                                  # demos overwritten: plain DDQN from here
+            self.n_demos = 0
+            return super().train(gradient_steps, batch_size)
+        self.policy.set_training_mode(True)
+        self._update_learning_rate(self.policy.optimizer)
+        masks = torch.as_tensor(np.asarray(self.demo_masks, dtype=bool), device=self.device)
+        losses, margins, demo_frac = [], [], []
+        for _ in range(gradient_steps):
+            inds = np.random.randint(0, rb.pos, size=batch_size)
+            data = rb._get_samples(inds, env=self._vec_normalize_env)
+            target = self._ddqn_target(data)
+            q_all = self.q_net(data.observations)
+            act = data.actions.long()
+            loss = F.smooth_l1_loss(q_all.gather(1, act), target)
+            is_demo = inds < self.n_demos
+            marg = torch.zeros((), device=self.device)
+            if is_demo.any():
+                sel = torch.as_tensor(np.where(is_demo)[0], device=self.device)
+                qd, ad = q_all[sel], act[sel]
+                md = masks[torch.as_tensor(inds[is_demo], device=self.device)]
+                l = torch.full_like(qd, float(self.demo_margin)).scatter(1, ad, 0.0)
+                best = (qd + l).masked_fill(~md, -1e9).max(1, keepdim=True).values
+                marg = (best - qd.gather(1, ad)).sum() / batch_size
+                loss = loss + self.demo_lambda * marg
+            losses.append(loss.item()); margins.append(float(marg)); demo_frac.append(is_demo.mean())
+            self.policy.optimizer.zero_grad()
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(self.policy.parameters(), self.max_grad_norm)
+            self.policy.optimizer.step()
+        self._n_updates += gradient_steps
+        self.logger.record("train/n_updates", self._n_updates, exclude="tensorboard")
+        self.logger.record("train/loss", np.mean(losses))
+        self.logger.record("train/demo_margin_loss", np.mean(margins))
+        self.logger.record("train/demo_fraction", np.mean(demo_frac))
