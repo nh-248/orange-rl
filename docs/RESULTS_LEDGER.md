@@ -431,7 +431,7 @@ Share of reachable fruit, in %: seen / partly visible / hidden / out of view; th
   1. **Rules.** Nearest-first is still the best rule. All other rules are within 1–3 points with intervals including zero, except random. Order matters less than R14 suggested: random is −5.9 here, against −10.5 before the fix.
   2. **The prior helps against learning from scratch.** v6r's best model ties nearest-first and beats v5's best by 4.5 points, an interval excluding zero on both tree sets. This REVERSES R19's "no gain over v5", which was a session artefact.
   3. **Neither learned model beats nearest-first.**
-  4. **Training drift persists.** v6r went 80.3% (start, by construction) → 77.9 / 80.5 / 76.6 / 75.3% at 1,500 / 2,000 / 2,500 / 3,000. Both methods peak around 2,000 decisions.
+  4. **Training drift persists.** v6r went 77.9 / 80.5 / 76.6 / 75.3% at 1,500 / 2,000 / 2,500 / 3,000, from a start that is nearest-first by construction (80.0% in this session; the untrained model itself was not evaluated). Both methods peak around 2,000 decisions.
   5. **Robustness.** Excluding the 5 flagged trees changes no conclusion.
 - **Caveat.** One seed per method, trained in the old environment. The v7 runs (fixed environment) will test whether these hold.
 
