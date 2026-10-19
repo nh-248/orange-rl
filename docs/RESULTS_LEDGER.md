@@ -34,14 +34,15 @@ Result files are in `~/agri_ws/experiment_results/`.
 | R11 | Planner, collision resolution and gripper roll | PROVISIONAL |
 | R12 | How often fruit block fruit (sequencing opportunity) | VALID (geometry only) |
 | R13 | Remaining plan failures are instant rejections, not timeouts | VALID (cause found: R20) |
-| R14 | Fruit-order rules: order matters; nearest-first is the best rule; time budget 214 s | VALID, one run per rule |
+| R14 | Fruit-order rules: order matters; nearest-first is the best rule; time budget 214 s | SUPERSEDED by R22 (pre-fix numbers) |
 | R15 | Global-camera placement, no foliage: current mount sees 3% of reachable fruit | PROVISIONAL (no foliage, nominal field of view) |
 | R16 | Botanical foliage model: share of reachable fruit seen and detected, by mount and leaf density | PROVISIONAL (leaf parameters and detection curve not yet calibrated) |
-| R17 | Learned sequencer (seed 0) against rules, full knowledge: worse than nearest-first by 2.8 points, level with the middle rules | PROVISIONAL: session confound (R20) |
+| R17 | Learned sequencer (seed 0) against rules, full knowledge: worse than nearest-first by 2.8 points, level with the middle rules | SUPERSEDED by R22 |
 | R18 | Camera distance: at the robot base 18–48% detected; at 0.6 m with the 16:9 colour stream as good as the current 1 m mount (~75%) | PROVISIONAL (field of view nominal, foliage uncalibrated) |
-| R19 | Residual nearest-first prior (v6r seed 0): no gain over nearest-first or over v5; training drifts away from its nearest-first start (2,000: 78.3%, 3,000: 73.1%) | PROVISIONAL: session confound (R20) |
+| R19 | Residual nearest-first prior (v6r seed 0): no gain over nearest-first or over v5; training drifts away from its nearest-first start (2,000: 78.3%, 3,000: 73.1%) | SUPERSEDED by R22 (the "no gain over v5" part reversed) |
 | R20 | Simulator artefact: MoveIt rejects 0.8–20% of executions per session because the arm has not settled (start-state deviation); same v5 model 77.6% vs 75.9% across sessions. Explains R13 | VALID (diagnostic) |
 | R21 | After the lateral fix: the arm still makes physical contact with tree objects in Gazebo (mostly forearm vs laterals) on many trees; sustained contact makes it shake and causes start rejections on a few trees (9005, 9029) | VALID (diagnostic) |
+| R22 | v3 re-measurement (lateral fix, one session): nearest-first still the best rule (80.0%); v6r best = nearest (+0.5) and BEATS v5 best (+4.5, +1.4 to +7.6); learned models drift after decision 2,000 | VALID, one training seed each; robust to excluding the 5 flagged trees |
 | — | Learned sequencer against rules (RQ2), 3 seeds | PENDING |
 | — | Perception (RQ3), real robot (RQ4) | PENDING |
 
@@ -375,6 +376,64 @@ Share of reachable fruit, in %: seen / partly visible / hidden / out of view; th
 - 25 trees, 0 fallbacks; carries 111 ok / 1 failed.
 - All seven rules cleared 100% of reachable fruit with unlimited time.
 - Clearance within the calibrated 158 s ranged 58–81% across rules; on 14 fruit this is not interpretable.
+
+## R22. Re-measurement of rules, v5 and v6r in one fixed set-up (evaluation v3)
+
+**Status: VALID, one training seed per learned method.** Ground-truth scene; low level v3 seed 0. Validation trees 9000–9029. Supersedes R14, R17 and R19.
+
+- **Set-up.**
+  - Laterals reach MoveIt at their true length (R20 fix); start-rejection retry on.
+  - All 13 arms ran in ONE session, 2026-10-18 16:19 → 2026-10-19 02:07, with a fresh census cache (`census_cache_eval_v3.json`).
+  - The v5 and v6r models were trained in the OLD environment, before the fix.
+  - Files: `experiment_results/eval_v3/` (`eval_baselines_partial_v3.json`, `eval_curves_v3.json`, `run.log`, `health_*`, `tb/`).
+- **Run validity.**
+  - 391 trees, 0 fallbacks; carries 2,427 ok / 21 failed.
+  - 0 start states in collision in MoveIt for 11 of 13 arms. The exceptions are v6r final (107, all on tree 9005) and v6r 2,500 (7). Both come from the Gazebo contact artefact R21.
+  - 25 health alerts on 5 trees:
+
+    | tree | arms flagged |
+    |---|---|
+    | 9005 | nearest, v5 best, v6r final |
+    | 9007 | easiest, v6r 1,500 / 2,500 / final |
+    | 9017 | lam1.0, random, v6r final |
+    | 9025 | v5 best |
+    | 9029 | nearest, quickest, lam1.0, random |
+
+    Every comparison is therefore given on all 30 trees and on the 25 trees flagged in no arm ("clean").
+- **Time budget.** Nearest-first reaches 75 / 80 / 85% at 195 / 216 / 235 s. **214 s stays.**
+
+| arm | all 30: cleared within 214 s | vs nearest (paired, 95%) | clean 25: cleared | vs nearest (paired, 95%) |
+|---|---|---|---|---|
+| nearest | 80.0% | — | 81.1% | — |
+| quickest | 77.8% | −2.2 (−7.1 to +2.1) | 80.5% | −0.5 (−5.3 to +3.8) |
+| easiest | 77.0% | −2.9 (−6.1 to +0.2) | 79.2% | −1.8 (−5.3 to +1.6) |
+| lam0.5 | 78.6% | −1.4 (−3.9 to +1.0) | 79.8% | −1.2 (−4.1 to +1.5) |
+| lam1.0 | 77.3% | −2.7 (−6.4 to +1.1) | 79.0% | −2.0 (−6.2 to +2.2) |
+| keystone | 78.4% | −1.5 (−4.5 to +1.5) | 79.9% | −1.1 (−4.1 to +1.8) |
+| random | 74.1% | −5.9 (−10.2 to −2.0) | 76.2% | −4.9 (−9.6 to −0.8) |
+| v5 best (from scratch) | 76.0% | −3.9 (−7.4 to −0.5) | 77.5% | −3.5 (−7.6 to +0.4) |
+| v5 final | 73.8% | −6.1 (−10.2 to −2.3) | 75.1% | −5.9 (−10.5 to −1.6) |
+| v6r snapshot 1,500 | 77.9% | −2.0 (−5.8 to +1.6) | 80.2% | −0.8 (−4.9 to +2.9) |
+| **v6r best = 2,000 (prior)** | **80.5%** | **+0.5 (−2.4 to +3.6)** | **81.3%** | **+0.2 (−3.2 to +3.8)** |
+| v6r snapshot 2,500 | 76.6% | −3.4 (−7.0 to +0.1) | 78.7% | −2.3 (−6.1 to +1.1) |
+| v6r final = 3,000 | 75.3% | −4.6 (−9.7 to −0.1) | 77.5% | −3.5 (−8.1 to +0.8) |
+
+- **Other paired comparisons** (all 30 / clean 25):
+
+  | comparison | all 30 | clean 25 |
+  |---|---|---|
+  | **v6r best − v5 best** | **+4.5 (+1.4 to +7.6)** | **+3.8 (+0.4 to +7.3)** |
+  | v6r final − v5 final | +1.5 (−4.7 to +7.4) | +2.4 (−3.9 to +8.7) |
+  | v6r best − v6r final | +5.2 (+0.6 to +10.2) | +3.8 (−0.6 to +8.3) |
+  | v5 best − v5 final | +2.2 (−3.0 to +7.2) | +2.4 (−3.2 to +8.0) |
+  | nearest − random | +5.9 (+2.0 to +10.2) | +4.9 (+0.7 to +9.7) |
+- **Reading.**
+  1. **Rules.** Nearest-first is still the best rule. All other rules are within 1–3 points with intervals including zero, except random. Order matters less than R14 suggested: random is −5.9 here, against −10.5 before the fix.
+  2. **The prior helps against learning from scratch.** v6r's best model ties nearest-first and beats v5's best by 4.5 points, an interval excluding zero on both tree sets. This REVERSES R19's "no gain over v5", which was a session artefact.
+  3. **Neither learned model beats nearest-first.**
+  4. **Training drift persists.** v6r went 80.3% (start, by construction) → 77.9 / 80.5 / 76.6 / 75.3% at 1,500 / 2,000 / 2,500 / 3,000. Both methods peak around 2,000 decisions.
+  5. **Robustness.** Excluding the 5 flagged trees changes no conclusion.
+- **Caveat.** One seed per method, trained in the old environment. The v7 runs (fixed environment) will test whether these hold.
 
 ## R21. Residual simulator artefact: physical arm-tree contact in Gazebo (after the R20 fix)
 
