@@ -642,11 +642,12 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
     # full-knowledge env stays exactly as v5/v6r were trained (the box is at floor level, well
     # away from every approach and carry).
     CAMERA_IN_SCENE = False
-    # WOOD_MARGIN (2026-10-19, results ledger R21; user decision pending on the value): a
-    # clearance around the WOOD only (trunk, scaffolds, laterals) in MoveIt's planning scene,
-    # so planned motions never graze rigid wood (the real arm would follow such a plan into
-    # the branch). Fruit and Gazebo geometry are unchanged. 0 = off (as v3).
-    WOOD_MARGIN = 0.0
+    # WOOD_MARGIN (2026-10-19, results ledger R21/R23; USER DECISION: 1 cm): a clearance
+    # around the WOOD only (trunk, scaffolds, laterals) in MoveIt's planning scene, so planned
+    # motions keep >= 1 cm from rigid wood (the real arm would follow a grazing plan into the
+    # branch). Fruit and Gazebo geometry are unchanged. Cost (R23): ~1 of 194 reachable fruit,
+    # ~3% of approach poses. Evaluation v3 ran with 0; from evaluation v4 / training v7: 0.01.
+    WOOD_MARGIN = 0.01
     CAMERA_BOX = (0.12, 0.12, 0.09)    # m, axis-aligned, covers the 9 cm D435i at any pan
                                        # plus the bracket down to the floor
 

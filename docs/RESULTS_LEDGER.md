@@ -24,6 +24,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 **Environment versions:**
 - **env-v1:** everything before 2026-10-18. MoveIt's laterals were all 0.26 m long while Gazebo's were 0.15–0.30 m (R20).
 - **env-v3:** from 2026-10-18 evening. Laterals at true length, start-rejection retry, health monitor.
+- **env-v4 (FINAL, from 2026-10-19):** env-v3 plus a 1 cm clearance around the wood in MoveIt (`WOOD_MARGIN`, user decision after R23). Evaluation v4 (`experiment_results/eval_v4/`) and training v7 (`hier_v7*`) use it. All claims for the thesis are to be measured in env-v4.
 - **Geometry-only** results do not use MoveIt and are unaffected by the environment version.
 
 | ID | measured | environment | use for the thesis | notes |

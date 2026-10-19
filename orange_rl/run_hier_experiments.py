@@ -130,7 +130,8 @@ def make_policy_kwargs(env):
         kw.update(prior_weight=PRIOR_WEIGHT, prior_index=u.HL_DIST_INDEX)
     return kw
 
-# v7 = models trained AFTER the lateral-geometry fix (2026-10-18, results ledger R20).
+# v7 = models trained in the FINAL environment: lateral-geometry fix (2026-10-18, results
+# ledger R20) + 1 cm wood clearance in MoveIt (2026-10-19, R23).
 # hier_v5 (from scratch) and hier_v6r (residual prior) were trained in the old env; reach them
 # with --models / --also. Suffixes: 'r' residual prior, 'i' imitation, 'p' under perception.
 _v = 'hier_v7' + ('r' if PRIOR else '') + ('i' if IMITATION else '') + ('p' if PERCEPTION else '')

@@ -105,7 +105,9 @@ def finished_seeds(prefix):
 # v1 files (eval_baselines_partial*.json, eval_curves*.json) stay untouched on disk.
 # EVAL_VERSION 3 (2026-10-18 evening): laterals in MoveIt at their true length (R20). v2
 # was halted; its partial file is kept as a record of the bug.
-EVAL_VERSION = 3
+# EVAL_VERSION 4 (2026-10-19): 1 cm clearance around the wood in MoveIt (WOOD_MARGIN,
+# results ledger R23) -- the final environment. v3 files stay as they are.
+EVAL_VERSION = 4
 _V = f'_v{EVAL_VERSION}'
 # Everything one evaluation writes goes to its OWN folder (2026-10-18): per-tree results,
 # curves, the per-tree health log, MoveIt-log counts per arm, alerts and a TensorBoard log.

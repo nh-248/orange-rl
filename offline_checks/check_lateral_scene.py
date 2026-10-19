@@ -46,8 +46,8 @@ show("lateral lengths really vary (so the old fixed 0.26 m was wrong for most of
      np.mean(np.abs(np.array(lens) - 0.26) > 0.01) > 0.5)
 from orange_rl.cluster_full_tree_env import ClusterFullTreeEnv as CFE
 show("census cache signature changed (masks from the buggy MoveIt scene are not reused)",
-     (lambda x: (setattr(x, "N_POSES", 12), x._census_signature())[1])(object.__new__(CFE)).endswith("|lat2"))
+     (lambda x: (setattr(x, "N_POSES", 12), setattr(x, "WOOD_MARGIN", 0.0), x._census_signature())[2])(object.__new__(CFE)).endswith("|lat2"))
 import orange_rl.run_hier_eval_only as ev
-show(f"evaluation v3 files, own census cache ({ev.PARTIAL.split('/')[-1]})",
-     ev.EVAL_VERSION == 3 and ev.PARTIAL.endswith("eval_baselines_partial_v3.json"))
+show(f"versioned evaluation files, own census cache ({ev.PARTIAL.split('/')[-1]})",
+     ev.EVAL_VERSION >= 3 and ev.PARTIAL.endswith(f"eval_baselines_partial_v{ev.EVAL_VERSION}.json"))
 print("\nALL CHECKS PASSED")

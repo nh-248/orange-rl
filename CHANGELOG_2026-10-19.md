@@ -18,3 +18,11 @@
 - **Trainer:** `--imitation` uses `SequencerDQfD` for fresh and resumed runs and sets `n_demos` / `demo_masks` / margin / weight after loading the demos; these survive save/load.
 - **Offline evidence (synthetic env):** after 1,500 decisions of fine-tuning from the same pretrained network, agreement with nearest-first on unseen trees was DQfD 0.93–0.94 against plain DDQN 0.88–0.89.
 - **Checks:** `check_dqfd_finetune.py` 7/7 (new); `check_learner_fixes` 5/5; `check_imitation` 15; `check_residual_prior` 11; `check_hier_baselines`, `check_eval_snapshots`, `check_snapshots`, `check_exec_retry` pass.
+
+## Addendum 2: final environment (env-v4): 1 cm wood margin on (user decision)
+
+- **Margin on:** `ClusterFullTreeEnv.WOOD_MARGIN = 0.01`. MoveIt keeps at least 1 cm from trunk, scaffolds and laterals. Cost per R23: about 1 of 194 reachable fruit and 3% of approach poses.
+- **Evaluation v4:** `EVAL_VERSION = 4`, writing to `experiment_results/eval_v4/` with its own census cache (`census_cache_eval_v4.json`; signature `|lat2|wood0.01`). The low-level diagnostic's eval cache moved to v4 too. All v3 files are untouched.
+- **Training v7** (`hier_v7*`) is defined as training in this final environment.
+- **Literature:** DQfD read in full and added to `docs/LITERATURE_NOTES.md`, with a table of every difference from our imitation start.
+- **Checks** (13 files, all pass): `check_wood_margin` (default now 1 cm), `check_lateral_scene` (version-agnostic), `check_eval_health`, `check_eval_snapshots`, `check_exec_retry`, `check_hier_baselines`, `check_census_cache`, `check_scene_purge`, `check_perception_env`, `check_tree_fallback`, `check_camera_mount`, `check_imitation`, `check_dqfd_finetune`.
