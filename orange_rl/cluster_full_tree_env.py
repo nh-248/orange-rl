@@ -642,6 +642,11 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
     # full-knowledge env stays exactly as v5/v6r were trained (the box is at floor level, well
     # away from every approach and carry).
     CAMERA_IN_SCENE = False
+    # WOOD_MARGIN (2026-10-19, results ledger R21; user decision pending on the value): a
+    # clearance around the WOOD only (trunk, scaffolds, laterals) in MoveIt's planning scene,
+    # so planned motions never graze rigid wood (the real arm would follow such a plan into
+    # the branch). Fruit and Gazebo geometry are unchanged. 0 = off (as v3).
+    WOOD_MARGIN = 0.0
     CAMERA_BOX = (0.12, 0.12, 0.09)    # m, axis-aligned, covers the 9 cm D435i at any pan
                                        # plus the bracket down to the floor
 
@@ -1376,7 +1381,8 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         obj.id = "col_trunk"
         shape = SolidPrimitive()
         shape.type = SolidPrimitive.CYLINDER
-        shape.dimensions = [self.trunk["height"], self.trunk["radius"]]
+        m = self.WOOD_MARGIN
+        shape.dimensions = [self.trunk["height"] + 2 * m, self.trunk["radius"] + m]
         p = Pose()
         p.position.x = float(self.trunk["base"][0])
         p.position.y = float(self.trunk["base"][1])
@@ -1536,7 +1542,8 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         obj.id = f"col_{primary['name']}"
         shape = SolidPrimitive()
         shape.type = SolidPrimitive.CYLINDER
-        shape.dimensions = [primary["length"], self.PRIMARY_RADIUS]
+        m = self.WOOD_MARGIN
+        shape.dimensions = [primary["length"] + 2 * m, self.PRIMARY_RADIUS + m]
         p = Pose()
         p.position.x, p.position.y, p.position.z = map(float, primary["pos"])
         p.orientation.x, p.orientation.y, p.orientation.z, p.orientation.w = \
@@ -1709,7 +1716,23 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
     # ── scene assembly: oranges+gripper (base) + feeder+ground
     #    (inherited, reusing self.branches=feeder) + primary + trunk ──
     def _update_planning_scene(self):
-        super()._update_planning_scene()   # oranges+gripper, feeder branches, ground
+        # laterals: the inherited loop adds them at their own size; inflated by WOOD_MARGIN
+        saved = [(b, b.get("length"), b.get("radius")) for b in self.branches]
+        if self.WOOD_MARGIN:
+            for b, L, r in saved:
+                if L is not None:
+                    b["length"] = L + 2 * self.WOOD_MARGIN
+                b["radius"] = (r if r is not None else self.BRANCH_RADIUS) + self.WOOD_MARGIN
+        try:
+            super()._update_planning_scene()   # oranges+gripper, feeder branches, ground
+        finally:
+            for b, L, r in saved:              # the env's own geometry stays the true size
+                if L is not None:
+                    b["length"] = L
+                if r is None:
+                    b.pop("radius", None)
+                else:
+                    b["radius"] = r
         for primary in self.primary_branches:
             self._add_primary_to_scene(primary)
         if self.trunk is not None:
@@ -1843,7 +1866,8 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         # '|lat2': laterals in MoveIt at their true length (2026-10-18); the census IK uses
         # MoveIt's scene, so masks cached before that fix are not reused
         return (f"{self.APPROACH_FRAME}|{self.APPROACH_ROLL}|{self.GRIPPER_LEN}|"
-                f"{self.GRASP_INSET}|{self.N_POSES}|{self.TWO_STAGE}|lat2")
+                f"{self.GRASP_INSET}|{self.N_POSES}|{self.TWO_STAGE}|lat2"
+                + (f"|wood{self.WOOD_MARGIN:g}" if self.WOOD_MARGIN else ""))
 
     def _census_cache_load(self):
         path = self.CENSUS_CACHE

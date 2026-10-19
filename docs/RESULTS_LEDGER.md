@@ -17,6 +17,42 @@ Every significant result and comparison, with its statistics, for the thesis wri
 
 Result files are in `~/agri_ws/experiment_results/`.
 
+## Results index: when measured, in which environment, and whether to use it
+
+Added 2026-10-19 at the user's request, to keep obsolete results apart from current ones for the write-up.
+
+**Environment versions:**
+- **env-v1:** everything before 2026-10-18. MoveIt's laterals were all 0.26 m long while Gazebo's were 0.15–0.30 m (R20).
+- **env-v3:** from 2026-10-18 evening. Laterals at true length, start-rejection retry, health monitor.
+- **Geometry-only** results do not use MoveIt and are unaffected by the environment version.
+
+| ID | measured | environment | use for the thesis | notes |
+|---|---|---|---|---|
+| R1 | 2026-10-11/12 | env-v1, MoveIt | RE-MEASURE before quoting | low-level pose selection |
+| R2 | 2026-10-12 | env-v1, MoveIt | RE-MEASURE | — |
+| R3 | 2026-10-12 | env-v1, training curve | RE-MEASURE | — |
+| R4 | 2026-10-11/12 | env-v1, MoveIt | RE-MEASURE | — |
+| R5 | 2026-10-11/12 | env-v1, MoveIt | RE-MEASURE | — |
+| R6 | 2026-10-11/12 | env-v1, MoveIt | RE-MEASURE | — |
+| R7 | 2026-10-12 | geometry (tree generator) | CURRENT | — |
+| R8 | 2026-10-12 | env-v1, MoveIt IK | diagnostic only | — |
+| R9 | 2026-10-11 | env-v1 | diagnostic only (fixed bug) | — |
+| R10 | 2026-10-12 | geometry | CURRENT | — |
+| R11 | 2026-10-05 | env-v1, MoveIt | RE-MEASURE | planner settings |
+| R12 | 2026-10-12 | geometry | CURRENT | — |
+| R13 | 2026-10-12 | env-v1 | OBSOLETE | cause found in R20 |
+| R14 | 2026-10-12/13 | env-v1 | OBSOLETE | superseded by R22 |
+| R15 | 2026-10-13 | geometry | PROVISIONAL | old camera mount |
+| R16 | 2026-10-13 | geometry | PROVISIONAL | foliage not calibrated |
+| R17 | 2026-10-14 | env-v1 | OBSOLETE | superseded by R22 |
+| R18 | 2026-10-15 | geometry | PROVISIONAL | camera mount decision |
+| R19 | 2026-10-17 | env-v1 | OBSOLETE | superseded by R22 |
+| R20 | 2026-10-18 | env-v1 → v3 | CURRENT (diagnostic) | the lateral bug |
+| R21 | 2026-10-18 | env-v3 | CURRENT (diagnostic) | Gazebo contact |
+| **R22** | **2026-10-18/19** | **env-v3** | **CURRENT** | rules, v5, v6r re-measured; files in `experiment_results/eval_v3/` |
+
+**Rule from now on:** every entry states its measurement date, environment version, result folder and code commit. Each evaluation writes to its own folder (`experiment_results/eval_v<N>[_perception|_smoke]/`), never over an older one.
+
 ## Summary table
 
 | ID | Result | Status |

@@ -457,7 +457,9 @@ def append_row(row):
         w.writerow(row)
 
 
-SAVE_FREQ = 500   # checkpoint every N high-level steps (to survive a Gazebo wedge)
+SAVE_FREQ = 250   # checkpoint + snapshot every N high-level steps (Gazebo wedge recovery;
+                  # 2026-10-19: 250, not 500, so the stopping point can be chosen finely on
+                  # the validation trees -- early stopping, user decision)
 
 
 # ResumeCheckpoint / SaveBestModel live in training_callbacks.py (shared with the
