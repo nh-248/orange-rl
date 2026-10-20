@@ -52,6 +52,8 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R21 | 2026-10-18 | env-v3 | CURRENT (diagnostic) | Gazebo contact |
 | **R22** | **2026-10-18/19** | **env-v3** | **CURRENT** | rules, v5, v6r re-measured; files in `experiment_results/eval_v3/` |
 | R23 | 2026-10-19 | env-v3 (census only) | CURRENT | wood margin cost; `experiment_results/wood_margin_study.json` |
+| **R24** | **2026-10-19** | **env-v4 (final)** | **CURRENT: the rules baseline for all v7 comparisons** | `experiment_results/eval_v4/` |
+| R24 | Rules in the FINAL environment (env-v4, 1 cm wood margin): nearest-first 78.8%, still the best rule; only easiest and random clearly worse; contact artefact almost gone except under random | VALID, one run per rule |
 
 **Rule from now on:** every entry states its measurement date, environment version, result folder and code commit. Each evaluation writes to its own folder (`experiment_results/eval_v<N>[_perception|_smoke]/`), never over an older one.
 
@@ -415,6 +417,32 @@ Share of reachable fruit, in %: seen / partly visible / hidden / out of view; th
 - 25 trees, 0 fallbacks; carries 111 ok / 1 failed.
 - All seven rules cleared 100% of reachable fruit with unlimited time.
 - Clearance within the calibrated 158 s ranged 58–81% across rules; on 14 fruit this is not interpretable.
+
+## R24. Fruit-order rules in the final environment (env-v4: lateral fix + 1 cm wood margin)
+
+**Status: VALID, one run per rule.** Measured 2026-10-19, 16:34–21:51, in one session; commit c09377f. Ground-truth scene; low level v3 seed 0. Validation trees 9000–9029; 195 reachable fruit (census cache `census_cache_eval_v4.json`, signature `|lat2|wood0.01`). Files: `experiment_results/eval_v4/`. **This is the rules baseline that every v7 model is compared against.**
+
+- **Run validity.**
+  - 211 trees, 0 fallbacks; carries 1,314 ok / 9 failed.
+  - MoveIt start rejections per arm: nearest 0.5%, quickest 0.3%, easiest 1.3%, lam0.5 0.8%, lam1.0 0.0%, keystone 1.8%, random 13.0% (with 2 start states in collision). Against v3 (R22): 6.9% / 10.4% / 6.3% / 0.5% / 3.6% / 1.0% / 2.1%.
+  - 7 alerts on 4 trees: 9004 random; 9007 random (12 failed plans); 9017 lam0.5 / keystone; 9029 keystone / random.
+  - **The margin removed the contact artefact for every rule except random**, whose unusual orders still reach awkward poses.
+- **Time budget.** Nearest-first reaches 75 / 80 / 85% at 193 / 217 / 235 s, so **214 s stays**.
+
+| rule | all 30: cleared within 214 s | vs nearest (paired, 95%) | clean 26: vs nearest | change from v3 (R22) |
+|---|---|---|---|---|
+| nearest | 78.8% | — | — | −1.2 |
+| lam1.0 | 78.6% | −0.2 (−3.6 to +3.2) | −0.8 (−4.4 to +3.0) | +1.3 |
+| lam0.5 | 77.3% | −1.5 (−5.5 to +2.6) | −1.8 (−6.2 to +2.6) | −1.3 |
+| keystone | 77.2% | −1.6 (−4.6 to +1.3) | −1.1 (−4.2 to +1.9) | −1.3 |
+| quickest | 76.4% | −2.4 (−6.5 to +1.3) | −2.0 (−6.4 to +2.0) | −1.4 |
+| easiest | 74.5% | −4.3 (−8.8 to −0.1) | −4.5 (−9.3 to −0.3) | −2.5 |
+| random | 73.2% | −5.6 (−8.7 to −2.3) | −5.7 (−8.9 to −2.6) | −0.8 |
+
+- **Reading.**
+  - Nearest-first remains the best rule, statistically tied with lam1.0, lam0.5, keystone and quickest. Easiest-first and random are clearly worse.
+  - The margin costs about 1 point of clearance for most rules, consistent with R23's 3% fewer approach poses.
+  - The ordering result and the 214 s budget carry over to the final environment.
 
 ## R23. What a clearance margin around the wood costs in reachability
 
