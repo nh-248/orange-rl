@@ -230,3 +230,14 @@ Choose between them AFTER the foliage model exists (downward views lose more to 
 - The decision is needed BEFORE the demonstration collection and the v7 training.
 - The v3 run is left to finish. Report each comparison with all trees and excluding trees flagged in any arm.
 - Colab YOLO walkthrough and licence notes were given in chat. The user will pick a CC BY (or more permissive) Roboflow dataset and record name/author/URL/version/licence.
+
+## Resume point 2026-10-21 (set 2026-10-20 evening)
+- Running: v7i (imitation + DQfD, seed 0, env-v4) training, resumed from 750 at 14:39; at 1,244 at 16:36; ETA about 21:30; then it starts seed 1 on its own (stop with Ctrl-C or keep it as a second seed). If it froze overnight, resume with the same command (or use the supervisor).
+- Tomorrow, in order:
+  1. Check v7i finished (`[seed 0] TRAINED`, `results_hier_v7i.csv`, snapshots step 0-2500). Note any further freeze in the changelog.
+  2. Start the from-scratch v7 run under the supervisor (stop any manual Gazebo/MoveIt first):
+     `scripts/supervise.sh train_v7 python3 ~/agri_ws/src/orange_rl/orange_rl/run_hier_experiments.py --seeds 0 --steps 2500` (about 10 h). First live test of supervise.sh: confirm Gazebo/MoveIt start and `job.log` fills.
+  3. Meanwhile (no Gazebo needed): prepare the v7i snapshot evaluation command; v7i pretraining stats into the ledger; YOLO on Colab (Roboflow dataset, CC BY or more permissive, single class `orange`).
+  4. After v7: evaluate v7i and v7 snapshots (0..2500 every 250) on the validation trees in env-v4, paired against R24 (`run_hier_eval_only.py --models hier_v7i --snapshots --also hier_v7`, run under the supervisor). Choose the best snapshot per method (early stopping). Ledger.
+  5. Then env-v5: switch on RETREAT_DIST = 0.06, EVAL_VERSION 5; re-run the rules; check that the R25 start-in-collision events are gone; final pipeline (more seeds, test trees 9100-9189 switch still to code).
+- Pending decisions / later: perception rules in the final env; wrist-camera stage; RQ4 real-robot timing; consequence-based contact penalties (wrist stage); thesis writing (Methods: DQfD differences in LITERATURE_NOTES.md).
