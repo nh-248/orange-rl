@@ -75,7 +75,8 @@ IMITATION_EXPLORATION_START = 0.2
 assert not (PRIOR and IMITATION), "--prior and --imitation are alternatives"
 
 # ─────────────────────────── CONFIG ───────────────────────────
-SEEDS            = [0, 1, 2]
+SEEDS            = ([int(v) for v in sys.argv[sys.argv.index('--seeds') + 1].split(',')]
+                    if '--seeds' in sys.argv else [0, 1, 2])   # --seeds 0  /  --seeds 1,2
 FIXED_GAMMA      = 0.95
 TOTAL_TIMESTEPS  = (int(sys.argv[sys.argv.index('--steps') + 1]) if '--steps' in sys.argv
                     else 3_000)  # --steps N overrides
