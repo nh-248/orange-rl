@@ -54,6 +54,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R23 | 2026-10-19 | env-v3 (census only) | CURRENT | wood margin cost; `experiment_results/wood_margin_study.json` |
 | **R24** | **2026-10-19** | **env-v4 (final)** | **CURRENT: the rules baseline for all v7 comparisons** | `experiment_results/eval_v4/` |
 | R24 | Rules in the FINAL environment (env-v4, 1 cm wood margin): nearest-first 78.8%, still the best rule; only easiest and random clearly worse; contact artefact almost gone except under random | VALID, one run per rule |
+| R25 | Remaining artefact in env-v4: start states in collision, mostly the gripper overlapping a fruit (72 of 90) or the scaffold margin (13), in about 5% of executions during demo top-up + v7i training | VALID (diagnostic, in progress) |
 
 **Rule from now on:** every entry states its measurement date, environment version, result folder and code commit. Each evaluation writes to its own folder (`experiment_results/eval_v<N>[_perception|_smoke]/`), never over an older one.
 
@@ -417,6 +418,32 @@ Share of reachable fruit, in %: seen / partly visible / hidden / out of view; th
 - 25 trees, 0 fallbacks; carries 111 ok / 1 failed.
 - All seven rules cleared 100% of reachable fruit with unlimited time.
 - Clearance within the calibrated 158 s ranged 58–81% across rules; on 14 fruit this is not interpretable.
+
+## R25. Remaining start-state collisions in the final environment (env-v4)
+
+**Status: VALID (diagnostic, in progress).** Source: the move_group log of the session that ran the demonstration top-up (07:30–08:32) and v7i training (from 08:33), read 2026-10-20 11:30.
+
+- **Counts.** 1,949 executions; 107 start-deviation rejections; **90 start states in collision**. By hour:
+
+  | hour | executions | start states in collision | rejections |
+  |---|---|---|---|
+  | 07:00 (demo top-up, nearest-first, training trees) | 208 | 22 | 1 |
+  | 08:00 | 529 | 0 | 57 |
+  | 09:00 | 481 | 55 | 49 |
+  | 10:00 | 477 | 13 | 0 |
+  | 11:00 | 255 | 0 | 0 |
+
+  For comparison, in the R24 rules run on the validation trees, nearest-first had 0 and random 2.
+- **What collides** (contacts logged at the start-in-collision events): **gripper vs a fruit 72**, gripper vs a scaffold 13, upper arm / forearm vs a fruit 5. MoveIt's start-state fix then jumps a median 0.34 rad (max 0.93) to a valid state, and execution rejects that trajectory.
+- **Likely mechanism (not yet confirmed).**
+  - Fruit have no clearance margin, so a goal pose may leave the gripper box touching a NEIGHBOURING fruit (fruit hang in clusters about 8 cm apart). A millimetre of tracking error then makes the rest pose overlap it.
+  - The gripper-scaffold cases are the arm resting just inside the new 1 cm wood margin.
+  - Either case would show up on the next motion, for example the carry after a pick.
+- **Effect so far.** v7i training's failed-option share is about 6% (mean of the last 10 episodes), similar to the rules' failed options. Training clearance 0.82. The from-scratch v7 run will be trained in the same environment, so the v7i/v7 comparison is not biased by it.
+- **Candidate fixes (decision pending).**
+  - (a) A short straight retreat after each grasp before planning the carry, as real harvesters do.
+  - (b) A small clearance margin around fruit as well.
+  - (c) Accepting small start-state corrections (MoveIt jiggle fraction and start tolerance).
 
 ## R24. Fruit-order rules in the final environment (env-v4: lateral fix + 1 cm wood margin)
 
