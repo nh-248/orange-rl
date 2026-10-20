@@ -184,9 +184,10 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
 
     def _after_pick(self):
         self._last_move_path = None
-        super()._after_pick()                          # carry to the basket
+        self._last_cart_path = None
+        super()._after_pick()                          # retreat + carry to the basket
         unk = self._unknown_fruit()
-        path = getattr(self, "_last_move_path", None)
+        path = (getattr(self, "_last_cart_path", None) or []) + (getattr(self, "_last_move_path", None) or [])
         if unk and path and vm.path_touches(path, [o["true_pos"] for _, o in unk], self.CONTACT_CLEARANCE):
             self.percept["carry_contacts"] += 1        # counted; the pick stands
 

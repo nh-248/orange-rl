@@ -211,6 +211,17 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
     APPROACH_ROLL    = "fingers_horizontal"
     CART_MAX_STEP    = 0.01     # m between Cartesian waypoints (collision-checked each)
     CART_MIN_FRACTION = 0.99    # Cartesian move counts only if (almost) all of it is feasible
+    # POST-GRASP RETREAT (2026-10-20, results ledger R25): after a pick, back the gripper straight
+    # out along the approach line by RETREAT_DIST before planning the carry -- as a real
+    # harvester detaches and backs out. At the grasp pose the gripper can rest a millimetre into
+    # a NEIGHBOURING fruit's collision sphere (fruit have no clearance margin) or inside the 1 cm
+    # wood margin; MoveIt then "fixes" the start state by jumping up to ~0.9 rad and the carry is
+    # rejected. The retreat leaves along the approach corridor the arm just came in through (wood-
+    # clear by the corridor check), so it is executed WITHOUT collision checking -- it starts
+    # where MoveIt would refuse to start. Its time is charged (retreat_s). 0 = off.
+    # OFF (0) until the switch to the next environment version, so that v7i and v7 both train
+    # in env-v4; the planned value is 0.06 m (env-v5, with EVAL_VERSION 5).
+    RETREAT_DIST     = 0.0      # m
 
     # ── SMDP TIME MODEL (2026-10-02 in the high level; moved here 2026-10-06 so the LOW
     #    level is trained on the same clock) ──
@@ -699,6 +710,11 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
                 r_traj = 0.0
                 self._node.get_logger().warn('retreat to stand-off failed -> planning '
                                              'to the basket directly')
+        elif self.RETREAT_DIST:
+            ok_r, r_plan, r_traj = self._post_grasp_retreat()
+            self._spawn_stat("retreat_ok" if ok_r else "retreat_failed")
+            if not ok_r:
+                r_traj = 0.0
         self._last_standoff = None
         ok, plan_s, traj_s = self._move_to_joints(self._deposit_joints, vel=self.DEPOSIT_VEL)
         self._last_deposit = {"ok": ok, "plan_s": plan_s + r_plan, "traj_s": traj_s,
@@ -802,10 +818,23 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
             self._last_exec["traj_s"] += t2
         return ok2, False
 
-    def _cartesian_move(self, xyz, quat, vel):
+    def _post_grasp_retreat(self):
+        """Straight back out along the last approach line by RETREAT_DIST (see RETREAT_DIST).
+        Returns (success, planning_s, trajectory_s)."""
+        q = getattr(self, "_last_approach_quat", None)
+        if q is None:
+            return False, 0.0, 0.0
+        x, y, z, w = (float(v) for v in q)
+        tool_z = np.array([2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y)])
+        target = np.asarray(self._get_tool0_position(), dtype=float) - tool_z * self.RETREAT_DIST
+        return self._cartesian_move(target, q, self.APPROACH_VEL, avoid_collisions=False)
+
+    def _cartesian_move(self, xyz, quat, vel, avoid_collisions=True):
         """Straight-line tool0 move from the CURRENT state to (xyz, quat) via MoveIt's
-        /compute_cartesian_path (collision-checked every CART_MAX_STEP), executed with
-        /execute_trajectory. Returns (success, planning_s, trajectory_s)."""
+        /compute_cartesian_path (collision-checked every CART_MAX_STEP unless
+        avoid_collisions=False), executed with /execute_trajectory. Records the joint path in
+        self._last_cart_path. Returns (success, planning_s, trajectory_s)."""
+        self._last_cart_path = None
         if getattr(self, "_cart_client", None) is None:
             self._cart_client = self._node.create_client(GetCartesianPath, '/compute_cartesian_path')
             self._exec_client = ActionClient(self._node, ExecuteTrajectory, '/execute_trajectory')
@@ -822,7 +851,7 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         req.waypoints = [p]
         req.max_step = float(self.CART_MAX_STEP)
         req.jump_threshold = 0.0
-        req.avoid_collisions = True
+        req.avoid_collisions = bool(avoid_collisions)
         req.max_velocity_scaling_factor = req.max_acceleration_scaling_factor = float(vel)
         t0 = time.time()
         fut = self._cart_client.call_async(req)
@@ -831,9 +860,15 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         res = fut.result()
         if res is None or res.fraction < self.CART_MIN_FRACTION:
             return False, plan_s, 0.0
-        pts = res.solution.joint_trajectory.points
+        jt = res.solution.joint_trajectory
+        pts = jt.points
         traj_s = (float(pts[-1].time_from_start.sec) + 1e-9 * float(pts[-1].time_from_start.nanosec)
                   if pts else 0.0)
+        try:
+            order = [list(jt.joint_names).index(n) for n in self.JOINT_NAMES]
+            self._last_cart_path = [[float(p.positions[k]) for k in order] for p in pts]
+        except ValueError:
+            pass
         if not self._exec_client.wait_for_server(timeout_sec=3.0):
             self._node.get_logger().error('/execute_trajectory unavailable')
             return False, plan_s, 0.0

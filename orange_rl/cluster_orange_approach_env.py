@@ -803,6 +803,7 @@ class ClusterOrangeApproachEnv(gym.Env):
     def _execute_approach(self, pose):
         """Plan+execute to the seeded-IK joint solution for `pose`."""
         qx, qy, qz, qw = self._get_approach_orientation(pose)
+        self._last_approach_quat = (qx, qy, qz, qw)     # for the post-grasp retreat
         # TIMING for the SMDP time-discount (read by the hierarchical env, ignored by
         # the low level): planned = MoveIt was asked to plan; plan_s = MoveIt-reported
         # planning time; traj_s = duration of the PLANNED trajectory (independent of
