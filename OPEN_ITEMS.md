@@ -241,3 +241,19 @@ Choose between them AFTER the foliage model exists (downward views lose more to 
   4. After v7: evaluate v7i and v7 snapshots (0..2500 every 250) on the validation trees in env-v4, paired against R24 (`run_hier_eval_only.py --models hier_v7i --snapshots --also hier_v7`, run under the supervisor). Choose the best snapshot per method (early stopping). Ledger.
   5. Then env-v5: switch on RETREAT_DIST = 0.06, EVAL_VERSION 5; re-run the rules; check that the R25 start-in-collision events are gone; final pipeline (more seeds, test trees 9100-9189 switch still to code).
 - Pending decisions / later: perception rules in the final env; wrist-camera stage; RQ4 real-robot timing; consequence-based contact penalties (wrist stage); thesis writing (Methods: DQfD differences in LITERATURE_NOTES.md).
+
+## Agenda from 2026-10-22: decisions and the road to the draft (set 2026-10-21 evening)
+State: rules measured in env-v4 (R24). v7i seed 0 trained (snapshots 0-2500); v7 seed 0 training (ETA about 00:15-01:00 under the supervisor). No learned model has been EVALUATED in env-v4 yet.
+
+1. Morning: confirm v7 finished. Then the snapshot evaluation under the supervisor (about 10 h): v7i steps 0, 500, 1000, 1500, 2000, 2500 + best; v7 steps 500 ... 2500 + best; paired against R24 on the validation trees. DECISION A: subset (about 13 models, about 10 h) or all (about 24 models, about 18 h).
+2. After the evaluation, DECISION B (RQ2 path):
+   - v7i > nearest (interval excluding 0): learning beats the best rule -> env-v5, 3 seeds of v7i (+ v7 for the ablation), test trees.
+   - v7i ~ nearest and v7i > v7: imitation helps, learning matches the best rule -> RQ2 written as "matches"; weight shifts to RQ3.
+   - neither: RQ2 negative -> RQ3.
+   - Close call: finish v7i seed 1 (resume from 750) + v7 seed 1 in env-v4 before choosing.
+3. Switch to env-v5 (RETREAT_DIST 0.06, EVAL_VERSION 5): rules on validation (5 h); check that the R25 start-in-collision events are gone.
+4. RQ3: perception rules in env-v5 (5 h); train the chosen method under perception (`--perception`), 1-3 seeds.
+5. Final: test-tree switch (9100-9189, still to code); rules + chosen models on the test trees, full knowledge and perception.
+6. RQ1 re-measure in the final env (low level v3 vs random feasible pose; R1 was env-v1).
+7. RQ4 (NOT optional): lab day(s) on the real UR5e: timed picks, carry, plan/exec times, protective-stop recovery; compare with the time model.
+8. In parallel: YOLO retrain on Colab; thesis writing (Methods: environment, SMDP, DQfD differences; Results skeleton from R22/R24).
