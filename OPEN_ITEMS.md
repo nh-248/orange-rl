@@ -258,3 +258,4 @@ State: rules measured in env-v4 (R24). v7i seed 0 trained (snapshots 0-2500); v7
 7. RQ4 (NOT optional): lab day(s) on the real UR5e: timed picks, carry, plan/exec times, protective-stop recovery; compare with the time model.
 8. In parallel: YOLO retrain on Colab; thesis writing (Methods: environment, SMDP, DQfD differences; Results skeleton from R22/R24).
 - 2026-10-22: make the SUPERVISOR-MEETING deck (.pptx) after the v7/v7i evaluation results are in: rules (R24), v7i vs v7 vs nearest, simulation-validity story (R20/R21/R25 + fixes), roadmap. Ask the user about length and template.
+- PINNED (user, 2026-10-21): when the user buys the real small tree, walk them through the detector-dataset capture step by step (D435i at the fixed mount, 848x480, sessions, negatives, per-tree held-out test set, visibility tags). Offer the capture script (saves a frame every few s into date/session folders).
