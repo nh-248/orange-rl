@@ -56,7 +56,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | **R24** | **2026-10-19** | **env-v4 (final)** | **CURRENT: the rules baseline for all v7 comparisons** | `experiment_results/eval_v4/` |
 | R24 | Rules in the FINAL environment (env-v4, 1 cm wood margin): nearest-first 78.8%, still the best rule; only easiest and random clearly worse; contact artefact almost gone except under random | VALID, one run per rule |
 | R25 | Remaining artefact in env-v4: start states in collision, mostly the gripper overlapping a fruit (72 of 90) or the scaffold margin (13), in about 5% of executions during demo top-up + v7i training | VALID (diagnostic, in progress) |
-| R26 | v7i/v7 (env-v4) vs nearest-first on validation trees, IN PROGRESS: all 5 v7i models so far tied with nearest-first (77.0–80.6%) | PROVISIONAL (5 of 13 models; run eval_v7 22 Oct) |
+| R26 | v7i/v7 (env-v4) vs nearest-first on validation trees: every v7i snapshot tied with nearest-first; v7 at or below it (significantly worse at 1,000 and best-on-all-30); v7i − v7 end of training +4.3 (+1.5 to +7.2) | PROVISIONAL (11 of 13 models, one seed each; run eval_v7 22 Oct) |
 
 **Rule from now on:** every entry states its measurement date, environment version, result folder and code commit. Each evaluation writes to its own folder (`experiment_results/eval_v<N>[_perception|_smoke]/`), never over an older one.
 
@@ -423,21 +423,34 @@ Share of reachable fruit, in %: seen / partly visible / hidden / out of view; th
 
 ## R26. Learned sequencers in the final environment (v7i, v7) against nearest-first (IN PROGRESS)
 
-**Status: PROVISIONAL, 5 of 13 models finished (16:03)** (run `eval_v7`, started 2026-10-22 12:00 under `scripts/supervise.sh`). env-v4; validation trees 9000–9029; paired against R24 (same trees, same 195 reachable fruit). Files: `experiment_results/eval_v4/`; deck summary `docs/presentations/deck_results.json` (from `make_deck_results.py`).
+**Status: PROVISIONAL, 11 of 13 models finished (20:50)** (run `eval_v7`, started 2026-10-22 12:00 under `scripts/supervise.sh`, no restarts). env-v4; validation trees 9000–9029; paired against R24 (same trees, same 195 reachable fruit). Files: `experiment_results/eval_v4/`; deck summary `docs/presentations/deck_results.json` (from `make_deck_results.py`).
 
-| model (seed 0) | cleared within 214 s | vs nearest-first (paired, 95%) | trees better / worse / equal |
-|---|---|---|---|
-| nearest-first (R24) | 78.8% | — | — |
-| v7i snapshot 0 (pure imitation) | 77.5% | −1.3 (−5.0 to +2.2) | — |
-| v7i snapshot 500 | 77.0% | −1.8 (−5.0 to +1.2) | — |
-| v7i snapshot 1,000 | 79.2% | +0.4 (−2.9 to +3.3) | — (tree 9015: 27 failed plans, 19 start states in collision) |
-| v7i best (= snapshot 2,500) | 77.9% | −0.9 (−4.1 to +2.0) | 4 / 5 / 21 |
-| v7i end of training | 80.6% | +1.8 (−1.0 to +4.6) | 7 / 3 / 20 |
+Paired difference from nearest-first, 95% bootstrap interval. Columns: all 30 trees; without tree 9007 (v7 best: 74 failed plans, 218 start rejections, 95% of options failed = simulator fault); without the 7 trees alerted for ANY model today (9007, 9008, 9009, 9015, 9017, 9022, 9029; a generous exclusion).
 
-- **Reading so far.**
-  - Both v7i models are statistically tied with nearest-first.
-  - The two models differ only by a few gradient updates yet score 2.7 points apart. That is a direct measure of evaluation noise, consistent with the ±3-point run-to-run variation seen for the rules (R20). Differences of this size should not be read as real.
-- **Pending:** v7i snapshots 0 (pure imitation), 500, 1,000, 1,500, 2,000; all six v7 models. To be completed when the run finishes (about 21:45).
+| model (seed 0) | cleared within 214 s | all 30 | without 9007 | without the 7 alerted | trees better / worse / equal |
+|---|---|---|---|---|---|
+| nearest-first (R24) | 78.8% | — | — | — | — |
+| v7i snapshot 0 (pure imitation) | 77.5% | −1.3 (−4.9 to +2.2) | −0.9 (−4.6 to +2.6) | −0.6 (−5.3 to +3.7) | 5 / 6 / 19 |
+| v7i snapshot 500 | 77.0% | −1.8 (−5.0 to +1.2) | −1.9 (−5.1 to +1.2) | −0.3 (−3.9 to +3.1) | 3 / 6 / 21 |
+| v7i snapshot 1,000 | 79.2% | +0.4 (−2.8 to +3.3) | +0.4 (−2.9 to +3.4) | +1.1 (−3.1 to +4.7) | 5 / 3 / 22 |
+| v7i snapshot 1,500 | 76.7% | −2.1 (−5.5 to +1.0) | −2.2 (−5.9 to +1.1) | −1.4 (−5.6 to +2.4) | 3 / 5 / 22 |
+| v7i snapshot 2,000 | 78.3% | −0.5 (−2.9 to +1.8) | −0.5 (−3.1 to +2.0) | −0.6 (−3.8 to +2.4) | 3 / 4 / 23 |
+| v7i best (= snapshot 2,500) | 77.9% | −0.9 (−4.1 to +2.0) | −0.1 (−2.8 to +2.6) | +1.3 (−1.5 to +4.3) | 4 / 5 / 21 |
+| v7i end of training | 80.6% | +1.8 (−1.0 to +4.6) | +1.9 (−1.0 to +4.7) | +3.0 (−0.2 to +6.2) | 7 / 3 / 20 |
+| v7 snapshot 500 | 76.1% | −2.6 (−5.6 to +0.2) | −2.3 (−5.2 to +0.5) | −2.0 (−5.3 to +1.2) | 2 / 7 / 21 |
+| v7 snapshot 1,000 | 72.6% | **−6.2 (−13.1 to −0.6)** | **−6.4 (−13.4 to −0.6)** | −3.0 (−7.8 to +1.7) | 4 / 10 / 16 |
+| v7 best (= snapshot 2,500) | 74.8% | **−3.9 (−8.5 to −0.4)** | −2.4 (−5.1 to +0.5) | −1.9 (−5.1 to +1.3) | 2 / 8 / 20 |
+| v7 end of training | 76.4% | −2.4 (−6.3 to +1.3) | −2.1 (−6.0 to +1.9) | −1.5 (−6.1 to +3.0) | 5 / 9 / 16 |
+
+**Imitation start against from scratch (paired, v7i − v7, 20,000 resamples):** best models +3.0 (−0.5 to +6.7), without 9007 +2.3 (−1.1 to +5.8); end-of-training models **+4.3 (+1.5 to +7.2)**, without 9007 **+4.0 (+1.2 to +6.9)**.
+
+- **Reading so far (one training seed each).**
+  - **v7i (imitation start) is tied with nearest-first at every snapshot.** No interval excludes zero, in any column.
+  - **v7 (from scratch) is at or below nearest-first throughout.** It is significantly worse at snapshot 1,000, and for the best model on all 30 trees. The best model's deficit depends on tree 9007 (a simulator fault), and none of v7's deficits survives excluding the 7 alerted trees.
+  - **The imitation start beats learning from scratch** for the end-of-training models (+4.3, interval excludes 0, robust to 9007). For the best models the difference points the same way but is not significant.
+  - **No upward trend with training for v7i;** the snapshots wander within about ±2 points of nearest-first. Evaluation noise is about that size: v7i best and end of training differ by a few updates but score 2.7 points apart.
+  - **In ROADMAP Decision B terms** this is the row "v7i ≈ nearest-first and v7i > v7": imitation helps; the learned sequencer matches the best rule but does not beat it under full knowledge. Seed 1 of both would firm this up.
+- **Pending:** v7 snapshots 1,500 and 2,000 (due about 22:00). Then finalise this entry.
 
 ## R25. Remaining start-state collisions in the final environment (env-v4)
 
