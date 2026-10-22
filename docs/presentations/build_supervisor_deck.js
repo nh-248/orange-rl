@@ -213,8 +213,8 @@ pres.addSection({ title: "System and formulation" });
   ], 14), { x: MX, y: 1.85, w: 5.7, h: 4.9, isTextBox: true, margin: 0, valign: "top", color: C.text1 });
   T(s, "Environment chain (each adds one capability)", { x: 6.7, y: 1.4, w: 6.0, h: 0.4, fontSize: 18, bold: true, color: C.text2 });
   const chain = [
-    ["Approach", "one fruit, 12 approach poses, masking"],
-    ["Foliage", "branches as obstacles, ground"],
+    ["Cluster", "fruit cluster picked in sequence; 12 poses, masking"],
+    ["Foliage", "2 shared feeder branches as obstacles, ground"],
     ["Full tree", "botanical tree, basket, carry, time model"],
     ["Seq-bias", "fruit selection, occlusion features"],
     ["Hierarchical", "high level picks fruit; frozen low level picks pose"],
