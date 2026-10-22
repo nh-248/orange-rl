@@ -41,6 +41,35 @@ No paper was found that does all of the following together:
 - **The heuristic baselines are well grounded.** The occlusion-plus-travel ranking with re-ranking after each attempt (Hu et al. 2026) is the same family as the λ-weighted and keystone baselines. Cite it as the state-of-the-art rule the learned sequencer is measured against.
 - **"Hierarchical RL for harvesting" alone is not a novelty claim.** It exists (Li et al. 2026). The distinguishing points are WHAT the high level decides (the order among fruit, not separate-versus-grasp), the time-based SMDP formulation and the full-versus-partial observation comparison.
 
+### Contribution wording (2026-10-22, supersedes the phrasing above for the deck and thesis)
+
+> Harvest sequencing has so far been treated largely as a routing problem. Fruit, and sometimes sensing actions, are ordered to minimise travel or a known action cost, either by travelling-salesman planning (Kurtser & Edan, 2020) or by learned routing for single- and multi-arm harvesters. Alternatively, they are ranked after each attempt by a fixed rule of occlusion and distance (Hu et al., 2026). For a single arm that returns each fruit to a collection basket, this framing breaks down. Every pick starts and ends at the basket, so there is no travel between fruit to optimise. Throughput is decided instead by quantities that are not known in advance: whether a fruit can currently be planned to, how long an attempt actually takes once failures are included, and which other fruit picking it frees. This thesis therefore learns the harvest order from execution outcomes rather than planning it from distances. A set-based (permutation-equivariant) sequencer, trained with a time-based semi-Markov discount on the robot's real cycle time, chooses the next fruit among those the arm can currently plan to, and a feasibility-masked pre-grasp selector chooses how to approach it. It is evaluated against the best hand-written orders on held-out, procedurally generated trees, first with full knowledge of the fruit and then with camera-based perception. The thesis establishes when learning the harvest order improves throughput over hand-written rules, and when it does not.
+
+- **Why this survives a viva:** no component is claimed as new. The claim is a contrast with named prior work (routing, known costs, fixed rules), backed by a structural argument (the basket removes travel between fruit) and by data. It holds whatever the result.
+- **Must still check:** Kurtser & Edan 2020 in full. If their action costs include plan failures or fruit freeing other fruit, narrow "known in advance".
+- **With the wrist camera (final thesis):** the same contribution extends to "the order also decides where the wrist camera gets to look". Do not claim "the order is the only way to change what is seen". With a fixed camera only about 7% of fruit hide behind other fruit (R12, FOLIAGE_PROPOSAL).
+
+### Added 2026-10-22 (search summaries unless marked; read before citing)
+
+| Topic | Source | What it does / why it matters to us |
+|---|---|---|
+| Sequencing of sensing + harvesting (closest prior work) | Kurtser & Edan, "Planning the sequence of tasks for harvesting robots", Robotics and Autonomous Systems 131, 103591, 2020 | TSP formulation; sensing actions included; **re-planned online** as sensor data arrive; ~12% cost reduction against **random** order; lab + greenhouse, sweet pepper. Publisher page blocked (403); not read. |
+| Cycle-time breakdown of a real harvester (supports the basket argument) | Arad et al., "Development of a sweet pepper harvesting robot" (SWEEPER), J. Field Robotics 37, 2020, doi 10.1002/rob.21937 | Average cycle 24 s per fruit, **about half of it logistics** (carrying and placing fruit). Cite when arguing that with a basket the cycle, not travel between fruit, dominates. |
+| Approach-direction selection (prior work for the low level / RQ1) | Kurtser, Ringdahl & Edan, "Strategies for selecting best approach direction for a sweet-pepper harvesting robot", TAROS 2017 | Best approach = least obstructed direction, compared with trying directions until one succeeds. Same question as our masked pose selection. |
+| Approach strategies (low level / RQ1) | Ringdahl, Kurtser & Edan, "Evaluation of approach strategies for harvesting robots: case study of sweet pepper harvesting", J. Intelligent & Robotic Systems, 2019, doi 10.1007/s10846-018-0892-7 | Compares approach strategies on a real harvester. Check the authors/year in the PDF. |
+| DRL for picking order: review | AgriEngineering 7(7), 208, 2025 (MDPI review) | Cites a pointer-network actor–critic that solves picking order as a **3-D TSP**, and DRL picking-order planning for clustered kiwifruit. Find the two primary papers through it. |
+| Learned routing for harvesting | pointer-network actor–critic, 3-D TSP picking sequence (primary paper not yet identified; via the review above) | The "learned routing" family our contribution is contrasted with. |
+| Multi-arm, learned sequence | "Dynamic Task Planning for Multi-Arm Harvesting Robots Under Multiple Constraints Using Deep RL", Horticulturae 11(1), 88, 2025 | Two-agent Markov game with self-attention; −10.7% / −3.1% execution time for 25 / 50 targets against traditional methods (static simulation). Already in section 1; numbers added. |
+| Dual-arm, learned | MAPPO dual-arm picking strategy, MDPI 2025 (one of Sustainability 18(2), 829 or Agronomy 15(11), 2565; identify which) | Reports 15.11% path optimisation and 92.3% success, in simulation. Another "path" objective. |
+| Graph-based scheduling from images | Bigi, Politecnico di Milano MSc thesis, 2023 | Graph attention network predicting the strawberry picking schedule from visual input; Franka Emika arm. |
+| Heuristic scheduling, multi-arm | "Fast Heuristic Scheduling and Trajectory Planning for Robotic Fruit Harvesters with Multiple Cartesian Arms", arXiv 2505.10028, 2025 | Optimisation/heuristic scheduling baseline family (multi-arm). |
+| Hierarchical planning (non-RL) | "Hierarchical Tri-manual Planning for Vision-assisted Fruit Harvesting with Quadrupedal Robots", arXiv 2409.17116, 2024 | Two-stage hierarchy: viewpoint waypoint by optimisation, then a fixed arm sequence. Hierarchy without learning. |
+| Simple order rules on a real robot | Robofruit, "Autonomous Strawberry Picking Robotic System", arXiv 2301.03947, 2023 | Tests min/max-distance ordering rules; argues that target choice raises success and reduces later occlusion; cites Kurtser & Edan 2020. |
+| View planning for occlusion (moving camera) | "Enhanced View Planning for Robotic Harvesting: Tackling Occlusions with Imitation Learning", arXiv 2503.10334, 2025 | Viewpoint policy learned from human demonstrations. Relevant to the wrist-camera stage. |
+| Clearing occluders | Dual-arm harvesting thesis, Université de Montpellier (esploro record "Robots à deux bras pour la …") | One arm pushes blocking branches aside before picking. |
+| Grasping occluded fruit | arXiv 2506.14066, 2025 | Reconstructs occluded strawberry shape from partial point clouds to grasp directly. |
+| Hierarchical RL, ground fruit | TAMUCC thesis "Autonomous harvesting via hierarchical reinforcement learning in dynamic environments" | DDPG/PPO agents for goal-reaching and obstacle avoidance; collects fallen fruit; no fruit-order selection. Already listed as unread. |
+
 ## 2. Standard references (existence verified; read before citing)
 
 | Use in the thesis | Reference | Where verified |
@@ -56,6 +85,9 @@ No paper was found that does all of the following together:
 | Prioritised experience replay (the one DQfD component we leave out) | Schaul, Quan, Antonoglou & Silver, "Prioritized Experience Replay", ICLR 2016 (arXiv 1511.05952) | cited by DQfD; not yet looked up |
 | Sampling-based planning | Kuffner & LaValle, "RRT-Connect: An efficient approach to single-query path planning", ICRA 2000, 995–1001 | Illinois Experts; UU PDF |
 | Harvesting-robot reviews | Bac, van Henten, Hemming & Edan, "Harvesting Robots for High-value Crops: State-of-the-art Review and Challenges Ahead", J. Field Robotics, 2014. Zhou, Wang, Au, Kang & Chen, "Intelligent robots for fruit harvesting: recent developments and future challenges", Precision Agriculture, 2022 | BGU repository; Springer |
+| Learned solvers for routing problems (why the TSP is a problem, not an RL method; the "learned routing" family) | Bello, Pham, Le, Norouzi & Bengio, "Neural Combinatorial Optimization with Reinforcement Learning", arXiv 1611.09940, 2016. Kool, van Hoof & Welling, "Attention, Learn to Solve Routing Problems!", ICLR 2019 (arXiv 1803.08475) | known references, added 2026-10-22; look up before citing |
+| Exact TSP by dynamic programming (an optimisation upper bound if one is built) | Held & Karp, "A dynamic programming approach to sequencing problems", J. SIAM 10(1), 196–210, 1962 | known reference, added 2026-10-22; look up before citing |
+| Policy-gradient alternative (MaskablePPO discussion, future work) | Schulman, Wolski, Dhariwal, Radford & Klimov, "Proximal Policy Optimization Algorithms", arXiv 1707.06347, 2017; MaskablePPO in sb3-contrib (Stable-Baselines3 contrib, software) | known reference, added 2026-10-22; cite with Huang & Ontañón for masking |
 | Related problem outside agriculture | Kurenkov et al., "Visuomotor Mechanical Search: Learning to Retrieve Target Objects in Clutter", arXiv 2008.06073 | arXiv |
 
 Useful figures from Bac et al. 2014 for the introduction (check them in the paper):
@@ -99,6 +131,8 @@ All DQfD values below are from the paper (arXiv 1704.03732v4, Algorithm 1 and Su
 - [ ] Open the four unread sources: Kurtser & Edan 2020; Dai et al. 2024; the Horticulturae 2025 multi-arm paper; the Texas A&M–Corpus Christi thesis "Autonomous harvesting via hierarchical reinforcement learning in dynamic environments".
 - [ ] Citrus-specific harvesting robots and RL (only one path-planning paper surfaced; search further).
 - [ ] Masked Q-learning targets: find a reference that treats masking in VALUE-based methods.
+- [ ] (2026-10-22) Read in full, in this order: Kurtser & Edan 2020 (decides the contribution wording); Arad et al. 2020 (SWEEPER cycle-time breakdown); Kurtser, Ringdahl & Edan 2017 and Ringdahl et al. 2019 (approach direction, for RQ1); the AgriEngineering 2025 review (to find the pointer-network 3-D TSP and kiwifruit DRL papers); Robofruit 2023.
+- [ ] (2026-10-22) Identify the MAPPO dual-arm paper (Sustainability 18(2) 829 or Agronomy 15(11) 2565) and the SCAU journal paper (doi 10.7671/j.issn.1001-411X.202206024) that came up in the picking-order search.
 
 ## Sources
 
@@ -128,3 +162,20 @@ All DQfD values below are from the paper (arXiv 1704.03732v4, Algorithm 1 and Su
 - https://link.springer.com/article/10.1007/s11119-022-09913-3 (Zhou et al. 2022)
 - https://arxiv.org/pdf/2008.06073 (Kurenkov et al. 2020)
 - https://arxiv.org/pdf/2207.10457 and https://arxiv.org/pdf/2304.09617 (two further harvesting surveys, not yet read)
+
+Added 2026-10-22:
+- https://onlinelibrary.wiley.com/doi/10.1002/rob.21937 (Arad et al. 2020, SWEEPER)
+- https://www.researchgate.net/publication/342155873_Planning_the_sequence_of_tasks_for_harvesting_robots (Kurtser & Edan 2020)
+- https://cris.iucc.ac.il/en/publications/strategies-for-selecting-best-approach-direction-for-a-sweet-pepp/ (Kurtser, Ringdahl & Edan 2017)
+- https://link.springer.com/content/pdf/10.1007/s10846-018-0892-7.pdf (approach strategies, JIRS)
+- https://mdpi-res.com/d_attachment/agriengineering/agriengineering-07-00208/article_deploy/agriengineering-07-00208.pdf (AgriEngineering 2025 review)
+- https://www.mdpi.com/2071-1050/18/2/829 and https://www.mdpi.com/2073-4395/15/11/2565 (one is the MAPPO dual-arm paper; identify)
+- https://journal.scau.edu.cn/en/article/pdf/preview/10.7671/j.issn.1001-411X.202206024.pdf (SCAU paper; identify)
+- https://www.politesi.polimi.it/retrieve/534dffff-b419-4cf1-871d-b3a87c859fb3/2023_05_Bigi.pdf (Bigi 2023)
+- https://arxiv.org/html/2505.10028v1 (multi-Cartesian-arm heuristic scheduling)
+- https://arxiv.org/abs/2409.17116 (tri-manual quadruped planning)
+- https://arxiv.org/pdf/2301.03947 (Robofruit)
+- https://arxiv.org/pdf/2503.10334 (view planning by imitation learning)
+- https://esploro.umontpellier.fr/esploro/outputs/doctoral/Robots-à-Deux-Bras-pour-la/9992045409311 (Montpellier dual-arm thesis)
+- https://arxiv.org/pdf/2506.14066v1 (occluded strawberry shape completion)
+- https://arxiv.org/abs/1611.09940 (Bello et al. 2016); https://arxiv.org/abs/1803.08475 (Kool et al. 2019); https://arxiv.org/abs/1707.06347 (Schulman et al. 2017)
