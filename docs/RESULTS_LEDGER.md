@@ -56,7 +56,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | **R24** | **2026-10-19** | **env-v4 (final)** | **CURRENT: the rules baseline for all v7 comparisons** | `experiment_results/eval_v4/` |
 | R24 | Rules in the FINAL environment (env-v4, 1 cm wood margin): nearest-first 78.8%, still the best rule; only easiest and random clearly worse; contact artefact almost gone except under random | VALID, one run per rule |
 | R25 | Remaining artefact in env-v4: start states in collision, mostly the gripper overlapping a fruit (72 of 90) or the scaffold margin (13), in about 5% of executions during demo top-up + v7i training | VALID (diagnostic, in progress) |
-| R26 | v7i/v7 (env-v4) vs nearest-first on validation trees, IN PROGRESS: v7i best 77.9% (−0.9, −4.1 to +2.0), v7i end 80.6% (+1.8, −1.0 to +4.6); tie so far | PROVISIONAL (2 of 13 models; run eval_v7 22 Oct) |
+| R26 | v7i/v7 (env-v4) vs nearest-first on validation trees, IN PROGRESS: all 5 v7i models so far tied with nearest-first (77.0–80.6%) | PROVISIONAL (5 of 13 models; run eval_v7 22 Oct) |
 
 **Rule from now on:** every entry states its measurement date, environment version, result folder and code commit. Each evaluation writes to its own folder (`experiment_results/eval_v<N>[_perception|_smoke]/`), never over an older one.
 
@@ -423,11 +423,14 @@ Share of reachable fruit, in %: seen / partly visible / hidden / out of view; th
 
 ## R26. Learned sequencers in the final environment (v7i, v7) against nearest-first (IN PROGRESS)
 
-**Status: PROVISIONAL, 2 of 13 models finished** (run `eval_v7`, started 2026-10-22 12:00 under `scripts/supervise.sh`). env-v4; validation trees 9000–9029; paired against R24 (same trees, same 195 reachable fruit). Files: `experiment_results/eval_v4/`; deck summary `docs/presentations/deck_results.json` (from `make_deck_results.py`).
+**Status: PROVISIONAL, 5 of 13 models finished (16:03)** (run `eval_v7`, started 2026-10-22 12:00 under `scripts/supervise.sh`). env-v4; validation trees 9000–9029; paired against R24 (same trees, same 195 reachable fruit). Files: `experiment_results/eval_v4/`; deck summary `docs/presentations/deck_results.json` (from `make_deck_results.py`).
 
 | model (seed 0) | cleared within 214 s | vs nearest-first (paired, 95%) | trees better / worse / equal |
 |---|---|---|---|
 | nearest-first (R24) | 78.8% | — | — |
+| v7i snapshot 0 (pure imitation) | 77.5% | −1.3 (−5.0 to +2.2) | — |
+| v7i snapshot 500 | 77.0% | −1.8 (−5.0 to +1.2) | — |
+| v7i snapshot 1,000 | 79.2% | +0.4 (−2.9 to +3.3) | — (tree 9015: 27 failed plans, 19 start states in collision) |
 | v7i best (= snapshot 2,500) | 77.9% | −0.9 (−4.1 to +2.0) | 4 / 5 / 21 |
 | v7i end of training | 80.6% | +1.8 (−1.0 to +4.6) | 7 / 3 / 20 |
 
