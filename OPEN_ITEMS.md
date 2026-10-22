@@ -3,6 +3,14 @@
 Pinned tasks that span sessions. Tick them off here; details of each change stay in the
 dated `CHANGELOG_*.md` files.
 
+## ▶ Resume here (2026-10-23)
+
+1. Check `experiment_results/supervise/eval_v7/supervisor.log` for "job finished successfully".
+2. Finalise R26 with v7 snapshots 1,500 and 2,000 (all 30 trees / without 9007 / without alerted trees; v7i − v7). Run `make_deck_results.py`, rebuild the deck, and add the snapshot-curve chart.
+3. Flip env-v5: `RETREAT_DIST = 0.06` and `EVAL_VERSION = 5`. The retreat corridor is already in (commit 2a9114b). Update the default assertion in `check_retreat.py`, then give the user the supervisor command for the 7 rules (one night).
+4. Decision B (provisional): the "v7i ≈ nearest-first, v7i > v7" row. Carry v7i forward; drop v7i seed 1 (env-v4); seeds 0–2 in env-v5; then perception.
+5. User: introduction and background writing for 2 weeks (`docs/LITERATURE_NOTES.md`, reading order in section 3). In the lab: check the camera view with the tree at a reachable distance (trunk 0.70–0.80 m).
+
 ## 📌 Pinned for the real robot (user)
 
 ### 1. Calibrate the time model (pinned 2026-10-04)
