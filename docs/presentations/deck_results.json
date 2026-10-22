@@ -1,0 +1,86 @@
+{
+ "nearest": 78.8,
+ "n_done": 2,
+ "n_total": 13,
+ "rows": [
+  {
+   "label": "v7i step 0 (pure imitation)",
+   "done": false,
+   "trees": 0
+  },
+  {
+   "label": "v7i step 500",
+   "done": false,
+   "trees": 0
+  },
+  {
+   "label": "v7i step 1,000",
+   "done": false,
+   "trees": 0
+  },
+  {
+   "label": "v7i step 1,500",
+   "done": false,
+   "trees": 0
+  },
+  {
+   "label": "v7i step 2,000",
+   "done": false,
+   "trees": 0
+  },
+  {
+   "label": "v7i best (= step 2,500)",
+   "done": true,
+   "clear": 77.9,
+   "diff": -0.9,
+   "lo": -4.1,
+   "hi": 2.0,
+   "better": 4,
+   "worse": 5,
+   "equal": 21
+  },
+  {
+   "label": "v7i end of training",
+   "done": true,
+   "clear": 80.6,
+   "diff": 1.8,
+   "lo": -1.0,
+   "hi": 4.6,
+   "better": 7,
+   "worse": 3,
+   "equal": 20
+  },
+  {
+   "label": "v7 step 500",
+   "done": false,
+   "trees": 0
+  },
+  {
+   "label": "v7 step 1,000",
+   "done": false,
+   "trees": 0
+  },
+  {
+   "label": "v7 step 1,500",
+   "done": false,
+   "trees": 0
+  },
+  {
+   "label": "v7 step 2,000",
+   "done": false,
+   "trees": 0
+  },
+  {
+   "label": "v7 best (= step 2,500)",
+   "done": false,
+   "trees": 0
+  },
+  {
+   "label": "v7 end of training",
+   "done": false,
+   "trees": 0
+  }
+ ],
+ "source": "/home/eue/agri_ws/experiment_results/eval_v4/eval_baselines_partial_v4.json",
+ "budget_s": 214.0
+}

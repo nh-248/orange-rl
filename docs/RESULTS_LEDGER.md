@@ -52,9 +52,11 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R21 | 2026-10-18 | env-v3 | CURRENT (diagnostic) | Gazebo contact |
 | **R22** | **2026-10-18/19** | **env-v3** | **CURRENT** | rules, v5, v6r re-measured; files in `experiment_results/eval_v3/` |
 | R23 | 2026-10-19 | env-v3 (census only) | CURRENT | wood margin cost; `experiment_results/wood_margin_study.json` |
+| R26 | 2026-10-22 | env-v4 (final) | PROVISIONAL (in progress) | v7i/v7 vs nearest; `experiment_results/eval_v4/` |
 | **R24** | **2026-10-19** | **env-v4 (final)** | **CURRENT: the rules baseline for all v7 comparisons** | `experiment_results/eval_v4/` |
 | R24 | Rules in the FINAL environment (env-v4, 1 cm wood margin): nearest-first 78.8%, still the best rule; only easiest and random clearly worse; contact artefact almost gone except under random | VALID, one run per rule |
 | R25 | Remaining artefact in env-v4: start states in collision, mostly the gripper overlapping a fruit (72 of 90) or the scaffold margin (13), in about 5% of executions during demo top-up + v7i training | VALID (diagnostic, in progress) |
+| R26 | v7i/v7 (env-v4) vs nearest-first on validation trees, IN PROGRESS: v7i best 77.9% (−0.9, −4.1 to +2.0), v7i end 80.6% (+1.8, −1.0 to +4.6); tie so far | PROVISIONAL (2 of 13 models; run eval_v7 22 Oct) |
 
 **Rule from now on:** every entry states its measurement date, environment version, result folder and code commit. Each evaluation writes to its own folder (`experiment_results/eval_v<N>[_perception|_smoke]/`), never over an older one.
 
@@ -418,6 +420,21 @@ Share of reachable fruit, in %: seen / partly visible / hidden / out of view; th
 - 25 trees, 0 fallbacks; carries 111 ok / 1 failed.
 - All seven rules cleared 100% of reachable fruit with unlimited time.
 - Clearance within the calibrated 158 s ranged 58–81% across rules; on 14 fruit this is not interpretable.
+
+## R26. Learned sequencers in the final environment (v7i, v7) against nearest-first (IN PROGRESS)
+
+**Status: PROVISIONAL, 2 of 13 models finished** (run `eval_v7`, started 2026-10-22 12:00 under `scripts/supervise.sh`). env-v4; validation trees 9000–9029; paired against R24 (same trees, same 195 reachable fruit). Files: `experiment_results/eval_v4/`; deck summary `docs/presentations/deck_results.json` (from `make_deck_results.py`).
+
+| model (seed 0) | cleared within 214 s | vs nearest-first (paired, 95%) | trees better / worse / equal |
+|---|---|---|---|
+| nearest-first (R24) | 78.8% | — | — |
+| v7i best (= snapshot 2,500) | 77.9% | −0.9 (−4.1 to +2.0) | 4 / 5 / 21 |
+| v7i end of training | 80.6% | +1.8 (−1.0 to +4.6) | 7 / 3 / 20 |
+
+- **Reading so far.**
+  - Both v7i models are statistically tied with nearest-first.
+  - The two models differ only by a few gradient updates yet score 2.7 points apart. That is a direct measure of evaluation noise, consistent with the ±3-point run-to-run variation seen for the rules (R20). Differences of this size should not be read as real.
+- **Pending:** v7i snapshots 0 (pure imitation), 500, 1,000, 1,500, 2,000; all six v7 models. To be completed when the run finishes (about 21:45).
 
 ## R25. Remaining start-state collisions in the final environment (env-v4)
 

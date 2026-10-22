@@ -511,24 +511,39 @@ pres.addSection({ title: "Results so far" });
   stat(s, 8.5, 3.25, 4.2, "last = best", "best-by-reward model is the final snapshot for both: no late decline", C.accent2);
   stat(s, 8.5, 5.0, 4.2, "≈ nearest", "rough training-tree cross-check: both near nearest-first's 42.1", C.accent1);
 }
-// 19. Evaluation in progress
+// 19. Evaluation results (filled from deck_results.json, written by make_deck_results.py)
 {
-  const s = content("Results so far", "The deciding evaluation is running now",
-    "Thirteen models on the same 30 validation trees as the rules, paired against nearest-first: v7i snapshots 0 (pure imitation) to 2,500 and v7 snapshots 500 to 2,500. Results are added to this deck when the run finishes (22 Oct, about 21:45). An early peek at the first 15 trees shows v7i's best level with nearest-first.");
-  const qs = [
-    ["Does either beat nearest-first?", "Paired difference with 95% CI for each model: above 0 → learning wins; around 0 → matches; below → worse"],
-    ["Does imitation help?", "v7i best vs v7 best on the same trees: is the head start worth keeping?"],
-    ["What does training add?", "v7i step 0 is pure imitation; snapshots show what fine-tuning added and where each method peaks"],
-    ["Is the simulator clean?", "Per-tree health for learned policies; results with and without affected trees"],
-  ];
-  qs.forEach((q, i) => card(s, MX, 1.45 + i * 1.32, 7.0, 1.2, { badge: i + 1, badgeColor: C.accent1, head: q[0], body: q[1], headSize: 15, bodySize: 12.5, compact: true }));
-  s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 8.0, y: 1.45, w: 4.73, h: 5.25, rectRadius: 0.12, fill: { color: C.text2 }, line: { type: "none" } });
-  T(s, "Early peek (not a result)", { x: 8.3, y: 1.65, w: 4.2, h: 0.45, fontSize: 16, bold: true, color: C.accent1 });
-  T(s, "81.2%", { x: 8.3, y: 2.25, w: 4.2, h: 0.95, fontSize: 48, bold: true, color: C.background1, fontFace: THEME.headFontFace });
-  T(s, "v7i best, first 15 of 30 trees", { x: 8.3, y: 3.2, w: 4.2, h: 0.4, fontSize: 13, color: C.background2 });
-  T(s, "81.1%", { x: 8.3, y: 3.75, w: 4.2, h: 0.95, fontSize: 48, bold: true, color: C.background1, fontFace: THEME.headFontFace });
-  T(s, "nearest-first, the same 15 trees", { x: 8.3, y: 4.7, w: 4.2, h: 0.4, fontSize: 13, color: C.background2 });
-  T(s, "3 trees better · 4 worse · 8 equal. Final numbers and the snapshot curve replace this panel when the run completes.", { x: 8.3, y: 5.3, w: 4.2, h: 1.2, fontSize: 12.5, color: C.background2 });
+  const fs = require("fs"), path = require("path");
+  const RP = path.join(__dirname, "deck_results.json");
+  const R = fs.existsSync(RP) ? JSON.parse(fs.readFileSync(RP, "utf8")) : { nearest: 78.8, n_done: 0, n_total: 13, rows: [] };
+  const done = R.rows.filter((r) => r.done);
+  const allTie = done.length > 0 && done.every((r) => r.lo <= 0 && r.hi >= 0);
+  const s = content("Results so far", "Learned sequencers vs nearest-first: evaluation",
+    `Evaluation on the same 30 validation trees as the rules, env-v4, paired against nearest-first (78.8%). ${R.n_done} of ${R.n_total} models finished when this deck was built. ` +
+    (done.length ? `So far no learned model differs significantly from nearest-first: every interval includes zero. ` : "") +
+    "The remaining v7i snapshots and all v7 models finish tonight; rebuilding the deck updates this slide.");
+  const hdr = (t) => ({ text: t, options: { bold: true, color: "FFFFFF", fill: { color: HEX.dk2 }, fontSize: 11.5 } });
+  const c = (t, o) => ({ text: t, options: Object.assign({ fontSize: 11.5, color: HEX.dk1 }, o || {}) });
+  const fmt = (v) => (v > 0 ? "+" : v < 0 ? "\u2212" : "") + Math.abs(v).toFixed(1);
+  const table = [[hdr("model (seed 0)"), hdr("cleared ≤ 214 s"), hdr("vs nearest-first (95% CI)"), hdr("trees better / worse / equal")]];
+  table.push([c("nearest-first (rule, R24)", { bold: true }), c(R.nearest.toFixed(1) + "%", { bold: true }), c("\u2014"), c("\u2014")]);
+  R.rows.forEach((r) => {
+    if (r.done) {
+      const sig = r.lo > 0 ? HEX.accent2 : (r.hi < 0 ? HEX.accent5 : HEX.dk1);
+      table.push([c(r.label, { bold: true }), c(r.clear.toFixed(1) + "%"), c(`${fmt(r.diff)}  (${fmt(r.lo)} to ${fmt(r.hi)})`, { color: sig }), c(`${r.better} / ${r.worse} / ${r.equal}`)]);
+    } else {
+      table.push([c(r.label, { color: HEX.accent3 }), c(r.trees ? `running (${r.trees}/30)` : "pending", { color: HEX.accent3, italic: true }), c(""), c("")]);
+    }
+  });
+  s.addTable(table, { x: MX, y: 1.45, w: 7.9, colW: [2.75, 1.45, 2.2, 1.5], rowH: 0.34, border: { type: "solid", pt: 0.5, color: "D5DDD8" } });
+  s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 8.75, y: 1.45, w: 3.98, h: 5.3, rectRadius: 0.12, fill: { color: C.text2 }, line: { type: "none" } });
+  T(s, `${R.n_done} of ${R.n_total} models evaluated`, { x: 9.0, y: 1.6, w: 3.5, h: 0.45, fontSize: 16, bold: true, color: C.accent1 });
+  const msgs = [];
+  if (done.length) msgs.push(allTie ? "Statistical tie with nearest-first so far: every interval includes zero." : "At least one model differs significantly from nearest-first (green = better, red = worse).");
+  const best = R.rows.find((r) => r.label.startsWith("v7i best") && r.done), fin = R.rows.find((r) => r.label.startsWith("v7i end") && r.done);
+  if (best && fin) msgs.push(`Two nearly identical v7i models (a few updates apart) score ${best.clear}% and ${fin.clear}%: differences of about 3 points are within evaluation noise.`);
+  msgs.push("Pending: v7i step 0 (pure imitation) shows what fine-tuning added; v7 gives the from-scratch comparison.");
+  s.addText(bullets(msgs, 13.5).map((m) => { m.options.color = "FFFFFF"; return m; }), { x: 9.0, y: 2.15, w: 3.5, h: 4.4, isTextBox: true, margin: 0, valign: "top" });
 }
 
 // ═════════════════════════ SECTION 5 ═════════════════════════
