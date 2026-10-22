@@ -48,6 +48,7 @@ class FakeModel:
 def fake_load(path, device='auto'):
     loaded.append(os.path.basename(path)); return FakeModel()
 ev.SequencerDDQN = types.SimpleNamespace(load=fake_load)
+ev._same_weights = lambda a, b: False          # stub models carry no weights to compare
 ev._masked_greedy = lambda model, o, m: 20
 ev._nearest_first = lambda e, m: 0
 for name in ('_quickest_first', '_easiest_first', '_keystone_first'):
