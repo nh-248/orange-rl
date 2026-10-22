@@ -216,9 +216,13 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
     # harvester detaches and backs out. At the grasp pose the gripper can rest a millimetre into
     # a NEIGHBOURING fruit's collision sphere (fruit have no clearance margin) or inside the 1 cm
     # wood margin; MoveIt then "fixes" the start state by jumping up to ~0.9 rad and the carry is
-    # rejected. The retreat leaves along the approach corridor the arm just came in through (wood-
-    # clear by the corridor check), so it is executed WITHOUT collision checking -- it starts
-    # where MoveIt would refuse to start. Its time is charged (retreat_s). 0 = off.
+    # rejected. The retreat is executed WITHOUT collision checking -- it starts where MoveIt
+    # would refuse to start -- so _corridor_clear extends the flange->fruit corridor by
+    # RETREAT_DIST behind the flange (2026-10-22): poses whose retreat could hit wood or a
+    # fruit are masked, and the retreat runs only through checked space. Its time is charged
+    # (retreat_s). 0 = off. 6 cm = several times the 1 cm wood margin plus the few cm a finger
+    # can overlap a neighbouring fruit (centres >= 9 cm apart); to be confirmed by the env-v5
+    # rules run (R25 start-in-collision events gone, retreat_failed count).
     # OFF (0) until the switch to the next environment version, so that v7i and v7 both train
     # in env-v4; the planned value is 0.06 m (env-v5, with EVAL_VERSION 5).
     RETREAT_DIST     = 0.0      # m
@@ -1793,6 +1797,15 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         a = (self._standoff_point(pose) if self.TWO_STAGE
              else np.asarray(pose[:3], dtype=np.float32))
         b = np.asarray(self.orange_position, dtype=np.float32)
+        # POST-GRASP RETREAT (env-v5, 2026-10-22): the retreat backs the flange RETREAT_DIST
+        # further out along this line WITHOUT collision checking, so the corridor is
+        # extended to cover it: a pose whose retreat could hit wood (or a fruit) is masked
+        # instead. RETREAT_DIST = 0 leaves the corridor exactly as in env-v4.
+        if self.RETREAT_DIST and not self.TWO_STAGE:
+            back = a - b
+            n = float(np.linalg.norm(back))
+            if n > 1e-9:
+                a = (a + back / n * self.RETREAT_DIST).astype(np.float32)
         # OWN BRANCHES: until 2026-10-11 the target's own scaffold and lateral were skipped
         # (with fruit balled at twig tips every approach crossed them). Fruit now HANG 5-10 cm
         # below their lateral and a median 17 cm from their scaffold, so they are counted
@@ -1903,7 +1916,10 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         # MoveIt's scene, so masks cached before that fix are not reused
         return (f"{self.APPROACH_FRAME}|{self.APPROACH_ROLL}|{self.GRIPPER_LEN}|"
                 f"{self.GRASP_INSET}|{self.N_POSES}|{self.TWO_STAGE}|lat2"
-                + (f"|wood{self.WOOD_MARGIN:g}" if self.WOOD_MARGIN else ""))
+                + (f"|wood{self.WOOD_MARGIN:g}" if self.WOOD_MARGIN else "")
+                # '|ret': the corridor covers the post-grasp retreat (env-v5), which changes
+                # the wood-clear census; empty while RETREAT_DIST = 0 (env-v4 caches stay valid)
+                + (f"|ret{self.RETREAT_DIST:g}" if self.RETREAT_DIST and not self.TWO_STAGE else ""))
 
     def _census_cache_load(self):
         path = self.CENSUS_CACHE

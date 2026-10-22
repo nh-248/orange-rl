@@ -53,6 +53,31 @@ calls.clear(); e._cartesian_move = cart; e.RETREAT_DIST = 0.0
 e._after_pick()
 show("RETREAT_DIST = 0: no retreat, carry only (env-v4 behaviour)", [c[0] for c in calls] == ["carry"])
 
+# corridor covers the retreat (2026-10-22): a lateral just behind the flange, on the approach line
+c = object.__new__(CFE)
+c.orange_position, c.TWO_STAGE, c.CORRIDOR_SKIP_OWN_BRANCHES, c.target_idx = fruit, False, False, None
+c.primary_branches, c.trunk = [], None
+flange = fruit - np.array([0, 0.204, 0])                    # flange 20.4 cm back along -y
+behind = c.WRIST_RADIUS + c.FEEDER_RADIUS + 0.02           # just outside the env-v4 corridor
+yb = flange[1] - behind
+c.branches = [dict(name="lat", base=np.array([0.1, yb, 0.8]), tip=np.array([0.5, yb, 0.8]))]
+c.RETREAT_DIST = 0.0
+show("RETREAT_DIST = 0: corridor unchanged (lateral 2 cm beyond the clearance behind the flange is clear)",
+     c._corridor_clear(flange, include_fruit=False))
+c.RETREAT_DIST = 0.06
+show("RETREAT_DIST = 0.06: the same lateral now blocks the pose (the retreat would pass it unchecked)",
+     not c._corridor_clear(flange, include_fruit=False))
+c.branches = [dict(name="lat", base=np.array([0.1, flange[1] - 0.06 - behind, 0.8]),
+                   tip=np.array([0.5, flange[1] - 0.06 - behind, 0.8]))]
+show("a lateral beyond the retreat end + clearance stays clear", c._corridor_clear(flange, include_fruit=False))
+c.APPROACH_FRAME, c.APPROACH_ROLL, c.GRIPPER_LEN, c.GRASP_INSET, c.N_POSES, c.WOOD_MARGIN = \
+    "world", "fingers_horizontal", 0.144, 0.02, 12, 0.01
+c.RETREAT_DIST = 0.0
+sig0 = c._census_signature()
+c.RETREAT_DIST = 0.06
+show(f"census signature unchanged at 0 ({sig0}), '|ret0.06' added in env-v5",
+     sig0.endswith("|wood0.01") and c._census_signature() == sig0 + "|ret0.06")
+
 src = open('/home/eue/agri_ws/src/orange_rl/orange_rl/cluster_full_tree_perception_env.py').read()
 show("perception env checks retreat + carry paths for contacts with undetected fruit",
      '(getattr(self, "_last_cart_path", None) or [])' in src)
