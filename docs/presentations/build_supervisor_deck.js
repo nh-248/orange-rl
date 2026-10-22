@@ -158,22 +158,38 @@ pres.addSection({ title: "Objective and questions" });
 }
 // 5. Contributions
 {
-  const s = content("Objective and questions", "Five contributions, robust to the outcome",
-    "None of these claims a new learning algorithm. They hold whether the learner beats the heuristics or not: a well-measured 'it matches nearest-first' is itself a contribution if the benchmark and formulation are sound.");
-  const cs = [
-    ["Formulation", "Harvest sequencing as an SMDP: 'harvest fruit i' options, time-based discount, feasibility-masked actions, permutation-invariant set representation."],
-    ["Benchmark", "Procedural, botanically structured citrus tree with UR5e + MoveIt; cycle-time model; fixed validation and test trees; heuristic baselines; time-based metric."],
-    ["Characterisation", "When learned sequencing helps and when it does not: full knowledge (RQ2) and camera-only knowledge (RQ3)."],
-    ["Masking finding", "With IK and corridor masking a random feasible pose already clears ~97% of reachable fruit: learning can only add value in time (RQ1, to be re-measured)."],
-    ["Real-robot check", "Validation of the cycle-time model on the physical UR5e (RQ4)."],
-  ];
-  cs.forEach((c, i) => {
-    const y = 1.42 + i * 1.08;
-    s.addShape(pres.shapes.OVAL, { x: MX, y: y + 0.12, w: 0.62, h: 0.62, fill: { color: i < 2 ? C.accent2 : C.accent1 }, line: { type: "none" } });
-    T(s, String(i + 1), { x: MX, y: y + 0.12, w: 0.62, h: 0.62, fontSize: 18, bold: true, color: C.background1, align: "center", valign: "middle" });
-    T(s, c[0], { x: MX + 0.85, y: y + 0.05, w: 2.6, h: 0.8, fontSize: 17, bold: true, color: C.text2, valign: "middle" });
-    T(s, c[1], { x: MX + 3.5, y: y + 0.05, w: 8.5, h: 0.8, fontSize: 14, valign: "middle" });
+  const s = content("Objective and questions", "The contribution",
+    "One contribution, stated against named prior work. No component is claimed as new: DDQN, masking, Deep Sets, the SMDP discount and DQfD are cited tools. " +
+    "If asked 'isn't this just DDQN?': yes, the learner is standard; the contribution is what the decision is about (feasibility and time, learned from execution) instead of distance. " +
+    "Closest prior work: Kurtser & Edan 2020 (RAS 131, 103591) order sensing and harvesting actions as a TSP, re-planned online, 12% cost reduction against random order; " +
+    "HarvestPoint-ACT (arXiv 2608.18446, 2026) re-ranks visible fruit by occlusion and travel distance after every attempt; " +
+    "learned sequencers (pointer-network actor-critic, PPO/LSTM, MAPPO for multi-arm) optimise travel or path length. " +
+    "The SWEEPER pepper robot spent about half of its 24 s cycle on logistics, i.e. carrying and placing fruit, which supports the point that with a basket the cycle, not the travel, dominates. " +
+    "It holds whatever the result: a tie with the best rule under full knowledge is the 'when it does not' half.");
+  // prior work -> this thesis
+  card(s, MX, 1.45, 3.85, 3.35, {
+    head: "Prior work: order as routing", headColor: C.accent3, bodySize: 13,
+    body: "Order fruit (and views) to minimise travel or a known action cost: TSP planning (Kurtser & Edan 2020), learned routing (pointer networks, PPO, MAPPO).\n" +
+          "Or rank fruit by occlusion and distance after each attempt (HarvestPoint-ACT 2026).",
   });
+  s.addShape(pres.shapes.RIGHT_ARROW, { x: MX + 3.98, y: 2.85, w: 0.5, h: 0.55, fill: { color: C.accent1 }, line: { type: "none" } });
+  const rx = MX + 4.62, rw = W - MX - rx;
+  s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: rx, y: 1.45, w: rw, h: 3.35, rectRadius: 0.12, fill: { color: C.text2 }, line: { type: "none" }, objectName: "card" });
+  T(s, "This thesis: learn the harvest order from execution, not from distance", { x: rx + 0.3, y: 1.62, w: rw - 0.6, h: 0.75, fontSize: 19, bold: true, color: C.background1, valign: "middle", fontFace: THEME.headFontFace });
+  T(s, "With one arm and a basket, every pick starts and ends at the basket: there is no travel between fruit to optimise. " +
+       "Throughput is decided by what is not known in advance: can the fruit be planned to, how long does the attempt take (failures included), and which fruit does picking it free.\n" +
+       "A set-based sequencer learns the order from these outcomes, choosing among the fruit the arm can currently plan to; a learned pre-grasp selector chooses each approach. Both are trained on the robot's real cycle time.",
+    { x: rx + 0.3, y: 2.45, w: rw - 0.6, h: 2.25, fontSize: 14, color: C.background2, paraSpaceAfter: 6 });
+  // evidence strip
+  T(s, "How it is shown: evidence, not separate contributions", { x: MX, y: 5.0, w: 8, h: 0.35, fontSize: 14, bold: true, color: C.accent1 });
+  const ev = [
+    ["Benchmark", "procedural botanical trees; fixed validation and test trees"],
+    ["Against the best rule", "paired, held-out trees; full knowledge (RQ2) and camera (RQ3)"],
+    ["Pose masking", "feasibility masks do most of the pose work (RQ1)"],
+    ["Real UR5e", "cycle-time model checked on the robot (RQ4)"],
+  ];
+  const ew = (W - 2 * MX - 3 * 0.15) / 4;
+  ev.forEach((e, i) => card(s, MX + i * (ew + 0.15), 5.42, ew, 1.4, { head: e[0], body: e[1], compact: true, headSize: 15, bodySize: 12.5, headColor: C.accent2 }));
 }
 // 6. Validation design
 {
