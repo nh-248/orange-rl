@@ -134,6 +134,14 @@ def load_partial():
     return {arm: r['curves'] for arm, r in d.get('arms', {}).items()}
 
 
+def _same_weights(a, b):
+    """True if two saved sequencers have identical network weights."""
+    import torch
+    pa = SequencerDDQN.load(a, device='cpu').policy.state_dict()
+    pb = SequencerDDQN.load(b, device='cpu').policy.state_dict()
+    return pa.keys() == pb.keys() and all(torch.equal(pa[k], pb[k]) for k in pa)
+
+
 def _model_key(ckpt):
     """Results of a learned model are reused only for exactly that file (name + mtime)."""
     return f'model:{os.path.basename(ckpt)}:{int(os.path.getmtime(ckpt))}'
@@ -366,6 +374,12 @@ def main():
             continue
         ckpt = os.path.join(OUT_DIR, f'{MODELS}_final_seed{seed}.zip')
         if not os.path.exists(ckpt):
+            continue
+        best_ckpt = os.path.join(OUT_DIR, f'{MODELS}_seed{seed}.zip')
+        if os.path.exists(best_ckpt) and _same_weights(ckpt, best_ckpt):
+            # the best model WAS the last one (training reward still rising at the end):
+            # evaluating the same weights twice would only cost time
+            print(f'[skip] end-of-training model of seed {seed} has the same weights as its best model')
             continue
         model = SequencerDDQN.load(ckpt, device='auto')
         if model.observation_space.shape != env.observation_space.shape:
