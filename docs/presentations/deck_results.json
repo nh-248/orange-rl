@@ -1,6 +1,6 @@
 {
  "nearest": 78.8,
- "n_done": 11,
+ "n_done": 13,
  "n_total": 13,
  "rows": [
   {
@@ -104,21 +104,33 @@
   },
   {
    "label": "v7 step 1,500",
-   "done": false,
-   "trees": 0
+   "done": true,
+   "clear": 75.2,
+   "diff": -3.5,
+   "lo": -8.5,
+   "hi": 0.7,
+   "better": 4,
+   "worse": 8,
+   "equal": 18
   },
   {
    "label": "v7 step 2,000",
-   "done": false,
-   "trees": 0
+   "done": true,
+   "clear": 78.1,
+   "diff": -0.7,
+   "lo": -3.6,
+   "hi": 2.3,
+   "better": 4,
+   "worse": 6,
+   "equal": 20
   },
   {
    "label": "v7 best (= step 2,500)",
    "done": true,
    "clear": 74.8,
    "diff": -3.9,
-   "lo": -8.2,
-   "hi": -0.3,
+   "lo": -8.3,
+   "hi": -0.4,
    "better": 2,
    "worse": 8,
    "equal": 20

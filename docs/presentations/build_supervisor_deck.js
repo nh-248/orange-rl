@@ -536,8 +536,9 @@ pres.addSection({ title: "Results so far" });
   const allTie = done.length > 0 && done.every((r) => r.lo <= 0 && r.hi >= 0);
   const s = content("Results so far", "Learned sequencers vs nearest-first: evaluation",
     `Evaluation on the same 30 validation trees as the rules, env-v4, paired against nearest-first (78.8%). ${R.n_done} of ${R.n_total} models finished when this deck was built. ` +
-    (done.length ? `So far no learned model differs significantly from nearest-first: every interval includes zero. ` : "") +
-    "The remaining v7i snapshots and all v7 models finish tonight; rebuilding the deck updates this slide.");
+    "Results ledger R26. Red = significantly worse than nearest-first. v7's two significant deficits (1,000 and best) involve trees with severe simulator faults " +
+    "(tree 9022: 82 failed plans; tree 9007: 74 failed plans); without those trees no learned model differs significantly from nearest-first. " +
+    "v7i end of training (80.6%) is the highest of 13 values measured on the same trees, so it is biased upward (winner's curse); only the test trees can confirm it.");
   const hdr = (t) => ({ text: t, options: { bold: true, color: "FFFFFF", fill: { color: HEX.dk2 }, fontSize: 11.5 } });
   const c = (t, o) => ({ text: t, options: Object.assign({ fontSize: 11.5, color: HEX.dk1 }, o || {}) });
   const fmt = (v) => (v > 0 ? "+" : v < 0 ? "\u2212" : "") + Math.abs(v).toFixed(1);
@@ -553,13 +554,33 @@ pres.addSection({ title: "Results so far" });
   });
   s.addTable(table, { x: MX, y: 1.45, w: 7.9, colW: [2.75, 1.45, 2.2, 1.5], rowH: 0.34, border: { type: "solid", pt: 0.5, color: "D5DDD8" } });
   s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 8.75, y: 1.45, w: 3.98, h: 5.3, rectRadius: 0.12, fill: { color: C.text2 }, line: { type: "none" } });
-  T(s, `${R.n_done} of ${R.n_total} models evaluated`, { x: 9.0, y: 1.6, w: 3.5, h: 0.45, fontSize: 16, bold: true, color: C.accent1 });
+  T(s, R.n_done === R.n_total ? "All 13 models evaluated" : `${R.n_done} of ${R.n_total} models evaluated`, { x: 9.0, y: 1.6, w: 3.5, h: 0.45, fontSize: 16, bold: true, color: C.accent1 });
   const msgs = [];
-  if (done.length) msgs.push(allTie ? "Statistical tie with nearest-first so far: every interval includes zero." : "At least one model differs significantly from nearest-first (green = better, red = worse).");
-  const best = R.rows.find((r) => r.label.startsWith("v7i best") && r.done), fin = R.rows.find((r) => r.label.startsWith("v7i end") && r.done);
-  if (best && fin) msgs.push(`Two nearly identical v7i models (a few updates apart) score ${best.clear}% and ${fin.clear}%: differences of about 3 points are within evaluation noise.`);
-  msgs.push("Pending: v7i step 0 (pure imitation) shows what fine-tuning added; v7 gives the from-scratch comparison.");
+  if (R.n_done === R.n_total) {
+    msgs.push("No learned sequencer beats nearest-first under full knowledge.");
+    msgs.push("v7i (imitation start) is tied with it at every snapshot, from imitation only to the end of training.");
+    msgs.push("v7 (from scratch) starts below and catches up by 2,000; its red rows involve simulator-fault trees.");
+    msgs.push("The imitation start beats from scratch at the end of training: +4.3 (+1.6 to +7.2).");
+  } else {
+    if (done.length) msgs.push(allTie ? "Statistical tie with nearest-first so far: every interval includes zero." : "At least one model differs significantly from nearest-first (green = better, red = worse).");
+    msgs.push("Pending models fill in when the deck is rebuilt.");
+  }
   s.addText(bullets(msgs, 13.5).map((m) => { m.options.color = "FFFFFF"; return m; }), { x: 9.0, y: 2.15, w: 3.5, h: 4.4, isTextBox: true, margin: 0, valign: "top" });
+}
+
+// 19b. Snapshot curve (figure from orange_rl/analyze_eval_v4.py)
+{
+  const s = content("Results so far", "Does training help? Clearance by training snapshot",
+    "Results ledger R26. Each point is one model on the 30 validation trees; the shaded band is the 95% interval of its paired difference from nearest-first. " +
+    "Where a band covers the dashed line the model is tied with nearest-first. One training seed per method; seeds in env-v5 come next.");
+  s.addImage({ path: require("path").join(__dirname, "snapshot_curve.png"), x: (W - 10.4) / 2, y: 1.35, w: 10.4, h: 10.4 * 1380 / 3690 });
+  const take = [
+    ["Imitation start", "at nearest-first's level from the start; fine-tuning adds no measurable gain"],
+    ["From scratch", "below nearest-first early (−2.6 to −6.2), level by 2,000"],
+    ["Decision B", "carry v7i forward: more seeds in env-v5, then perception (RQ3)"],
+  ];
+  const tw = (W - 2 * MX - 2 * 0.15) / 3;
+  take.forEach((t, i) => card(s, MX + i * (tw + 0.15), 5.35, tw, 1.45, { head: t[0], body: t[1], compact: true, headSize: 14, bodySize: 12, headColor: C.accent2 }));
 }
 
 // ═════════════════════════ SECTION 5 ═════════════════════════
