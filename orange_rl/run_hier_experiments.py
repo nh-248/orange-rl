@@ -161,11 +161,13 @@ def make_policy_kwargs(env):
 # ledger R20) + 1 cm wood clearance in MoveIt (2026-10-19, R23).
 # hier_v5 (from scratch) and hier_v6r (residual prior) were trained in the old env; reach them
 # with --models / --also. Suffixes: 'r' residual prior, 'i' imitation, 'p' under perception.
-_v = 'hier_v7' + ('r' if PRIOR else '') + ('i' if IMITATION else '') + ('p' if PERCEPTION else '')
+# v8 = env-v5 (2026-10-23: post-grasp retreat + its corridor). NEW names so nothing trained in
+# env-v4 (hier_v7*, demos_nearest_v7.npz) is resumed, re-used or overwritten.
+_v = 'hier_v8' + ('r' if PRIOR else '') + ('i' if IMITATION else '') + ('p' if PERCEPTION else '')
 MODEL_PREFIX = _v                         # saved models: <prefix>_seed<N>.zip
 CSV_NAME, JSON_NAME = f'results_{_v}.csv', f'results_{_v}.json'
 TB_DIR = os.path.join(OUT_DIR, f'tb_{_v}')
-DEMO_FILE = os.path.join(OUT_DIR, 'demos_nearest_v7.npz')
+DEMO_FILE = os.path.join(OUT_DIR, 'demos_nearest_v8.npz')   # collected in env-v5 (--collect-demos)
 
 # PER-TREE TIME BUDGET (modelled seconds). None until calibrated: run
 # run_hier_eval_only.py (baselines, no budget) -> it prints the budget at which the

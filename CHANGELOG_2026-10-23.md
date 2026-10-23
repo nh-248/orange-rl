@@ -25,3 +25,4 @@
   - Training (`SequencerLogger(pose_log=...)`): TensorBoard `ll_pose/share_p0 … share_skip` per episode, plus `pose_usage_<prefix>_seed<N>.json` with running totals that continue across a resume.
   - Low-level evaluation (`run_fulltree_diagnostic.evaluate`, RQ1): the counters are reset per evaluation and returned as `pose_chosen` / `pose_picked`.
   - Checks: `check_pose_usage.py` 14/14 (new); `check_hier_baselines` text match updated. All 28 offline checks pass. Install rebuilt.
+- **env-v5 training is "v8"** (`hier_v8`, `hier_v8i`, `hier_v8p` …; demonstrations `demos_nearest_v8.npz`, collected in env-v5). Under the old names, a v7i run in env-v5 would have resumed the env-v4 checkpoint and treated seed 0 as finished. Checks updated (`check_residual_prior`, `check_imitation`, `check_eval_snapshots`, `check_hier_baselines`). All 28 pass; install rebuilt. Empty `tb_hier_v8*` folders made by importing the module in the checks were removed.

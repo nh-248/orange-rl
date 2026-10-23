@@ -121,10 +121,10 @@ def names(args):
     return out[-7:]
 a = names(['--imitation', '--steps', '2000'])
 show(f"--imitation --steps 2000 -> {a[0]}, {a[1]}, {a[2]} decisions, margin {a[5]}, demos {a[6]}",
-     a[:3] == ['hier_v7i', 'results_hier_v7i.csv', '2000'] and a[5] == '8.0' and a[6] == 'demos_nearest_v7.npz')
+     a[:3] == ['hier_v8i', 'results_hier_v8i.csv', '2000'] and a[5] == '8.0' and a[6] == 'demos_nearest_v8.npz')
 b = names([])
 show(f"default (from scratch, fixed env) -> {b[0]}; --prior -> {names(['--prior'])[0]}",
-     b[0] == 'hier_v7' and names(['--prior'])[0] == 'hier_v7r')
+     b[0] == 'hier_v8' and names(['--prior'])[0] == 'hier_v8r')
 c = names(['--collect-demos', '100'])
 show("--collect-demos 100 parsed", c[4] == '100')
 src = open('/home/eue/agri_ws/src/orange_rl/orange_rl/run_hier_experiments.py').read()
