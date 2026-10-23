@@ -427,7 +427,7 @@ Share of reachable fruit, in %: seen / partly visible / hidden / out of view; th
 
 ## R28. Rules in env-v5 (validated retreat) on the validation trees (IN PROGRESS)
 
-**Status: PROVISIONAL, 1 of 7 rules finished (14:30).** Run `rules_v5`, started 2026-10-23 13:23 under `scripts/supervise.sh`. env-v5: 6 cm post-grasp retreat executed only if MoveIt validates the whole arm along it, plus carry recovery. Low level v3. Census = the env-v4 cache, so the reachable fruit per tree are identical to R24/R26 (195). Files: `experiment_results/eval_v5/` (including `pose_usage_v5.csv`).
+**Status: PROVISIONAL, 4 of 7 rules finished (17:10).** Run `rules_v5`, started 2026-10-23 13:23 under `scripts/supervise.sh`. env-v5: 6 cm post-grasp retreat executed only if MoveIt validates the whole arm along it, plus carry recovery. Low level v3. Census = the env-v4 cache, so the reachable fruit per tree are identical to R24/R26 (195). Files: `experiment_results/eval_v5/` (including `pose_usage_v5.csv`).
 
 - **Nearest-first, env-v5 against env-v4 (same trees, same reachable sets):**
 
@@ -450,7 +450,19 @@ Share of reachable fruit, in %: seen / partly visible / hidden / out of view; th
   - The far side (behind the fruit, toward the trunk) is never chosen.
   - Success per pose: p11 86%, p7 94%, p8 85%, p4 77%, p6 75%, p2 73%, p10 69%, p0 50%, p3 25%.
 - **First alert outside nearest-first:** quickest, tree 9008. A carry failed, the recovery found no valid back-out, and 12 failed plans followed. The cascade can still happen when recovery fails; to be counted over the full run.
-- **Pending:** quickest, easiest, lam0.5, lam1.0, keystone, random (due about 18:30–19:00).
+- **Interim (17:10, 4 of 7 rules), paired against nearest-first in env-v5:**
+
+  | rule | within 214 s | vs nearest (95%) | within 243 s | vs nearest (95%) |
+  |---|---|---|---|---|
+  | nearest-first | 74.4% | — | 80.5% | — |
+  | quickest | 76.2% | +1.8 (−0.9 to +4.8) | 79.8% | −0.7 (−3.3 to +2.2) |
+  | easiest | 68.2% | **−6.2 (−11.5 to −1.2)** | 76.9% | −3.6 (−8.4 to +1.0) |
+  | lam0.5 | 74.9% | +0.5 (−2.4 to +3.6) | 81.0% | +0.5 (−3.3 to +4.3) |
+
+  - The pose usage of every rule matches nearest-first's (pose 11: 48–56%; far side 0%), so the preference comes from the pose selector, not from the order.
+  - A Gazebo freeze at 14:32 was caught by the guard and restarted by the supervisor (attempt 2). Quickest's 14 aborted trees were re-run; the health log keeps both, so use the last row per tree.
+  - Tree 9008 stuck after a failed recovery under quickest, easiest and lam1.0: tree-specific, to be diagnosed.
+- **Pending:** lam1.0, keystone, random (due about 19:00–19:30).
 
 ## R27. First env-v5 attempt: the unchecked post-grasp retreat (diagnostic)
 
