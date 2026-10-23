@@ -1,0 +1,21 @@
+# Changelog 2026-10-23
+
+- **R26 final** (13 models, run `eval_v7` finished 2026-10-22 21:58, one attempt): see results ledger R26.
+  - No learned sequencer beats nearest-first under full knowledge.
+  - v7i is tied with nearest-first at every snapshot.
+  - v7 starts below and catches up by snapshot 2,000.
+  - v7i − v7 for the end-of-training models: +4.3 (+1.6 to +7.2), robust to simulator-fault trees.
+  - Analysis: `orange_rl/analyze_eval_v4.py` → `experiment_results/eval_v4/analysis_r26.json`, figure `docs/presentations/snapshot_curve.png`.
+  - Deck: results slide finalised, new snapshot-curve slide.
+- **env-v5 switched on:** `RETREAT_DIST = 0.06` and `EVAL_VERSION = 5`. Results go to `experiment_results/eval_v5/`, census `census_cache_eval_v5.json`. `run_fulltree_diagnostic.py` now uses the v5 census, so the v4 cache is never overwritten.
+- **Stale install found and guarded.**
+  - The scripts run from `src/` but import the package `orange_rl` from the colcon install tree, through PYTHONPATH.
+  - The install copy dated from commit c09377f (2026-10-19 16:29, env-v4). Without a rebuild, the env-v5 rules run would have executed env-v4 code while writing to the v5 folders.
+  - **Effect on past results: none.** Every change since c09377f in the imported modules was either off (retreat), a no-op at 0 (retreat corridor), logging only (`_last_cart_path`), or script-level (`--seeds`, `_same_weights`). v7i/v7 training, R24 and R26 ran genuine env-v4 code.
+  - **Fix:** `colcon build --packages-select orange_rl` (install now identical to the source).
+  - **Guard:** `run_hier_eval_only.py` and `run_hier_experiments.py` refuse to start if any installed module differs from its source file. The message says to rebuild.
+  - **Rule from now on:** after any code change, run `cd ~/agri_ws && colcon build --packages-select orange_rl` before a simulator run.
+- **Checks updated for env-v5:**
+  - `check_retreat` now expects the retreat on.
+  - `check_wood_margin`, `check_two_stage` and `check_lateral_scene` test their own property with the retreat at 0 (the retreat is covered by `check_retreat`).
+  - All 27 offline checks pass, and `check_supervise.sh` passes 7/7.

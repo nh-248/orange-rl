@@ -162,7 +162,7 @@ def evaluate(act, env, n_episodes):
     u = env.unwrapped
     # same reachable set for every policy evaluated on these seeded trees (shared with the
     # high-level evaluation); the census IK is otherwise slightly different run to run
-    u.CENSUS_CACHE = os.path.join(OUT_DIR, 'census_cache_eval_v4.json')   # laterals fixed (R20), 1 cm wood margin (R23)
+    u.CENSUS_CACHE = os.path.join(OUT_DIR, 'census_cache_eval_v5.json')   # laterals fixed (R20), 1 cm wood margin (R23), retreat (env-v5)
     gamma, t0_s = u.SMDP_GAMMA, u.SMDP_T0
     cleared, spawned, reachable, cleared_reachable = [], [], [], []
     ep_lens, ep_times, disc_picks, overheads, fallback = [], [], [], [], []

@@ -38,7 +38,7 @@ show(f"{len(fruit)} fruit unchanged (margin is for wood only)", all(s1[k] == s0[
 show("env's own lateral geometry is the true size again afterwards (corridor/census/Gazebo unaffected)",
      all("radius" in b and np.isclose(b["radius"], e.FEEDER_RADIUS) and 0.15 <= b["length"] <= 0.30 for b in e.branches))
 e.WOOD_MARGIN = 0.0
-x = object.__new__(CFE); x.N_POSES = 12; x.WOOD_MARGIN = 0.0
+x = object.__new__(CFE); x.N_POSES = 12; x.WOOD_MARGIN = 0.0; x.RETREAT_DIST = 0.0   # margin only (env-v5 adds |ret, check_retreat)
 sig0 = x._census_signature(); x.WOOD_MARGIN = 0.005; sig1 = x._census_signature()
 show(f"census cache signature: margin 0 unchanged ({sig0.split('|')[-1]}), margin 0.5 cm separate ({sig1.split('|')[-1]})",
      sig0.endswith("|lat2") and sig1.endswith("|wood0.005"))

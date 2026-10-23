@@ -44,9 +44,10 @@ e.orange_position = e.oranges[0]["pos"]
 e.branches = [dict(name="L1", base=P(-0.2, 0.28, 0.60), tip=P(0.2, 0.28, 0.60))]
 show("branch between stand-off and pre-grasp blocks the two-stage corridor",
      not e._corridor_clear(pre, include_fruit=False))
-e.TWO_STAGE = False
+e.TWO_STAGE = False; _ret, e.RETREAT_DIST = e.RETREAT_DIST, 0.0   # env-v5 retreat extension tested in check_retreat
 show("...but not the single-stage corridor (which starts at the pre-grasp)",
      e._corridor_clear(pre, include_fruit=False))
+e.RETREAT_DIST = _ret
 e.TWO_STAGE = True
 e.branches = []
 

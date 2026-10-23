@@ -223,9 +223,9 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
     # (retreat_s). 0 = off. 6 cm = several times the 1 cm wood margin plus the few cm a finger
     # can overlap a neighbouring fruit (centres >= 9 cm apart); to be confirmed by the env-v5
     # rules run (R25 start-in-collision events gone, retreat_failed count).
-    # OFF (0) until the switch to the next environment version, so that v7i and v7 both train
-    # in env-v4; the planned value is 0.06 m (env-v5, with EVAL_VERSION 5).
-    RETREAT_DIST     = 0.0      # m
+    # env-v5 (switched on 2026-10-23, with EVAL_VERSION 5): v7i and v7 were trained and evaluated
+    # in env-v4 with 0; nothing trained in env-v4 is resumed after this switch.
+    RETREAT_DIST     = 0.06     # m
 
     # ── SMDP TIME MODEL (2026-10-02 in the high level; moved here 2026-10-06 so the LOW
     #    level is trained on the same clock) ──

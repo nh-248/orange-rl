@@ -11,7 +11,7 @@ def show(msg, cond):
     print(f"{'PASS' if cond else 'FAIL'}  {msg}")
     assert cond
 
-show("default OFF until env-v5 (v7i and v7 both train in env-v4)", CFE.RETREAT_DIST == 0.0)
+show("env-v5: retreat ON at 6 cm (switched 2026-10-23)", CFE.RETREAT_DIST == 0.06)
 e = object.__new__(CFE)
 e.APPROACH_ROLL, e.APPROACH_VEL, e.DEPOSIT_VEL, e.TWO_STAGE = "fingers_horizontal", 0.5, 1.0, False
 e.DEPOSIT_ENABLED, e._deposit_joints = True, np.zeros(6)

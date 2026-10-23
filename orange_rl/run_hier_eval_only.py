@@ -36,6 +36,32 @@ import numpy as np
 import rclpy
 import statistics as st
 
+
+def _check_installed_package():
+    """These scripts run from the source tree but import the package `orange_rl` from the colcon
+    install tree (PYTHONPATH). A stale install silently runs old code: found 2026-10-23, when an
+    env-v5 run would have executed env-v4 code while writing to the v5 folders. Refuse to start
+    if any installed module differs from its source file."""
+    import filecmp
+    import importlib.util
+    here = os.path.dirname(os.path.abspath(__file__))
+    spec = importlib.util.find_spec('orange_rl')
+    if spec is None or not spec.submodule_search_locations:
+        return
+    inst = list(spec.submodule_search_locations)[0]
+    if os.path.exists(inst) and os.path.samefile(inst, here):
+        return
+    stale = [f for f in sorted(os.listdir(here)) if f.endswith('.py')
+             and os.path.exists(os.path.join(inst, f))
+             and not filecmp.cmp(os.path.join(here, f), os.path.join(inst, f), shallow=False)]
+    if stale:
+        raise SystemExit(f'[stale install] the installed orange_rl differs from the source in: '
+                         f'{", ".join(stale)}\n  run:  cd ~/agri_ws && colcon build --packages-select '
+                         f'orange_rl && source install/setup.bash')
+
+
+_check_installed_package()
+
 from orange_rl.masked_dqn import SequencerDDQN
 from orange_rl.run_hier_experiments import (
     evaluate, aggregate, _masked_greedy, _nearest_first, _lambda_heuristic, _keystone_first,
@@ -106,8 +132,10 @@ def finished_seeds(prefix):
 # EVAL_VERSION 3 (2026-10-18 evening): laterals in MoveIt at their true length (R20). v2
 # was halted; its partial file is kept as a record of the bug.
 # EVAL_VERSION 4 (2026-10-19): 1 cm clearance around the wood in MoveIt (WOOD_MARGIN,
-# results ledger R23) -- the final environment. v3 files stay as they are.
-EVAL_VERSION = 4
+# results ledger R23). v3 files stay as they are.
+# EVAL_VERSION 5 (2026-10-23): post-grasp retreat 6 cm, and the corridor check covers it
+# (RETREAT_DIST) -- the final environment. v4 files (R24, R26) stay as they are.
+EVAL_VERSION = 5
 _V = f'_v{EVAL_VERSION}'
 # Everything one evaluation writes goes to its OWN folder (2026-10-18): per-tree results,
 # curves, the per-tree health log, MoveIt-log counts per arm, alerts and a TensorBoard log.
