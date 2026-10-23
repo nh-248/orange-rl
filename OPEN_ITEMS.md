@@ -24,6 +24,8 @@ placeholders in `cluster_full_tree_hier_env.py` / `cluster_full_tree_env.py`:
 | `T_GRASP_RELEASE` | 4.0 s | gripper close + open around one pick |
 | `T_DECISION` | 0.5 s | compute per low-level decision (feasibility sweep) |
 | carry to basket | measured in sim, rescaled to `REAL_VEL_SCALE` | deposit move duration |
+| post-grasp retreat (env-v5) | sim Cartesian time × `REAL_TRAJ_SCALE` (≈ 0.8 s → ≈ 4 s) | the 6 cm straight back-out. **Time it separately** (2026-10-23): short moves are acceleration-dominated, so the ×5 scale from long moves may be wrong for them |
+| carry recovery | as above | validated back-out + retried carry after a failed carry; compare with a real protective-stop recovery |
 
 **Procedure:** on the real rig, with the planner and velocity scaling you intend to keep,
 time about 10 picks and split each into: planning time, approach motion, grasp, carry to
