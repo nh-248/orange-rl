@@ -175,7 +175,11 @@ DEMO_FILE = os.path.join(OUT_DIR, 'demos_nearest_v8.npz')   # collected in env-v
 # CALIBRATED 2026-10-13 (run_hier_eval_only.py, low level v3 seed 0, 30 held-out trees):
 # the best rule (nearest-first) reaches 75 / 80 / 85% of reachable fruit at 191 / 214 /
 # 242 s. Fixed BEFORE any learned result was seen. Recalibrate if the low level changes.
-TIME_BUDGET_S = 214.0
+# RE-CALIBRATED 2026-10-23 for env-v5 (results ledger R28; user agreed): the 6 cm post-grasp
+# retreat adds ~1.9 s per pick, so nearest-first reaches 75 / 80 / 85% at 217 / 243 / 265 s
+# (env-v4: 196 / 217 / 235 s). Same rule (nearest-first's 80% point), set from the rules only,
+# before any env-v5 training. env-v4 results (R24, R26) stay at 214 s.
+TIME_BUDGET_S = 243.0
 BUDGET_TARGET = 0.80                      # calibration target (user: best heuristic 75-85%)
 
 
