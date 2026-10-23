@@ -54,11 +54,13 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R23 | 2026-10-19 | env-v3 (census only) | CURRENT | wood margin cost; `experiment_results/wood_margin_study.json` |
 | R26 | 2026-10-22 | env-v4 | VALID (one seed each) | v7i/v7 vs nearest; `experiment_results/eval_v4/` |
 | R27 | 2026-10-23 | env-v5 attempt 1 (unchecked retreat) | INVALID ENVIRONMENT (diagnostic) | nearest-first, 13 trees; `experiment_results/eval_v5_discarded_2026-10-23/` |
+| R28 | 2026-10-23 | env-v5 (validated retreat) | PROVISIONAL (in progress) | rules on validation trees; `experiment_results/eval_v5/` |
 | **R24** | **2026-10-19** | **env-v4 (final)** | **CURRENT: the rules baseline for all v7 comparisons** | `experiment_results/eval_v4/` |
 | R24 | Rules in the FINAL environment (env-v4, 1 cm wood margin): nearest-first 78.8%, still the best rule; only easiest and random clearly worse; contact artefact almost gone except under random | VALID, one run per rule |
 | R25 | Remaining artefact in env-v4: start states in collision, mostly the gripper overlapping a fruit (72 of 90) or the scaffold margin (13), in about 5% of executions during demo top-up + v7i training | VALID (diagnostic, in progress) |
 | R26 | v7i/v7 (env-v4) vs nearest-first on validation trees: no learned model beats nearest-first; v7i tied at every snapshot (−2.1 to +1.8); v7 starts below and catches up by 2,000; v7i − v7 end of training +4.3 (+1.6 to +7.2), robust to fault trees | VALID (one seed each; 13 models, run eval_v7 22 Oct) |
 | R27 | First env-v5 attempt: an UNCHECKED 6 cm post-grasp retreat drags the wrist into wood and the basket; carries fail and the arm stays stuck (nearest-first 56 vs 72 picks on 12 trees, 3 trees collapse). Retreat now executed only if MoveIt validates the arm along it; carry recovery added | INVALID ENVIRONMENT (diagnostic; run stopped) |
+| R28 | env-v5 rules, IN PROGRESS. Nearest-first done: 187 of 195 reachable picked (env-v4 189), CLEAR@214 74.4% (−4.4, −7.1 to −2.0, vs env-v4 on identical reachable sets), +1.9 s per pick; its 80% point moves 217 → 243 s. Pose selector: 67% of decisions from below, 65% from the robot side, never from the far side | PROVISIONAL (1 of 7 rules) |
 
 **Rule from now on:** every entry states its measurement date, environment version, result folder and code commit. Each evaluation writes to its own folder (`experiment_results/eval_v<N>[_perception|_smoke]/`), never over an older one.
 
@@ -422,6 +424,33 @@ Share of reachable fruit, in %: seen / partly visible / hidden / out of view; th
 - 25 trees, 0 fallbacks; carries 111 ok / 1 failed.
 - All seven rules cleared 100% of reachable fruit with unlimited time.
 - Clearance within the calibrated 158 s ranged 58–81% across rules; on 14 fruit this is not interpretable.
+
+## R28. Rules in env-v5 (validated retreat) on the validation trees (IN PROGRESS)
+
+**Status: PROVISIONAL, 1 of 7 rules finished (14:30).** Run `rules_v5`, started 2026-10-23 13:23 under `scripts/supervise.sh`. env-v5: 6 cm post-grasp retreat executed only if MoveIt validates the whole arm along it, plus carry recovery. Low level v3. Census = the env-v4 cache, so the reachable fruit per tree are identical to R24/R26 (195). Files: `experiment_results/eval_v5/` (including `pose_usage_v5.csv`).
+
+- **Nearest-first, env-v5 against env-v4 (same trees, same reachable sets):**
+
+  | | env-v4 (R24) | env-v5 |
+  |---|---|---|
+  | reachable fruit picked (no time limit) | 189 (97.3%) | 187 (96.0%) |
+  | cleared within 214 s | 78.8% | 74.4% |
+  | paired difference within 214 s | — | **−4.4 (−7.1 to −2.0)** |
+  | modelled time per pick | 41.0 s | 42.9 s (+1.9 s) |
+  | failed options | 6.9% | 8.8% |
+  | time to reach 75 / 80 / 85% (budget calibration) | 196 / 217 / 235 s | **217 / 243 / 265 s** |
+
+- **Retreat (first 15 trees, 87 picks):** executed 77, skipped as unsafe 6, no straight path 4. Carry recoveries 2 of 2 successful. In the first 30 trees: 0 failed carries left unrecovered and 1 start state in collision in MoveIt.
+- **Cost of realism.** The retreat costs about 1.9 s of modelled real-robot time per pick and 4.4 points of within-214 s clearance. It removes no reachable fruit. To be confirmed on the real arm (RQ4: time the retreat separately).
+- **Budget.** Nearest-first's 80% point moves from 217 s to **243 s**. Proposal: re-set `TIME_BUDGET_S` to that value, by the same rule and from rules only, before any env-v5 training. User decision pending.
+- **Low-level pose usage (nearest-first, 234 decisions)**, the first measurement of it. Pose k: side k % 4, height k // 4 (see `docs/presentations/pose_figure.png`).
+  - By side: robot side (−y) 65%, +x 20%, −x 14%, far side (+y) 0%.
+  - By height: below 67%, above 19%, level 13%.
+  - The most used pose is 11 (robot side, from below, looking up 24°): 56% of decisions, 86% of them successful.
+  - The far side (behind the fruit, toward the trunk) is never chosen.
+  - Success per pose: p11 86%, p7 94%, p8 85%, p4 77%, p6 75%, p2 73%, p10 69%, p0 50%, p3 25%.
+- **First alert outside nearest-first:** quickest, tree 9008. A carry failed, the recovery found no valid back-out, and 12 failed plans followed. The cascade can still happen when recovery fails; to be counted over the full run.
+- **Pending:** quickest, easiest, lam0.5, lam1.0, keystone, random (due about 18:30–19:00).
 
 ## R27. First env-v5 attempt: the unchecked post-grasp retreat (diagnostic)
 
