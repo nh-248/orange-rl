@@ -3,11 +3,13 @@
 Pinned tasks that span sessions. Tick them off here; details of each change stay in the
 dated `CHANGELOG_*.md` files.
 
-## ▶ Next (2026-10-23 evening, when `rules_v5` finishes)
+## ▶ Next (from 2026-10-23 evening)
 
-1. Finalise R28: all 7 rules in env-v5 against nearest-first, the retreat counters, the pose-usage table, and the cascade count (trees where a recovery failed).
-2. **Time budget (user agreed to adjust):** read nearest-first's 80% point in env-v5 (243 s from nearest-first alone), set `TIME_BUDGET_S` in `run_hier_experiments.py`, rebuild the install (the guard requires it), and re-check the rule ranking at the new budget. This must be done BEFORE the v8 demonstrations and v8i training: training uses the budget.
-3. Then: `demos_v8` (150 trees), then `train_v8i_s0/1/2`.
+Done 2026-10-23: R28 final (env-v5 rules); budget 243 s; partial-retrace recovery (commit 4833454).
+1. `demos_v8` (150 training trees, ~3–3.5 h). Afterwards count the `recovery_*` counters in the job log: it is the first live test of the retrace.
+2. `train_v8i_s0`, `_s1`, `_s2` (~10 h each, one per night).
+3. Evaluate the v8i seeds on the validation trees (best + end of training; snapshots optional).
+4. Perception (RQ3): check the `--perception` options in env-v5 first, then rules, then v8ip training.
 
 ## ▶ Resume here (2026-10-23)
 
