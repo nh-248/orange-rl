@@ -80,9 +80,9 @@ show("no path found -> carry still runs, no retreat time, counted retreat_failed
 e._cartesian_plan = plan
 calls.clear(); carry_ok[:] = [False, True]; e.RETREAT_DIST = 0.0
 e._after_pick()
-show(f"failed carry -> validated back-out -> carry retried once ({[c[0] for c in calls]})",
+show(f"no recorded approach path: failed carry -> validated back-out -> carry retried once ({[c[0] for c in calls]})",
      [c[0] for c in calls] == ["carry", "plan", "exec", "carry"] and e._last_deposit["ok"]
-     and e.spawn_stats.get("recovery_ok") == 1)
+     and e.spawn_stats.get("recovery_backout") == 1)
 show(f"recovery time charged: both carry plannings + back-out planning ({e._last_deposit['plan_s']:.2f} s), back-out motion "
      f"({e._last_deposit['retreat_s']} s)", np.isclose(e._last_deposit["plan_s"], 0.25) and e._last_deposit["retreat_s"] == 0.8)
 calls.clear(); carry_ok[:] = [False]; bad.update({3, 4, 5, 6})
@@ -91,6 +91,44 @@ show("no valid back-out at any distance -> no retry, counted recovery_failed (en
      [c[0] for c in calls] == ["carry", "plan", "plan"] and not e._last_deposit["ok"]
      and e.spawn_stats.get("recovery_failed") == 1)
 bad.clear()
+
+# partial retrace of the approach path (2026-10-23): stuck arms were self-collisions in folded
+# postures, which only undoing the approach's joint motion unfolds
+DEP = np.zeros(6)
+APP = [[0.1 * k] * 6 for k in range(11)]               # approach: deposit (k=0) -> fruit (k=10)
+APP_T = [0.5 * k for k in range(11)]
+e._deposit_joints = DEP
+e.RETRACE_MARGIN = 2
+folded = {10, 9, 8}                                    # last waypoints in self-collision
+def valid_wp(qs):
+    k = int(round(qs[0] / 0.1)); return k not in folded
+executed = []
+def exec_path(points, t):
+    executed.append((points, t)); e._joint_positions = list(points[-1]); calls.append(("retrace",)); return True
+e._goal_config_valid, e._execute_joint_path = valid_wp, exec_path
+e._approach_path = (APP, APP_T)
+e._joint_positions = APP[10]
+calls.clear(); carry_ok[:] = [False, True]
+e._after_pick()
+pts, tt = executed[-1]
+show(f"failed carry -> PARTIAL retrace back to the first 2 clear waypoints (to k=6), then a normal carry ({[c[0] for c in calls]})",
+     [c[0] for c in calls] == ["carry", "retrace", "carry"] and np.allclose(pts[-1], APP[6])
+     and e._last_deposit["ok"] and e.spawn_stats.get("recovery_retrace") == 1)
+show(f"the retrace starts at the current state and reuses the approach's timing reversed (times {np.round(tt, 2).tolist()})",
+     np.allclose(pts[0], APP[10]) and np.allclose(np.diff(tt)[1:], 0.5))
+show(f"retrace motion charged as retreat time (approach speed) ({e._last_deposit['retreat_s']} s)",
+     np.isclose(e._last_deposit["retreat_s"], tt[-1]))
+calls.clear(); executed.clear(); carry_ok[:] = [False, False]; e._joint_positions = APP[10]
+e._after_pick()
+show(f"carry fails again -> FULL retrace to the approach start = deposit pose: carry done by the retrace ({[c[0] for c in calls]})",
+     [c[0] for c in calls] == ["carry", "retrace", "carry", "retrace"] and np.allclose(e._joint_positions, DEP)
+     and e._last_deposit["ok"] and e._last_deposit["traj_s"] == 0.0 and e.spawn_stats.get("recovery_full_retrace") == 1)
+calls.clear(); executed.clear(); carry_ok[:] = [False, True]; folded = set(range(11)) - {0}
+e._joint_positions = APP[10]
+e._after_pick()
+show("no clear waypoint before the start -> the partial retrace goes all the way back (= carry)",
+     [c[0] for c in calls] == ["carry", "retrace"] and np.allclose(e._joint_positions, DEP) and e._last_deposit["ok"])
+folded = {10, 9, 8}; e._approach_path = None; e._goal_config_valid = valid
 calls.clear(); carry_ok[:] = [False]; e.RECOVERY_DISTS = ()
 e._after_pick()
 show("RETREAT_DIST = 0 and RECOVERY_DISTS = (): carry only (env-v4 behaviour)", [c[0] for c in calls] == ["carry"])
@@ -114,4 +152,7 @@ show("perception env checks retreat + carry paths for contacts with undetected f
      '(getattr(self, "_last_cart_path", None) or [])' in src)
 src2 = open('/home/eue/agri_ws/src/orange_rl/orange_rl/cluster_orange_approach_env.py').read()
 show("each approach records its orientation for the retreat", "self._last_approach_quat = (qx, qy, qz, qw)" in src2)
+show("each successful approach records its joint path and waypoint times for the retrace (reset per approach)",
+     'self._approach_path = (self._last_exec.get("path"), self._last_exec.get("path_t"))' in src2
+     and "self._approach_path = None" in src2 and 'self._last_exec["path_t"]' in src2)
 print("\nALL CHECKS PASSED")

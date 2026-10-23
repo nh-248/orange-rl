@@ -34,3 +34,13 @@
   - `_cartesian_move` is split into `_cartesian_plan` + `_cartesian_execute`; new `_validated_back_out`.
   - The flawed partial run is archived (`eval_v5_discarded_2026-10-23`, `supervise/rules_v5_discarded_2026-10-23`, `census_cache_eval_v5_discarded_2026-10-23.json`). `census_cache_eval_v5.json` is a copy of the v4 cache (identical signature), so reachable sets match R24/R26 exactly.
   - Checks: `check_retreat.py` rewritten (17 tests); all 28 offline checks pass; install rebuilt.
+- **R28 final; time budget re-calibrated 214 → 243 s** (nearest-first's 80% point in env-v5, from the rules only; user agreed). `check_hier_baselines` updated. Analysis: `orange_rl/analyze_rules_v5.py`.
+- **Carry recovery: partial retrace of the approach path** (user decision, after the R28 diagnosis showed the stuck arms were self-collisions in folded postures):
+  1. Drive back along the recorded approach path only until MoveIt finds `RETRACE_MARGIN` (2) consecutive collision-free waypoints, then plan the carry normally.
+  2. If that carry fails: a full retrace to the start of the approach. When that start is the deposit pose, the retrace completes the carry.
+  3. No recorded path: the validated back-out as before.
+  - Retrace motion uses the approach's own timing reversed and is charged as retreat time (approach speed, ×`REAL_TRAJ_SCALE`).
+  - New: `_recover_carry`, `_retrace_approach`, `_execute_joint_path`. The approach records `path_t` and, on success, `_approach_path` (reset per approach).
+  - Counters: `recovery_retrace`, `recovery_full_retrace`, `recovery_backout`, `recovery_failed` (replacing `recovery_ok`).
+  - Checks: `check_retreat.py` 23/23 (6 new). All 28 offline checks pass; install rebuilt.
+  - **Not yet exercised in Gazebo:** the demonstration run is its first live test. Count the `recovery_*` counters afterwards.

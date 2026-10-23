@@ -230,10 +230,18 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
     RETREAT_DIST     = 0.06     # m
     RETREAT_FREE     = 0.02     # m of back-out not validated (the gripper may touch its own fruit)
     # CARRY RECOVERY (2026-10-23): if the carry to the basket fails (start state in collision),
-    # back out along the approach line by the first of RECOVERY_DISTS whose path MoveIt
-    # validates (same rule as the retreat), then retry the carry ONCE. Limits a stuck arm to one
-    # fruit instead of the rest of the tree. () = off.
+    #  1. PARTIAL RETRACE: drive back along the recorded approach path only until MoveIt finds
+    #     RETRACE_MARGIN consecutive collision-free waypoints, then plan the carry normally;
+    #  2. if that carry fails too: FULL RETRACE to the start of the approach (the deposit pose
+    #     after an earlier pick -- the retrace then IS the carry), else plan the carry from there;
+    #  3. no recorded path: back out along the approach line by the first of RECOVERY_DISTS that
+    #     MoveIt validates, then retry the carry once.
+    # The stuck arms of R28 were SELF-collisions in folded postures (gripper against the forearm
+    # or upper arm), which only undoing the approach's joint motion unfolds. The approach path
+    # was collision-free on the way in (planned by MoveIt; the picked fruit is now gone).
+    # () = recovery off.
     RECOVERY_DISTS   = (0.04, 0.08, 0.12)   # m
+    RETRACE_MARGIN   = 2                    # consecutive valid waypoints = clear of the fold
 
     # ── SMDP TIME MODEL (2026-10-02 in the high level; moved here 2026-10-06 so the LOW
     #    level is trained on the same clock) ──
@@ -730,19 +738,8 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
                 r_traj = 0.0
         self._last_standoff = None
         ok, plan_s, traj_s = self._move_to_joints(self._deposit_joints, vel=self.DEPOSIT_VEL)
-        if not ok and self.RECOVERY_DISTS and getattr(self, "_last_approach_quat", None) is not None:
-            # carry failed: back out (validated) and retry once; the failed carry's planning
-            # time and the back-out motion are charged
-            for d in self.RECOVERY_DISTS:
-                ok_b, b_plan, b_traj, _path = self._validated_back_out(d)
-                r_plan += b_plan
-                if ok_b:
-                    r_traj += b_traj
-                    p1 = plan_s
-                    ok, plan_s, traj_s = self._move_to_joints(self._deposit_joints, vel=self.DEPOSIT_VEL)
-                    plan_s += p1
-                    break
-            self._spawn_stat("recovery_ok" if ok else "recovery_failed")
+        if not ok and self.RECOVERY_DISTS:
+            ok, plan_s, traj_s, r_traj = self._recover_carry(plan_s, traj_s, r_traj)
         self._last_deposit = {"ok": ok, "plan_s": plan_s + r_plan, "traj_s": traj_s,
                               "vel": self.DEPOSIT_VEL, "retreat_s": r_traj}
         self._spawn_stat("deposit_ok" if ok else "deposit_failed")   # carry counter
@@ -843,6 +840,110 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
             self._last_exec["exec_s"] += t2
             self._last_exec["traj_s"] += t2
         return ok2, False
+
+    def _recover_carry(self, plan_s, traj_s, r_traj):
+        """Carry recovery after a failed carry (see RECOVERY_DISTS). Planning time of every
+        carry attempt is summed; retrace / back-out motion (approach speed) is charged as
+        retreat time. A retrace that ends at the deposit pose completes the carry by itself.
+        Counts recovery_retrace, recovery_full_retrace, recovery_backout or recovery_failed.
+        Returns (ok, plan_s, carry_traj_s, retreat_s)."""
+        def carry(p_before):
+            ok_c, p, t = self._move_to_joints(self._deposit_joints, vel=self.DEPOSIT_VEL)
+            return ok_c, p + p_before, t
+
+        def at_deposit():
+            return np.max(np.abs(np.asarray(self._joint_positions, dtype=float)
+                                 - np.asarray(self._deposit_joints, dtype=float))) < 0.05
+
+        path, times = getattr(self, "_approach_path", None) or (None, None)
+        if path and times and len(path) == len(times) and len(path) >= 2:
+            for partial in (True, False):
+                ok_r, t_r, reached_start = self._retrace_approach(partial=partial)
+                if not ok_r:
+                    break
+                r_traj += t_r
+                name = "recovery_retrace" if (partial and not reached_start) else "recovery_full_retrace"
+                if reached_start and at_deposit():
+                    self._spawn_stat(name)               # the retrace was the carry
+                    return True, plan_s, 0.0, r_traj
+                ok, plan_s, traj_s = carry(plan_s)
+                if ok:
+                    self._spawn_stat(name)
+                    return ok, plan_s, traj_s, r_traj
+                if reached_start:
+                    break
+        if getattr(self, "_last_approach_quat", None) is not None:
+            for d in self.RECOVERY_DISTS:
+                ok_b, b_plan, b_traj, _p = self._validated_back_out(d)
+                plan_s += b_plan
+                if ok_b:
+                    r_traj += b_traj
+                    ok, plan_s, traj_s = carry(plan_s)
+                    if ok:
+                        self._spawn_stat("recovery_backout")
+                        return ok, plan_s, traj_s, r_traj
+                    break
+        self._spawn_stat("recovery_failed")
+        return False, plan_s, traj_s, r_traj
+
+    def _retrace_approach(self, partial=True):
+        """Drive back along the recorded approach path (self._approach_path: joint waypoints and
+        their times) from the waypoint nearest the current state. partial=True stops at the
+        first point after which RETRACE_MARGIN consecutive waypoints are collision-free for
+        MoveIt (whole arm); partial=False goes back to the start of the approach. Uses the
+        approach's own timing, reversed. Returns (ok, trajectory_s, reached_start)."""
+        path, times = self._approach_path
+        q = np.asarray(self._joint_positions, dtype=float)
+        P = np.asarray(path, dtype=float)
+        j = int(np.argmin(np.abs(P - q).sum(axis=1)))          # nearest waypoint
+        stop = 0
+        if partial:
+            run = 0
+            for k in range(j - 1, -1, -1):
+                run = run + 1 if self._goal_config_valid(path[k]) else 0
+                if run >= self.RETRACE_MARGIN:
+                    stop = k
+                    break
+        idx = list(range(j, stop - 1, -1))
+        if len(idx) < 1 or (len(idx) == 1 and np.abs(P[idx[0]] - q).sum() < 1e-4):
+            return False, 0.0, stop == 0
+        pts_q = [q.tolist()] + [path[k] for k in idx]
+        # reversed timing: the step k+1 -> k takes as long as k -> k+1 did; the first step
+        # (current state -> nearest waypoint) gets the shortest step of the path, at least 0.1 s
+        steps = [max(min(np.diff(times)) if len(times) > 1 else 0.1, 0.1)]
+        steps += [max(times[a] - times[b], 1e-3) for a, b in zip(idx[:-1], idx[1:])]
+        t_cum = np.cumsum([0.0] + steps).tolist()
+        ok = self._execute_joint_path(pts_q, t_cum)
+        return ok, (t_cum[-1] if ok else 0.0), stop == 0
+
+    def _execute_joint_path(self, points, t_from_start):
+        """Execute a joint-space path (JOINT_NAMES order) with the given times through
+        /execute_trajectory. Returns success."""
+        from moveit_msgs.msg import RobotTrajectory
+        from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
+        from builtin_interfaces.msg import Duration
+        if getattr(self, "_exec_client", None) is None:
+            self._exec_client = ActionClient(self._node, ExecuteTrajectory, '/execute_trajectory')
+        if not self._exec_client.wait_for_server(timeout_sec=3.0):
+            self._node.get_logger().error('/execute_trajectory unavailable')
+            return False
+        jt = JointTrajectory()
+        jt.joint_names = list(self.JOINT_NAMES)
+        for qs, t in zip(points, t_from_start):
+            pt = JointTrajectoryPoint()
+            pt.positions = [float(v) for v in qs]
+            pt.time_from_start = Duration(sec=int(t), nanosec=int((t - int(t)) * 1e9))
+            jt.points.append(pt)
+        goal = ExecuteTrajectory.Goal()
+        goal.trajectory = RobotTrajectory(joint_trajectory=jt)
+        gf = self._exec_client.send_goal_async(goal)
+        rclpy.spin_until_future_complete(self._node, gf, timeout_sec=10.0)
+        gh = gf.result()
+        if gh is None or not gh.accepted:
+            return False
+        rf = gh.get_result_async()
+        rclpy.spin_until_future_complete(self._node, rf, timeout_sec=float(t_from_start[-1]) + 15.0)
+        return rf.result() is not None and rf.result().result.error_code.val == 1
 
     def _post_grasp_retreat(self):
         """Straight back out along the last approach line by RETREAT_DIST, executed only if

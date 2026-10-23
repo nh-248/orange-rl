@@ -809,6 +809,7 @@ class ClusterOrangeApproachEnv(gym.Env):
         # planning time; traj_s = duration of the PLANNED trajectory (independent of
         # whether/how fast Gazebo executes it).
         self._last_exec = {"planned": False, "plan_s": 0.0, "traj_s": 0.0}
+        self._approach_path = None             # set only when this approach succeeds
         _t_ik0 = time.time()
         joint_solution = self._solve_approach_ik(pose, qx, qy, qz, qw)
         _t_ik = time.time() - _t_ik0
@@ -870,6 +871,9 @@ class ClusterOrangeApproachEnv(gym.Env):
                 # of contact with fruit the planner did not know about)
                 order = [list(jt.joint_names).index(n) for n in self.JOINT_NAMES]
                 self._last_exec["path"] = [[float(p.positions[k]) for k in order] for p in pts]
+                # waypoint times (s), so the path can be RETRACED with its own timing
+                self._last_exec["path_t"] = [float(p.time_from_start.sec) + 1e-9 * float(p.time_from_start.nanosec)
+                                             for p in pts]
         except (AttributeError, ValueError):
             pass
 
@@ -881,6 +885,8 @@ class ClusterOrangeApproachEnv(gym.Env):
             f"[PROFILE] IK={_t_ik:.2f}s TOTAL_EXEC={time.time()-_t_ik0:.2f}s "
             f"IK-feasible->{_verdict}")
         if result.error_code.val == 1:
+            # the executed approach, kept for the carry recovery (partial retrace, full-tree env)
+            self._approach_path = (self._last_exec.get("path"), self._last_exec.get("path_t"))
             return True, False     # success
         elif result.error_code.val == -12:
             return False, True     # collision (only if avoid_collisions=False)
