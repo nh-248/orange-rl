@@ -3,6 +3,12 @@
 Pinned tasks that span sessions. Tick them off here; details of each change stay in the
 dated `CHANGELOG_*.md` files.
 
+## ▶ Next (2026-10-23 evening, when `rules_v5` finishes)
+
+1. Finalise R28: all 7 rules in env-v5 against nearest-first, the retreat counters, the pose-usage table, and the cascade count (trees where a recovery failed).
+2. **Time budget (user agreed to adjust):** read nearest-first's 80% point in env-v5 (243 s from nearest-first alone), set `TIME_BUDGET_S` in `run_hier_experiments.py`, rebuild the install (the guard requires it), and re-check the rule ranking at the new budget. This must be done BEFORE the v8 demonstrations and v8i training: training uses the budget.
+3. Then: `demos_v8` (150 trees), then `train_v8i_s0/1/2`.
+
 ## ▶ Resume here (2026-10-23)
 
 1. Check `experiment_results/supervise/eval_v7/supervisor.log` for "job finished successfully".
