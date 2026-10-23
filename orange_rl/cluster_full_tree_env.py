@@ -216,16 +216,24 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
     # harvester detaches and backs out. At the grasp pose the gripper can rest a millimetre into
     # a NEIGHBOURING fruit's collision sphere (fruit have no clearance margin) or inside the 1 cm
     # wood margin; MoveIt then "fixes" the start state by jumping up to ~0.9 rad and the carry is
-    # rejected. The retreat is executed WITHOUT collision checking -- it starts where MoveIt
-    # would refuse to start -- so _corridor_clear extends the flange->fruit corridor by
-    # RETREAT_DIST behind the flange (2026-10-22): poses whose retreat could hit wood or a
-    # fruit are masked, and the retreat runs only through checked space. Its time is charged
-    # (retreat_s). 0 = off. 6 cm = several times the 1 cm wood margin plus the few cm a finger
-    # can overlap a neighbouring fruit (centres >= 9 cm apart); to be confirmed by the env-v5
-    # rules run (R25 start-in-collision events gone, retreat_failed count).
+    # rejected. The retreat path is planned WITHOUT collision checking (it starts where MoveIt
+    # would refuse to start) but EXECUTED ONLY IF MoveIt confirms that the whole arm is
+    # collision-free at every waypoint after the first RETREAT_FREE (2026-10-23, after the first
+    # env-v5 run: the unchecked straight back-out dragged the WRIST links into laterals and the
+    # basket, the carry then failed and the arm stayed stuck for the rest of the tree).
+    # Otherwise the retreat is skipped and the carry starts at the grasp pose, as in env-v4, so
+    # the retreat can never make a state worse. Its time is charged (retreat_s) when it runs.
+    # 0 = off. 6 cm = several times the 1 cm wood margin plus the few cm a finger can overlap a
+    # neighbouring fruit (centres >= 9 cm apart).
     # env-v5 (switched on 2026-10-23, with EVAL_VERSION 5): v7i and v7 were trained and evaluated
     # in env-v4 with 0; nothing trained in env-v4 is resumed after this switch.
     RETREAT_DIST     = 0.06     # m
+    RETREAT_FREE     = 0.02     # m of back-out not validated (the gripper may touch its own fruit)
+    # CARRY RECOVERY (2026-10-23): if the carry to the basket fails (start state in collision),
+    # back out along the approach line by the first of RECOVERY_DISTS whose path MoveIt
+    # validates (same rule as the retreat), then retry the carry ONCE. Limits a stuck arm to one
+    # fruit instead of the rest of the tree. () = off.
+    RECOVERY_DISTS   = (0.04, 0.08, 0.12)   # m
 
     # ── SMDP TIME MODEL (2026-10-02 in the high level; moved here 2026-10-06 so the LOW
     #    level is trained on the same clock) ──
@@ -704,6 +712,8 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         attempt starts there (as on the real rig). Timing is recorded in
         self._last_deposit for the high-level SMDP time model."""
         self._last_deposit = None
+        self._cart_paths = None            # executed back-out paths of THIS pick (perception contacts)
+        self._last_cart_path = None
         if not self.DEPOSIT_ENABLED or getattr(self, "_deposit_joints", None) is None:
             return
         r_plan, r_traj = 0.0, 0.0
@@ -715,12 +725,24 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
                 self._node.get_logger().warn('retreat to stand-off failed -> planning '
                                              'to the basket directly')
         elif self.RETREAT_DIST:
-            ok_r, r_plan, r_traj = self._post_grasp_retreat()
-            self._spawn_stat("retreat_ok" if ok_r else "retreat_failed")
+            ok_r, r_plan, r_traj = self._post_grasp_retreat()   # counts retreat_ok/_skipped/_failed
             if not ok_r:
                 r_traj = 0.0
         self._last_standoff = None
         ok, plan_s, traj_s = self._move_to_joints(self._deposit_joints, vel=self.DEPOSIT_VEL)
+        if not ok and self.RECOVERY_DISTS and getattr(self, "_last_approach_quat", None) is not None:
+            # carry failed: back out (validated) and retry once; the failed carry's planning
+            # time and the back-out motion are charged
+            for d in self.RECOVERY_DISTS:
+                ok_b, b_plan, b_traj, _path = self._validated_back_out(d)
+                r_plan += b_plan
+                if ok_b:
+                    r_traj += b_traj
+                    p1 = plan_s
+                    ok, plan_s, traj_s = self._move_to_joints(self._deposit_joints, vel=self.DEPOSIT_VEL)
+                    plan_s += p1
+                    break
+            self._spawn_stat("recovery_ok" if ok else "recovery_failed")
         self._last_deposit = {"ok": ok, "plan_s": plan_s + r_plan, "traj_s": traj_s,
                               "vel": self.DEPOSIT_VEL, "retreat_s": r_traj}
         self._spawn_stat("deposit_ok" if ok else "deposit_failed")   # carry counter
@@ -823,15 +845,39 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         return ok2, False
 
     def _post_grasp_retreat(self):
-        """Straight back out along the last approach line by RETREAT_DIST (see RETREAT_DIST).
-        Returns (success, planning_s, trajectory_s)."""
+        """Straight back out along the last approach line by RETREAT_DIST, executed only if
+        MoveIt validates the arm along it (see RETREAT_DIST). Counts retreat_ok, retreat_skipped
+        (path not collision-free -> carry from the grasp pose) or retreat_failed (no path or
+        execution failed). Returns (success, planning_s, trajectory_s)."""
+        ok, plan_s, traj_s, path = self._validated_back_out(self.RETREAT_DIST)
+        self._spawn_stat("retreat_ok" if ok else
+                         ("retreat_skipped" if path == "invalid" else "retreat_failed"))
+        return ok, plan_s, traj_s
+
+    def _validated_back_out(self, dist):
+        """Plan a straight tool0 move of `dist` back along the last approach line WITHOUT
+        collision checking, check the WHOLE ARM with MoveIt (/check_state_validity) at every
+        waypoint after the first RETREAT_FREE, and execute it only if all are valid.
+        Returns (success, planning_s, trajectory_s, path); path = "invalid" when the check
+        rejected it (nothing executed), None when no path was found."""
         q = getattr(self, "_last_approach_quat", None)
         if q is None:
-            return False, 0.0, 0.0
+            return False, 0.0, 0.0, None
         x, y, z, w = (float(v) for v in q)
         tool_z = np.array([2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y)])
-        target = np.asarray(self._get_tool0_position(), dtype=float) - tool_z * self.RETREAT_DIST
-        return self._cartesian_move(target, q, self.APPROACH_VEL, avoid_collisions=False)
+        target = np.asarray(self._get_tool0_position(), dtype=float) - tool_z * float(dist)
+        res, plan_s, traj_s, path = self._cartesian_plan(target, q, self.APPROACH_VEL, avoid_collisions=False)
+        if res is None or not path:
+            return False, plan_s, 0.0, None
+        n_free = int(round(self.RETREAT_FREE / max(self.CART_MAX_STEP, 1e-6)))
+        check = path[min(n_free + 1, len(path) - 1):]
+        if not all(self._goal_config_valid(s) for s in check):
+            return False, plan_s, 0.0, "invalid"
+        ok = self._cartesian_execute(res, traj_s)
+        if ok:
+            self._last_cart_path = (getattr(self, "_cart_paths", None) or []) + path
+            self._cart_paths = self._last_cart_path
+        return ok, plan_s, (traj_s if ok else 0.0), path
 
     def _cartesian_move(self, xyz, quat, vel, avoid_collisions=True):
         """Straight-line tool0 move from the CURRENT state to (xyz, quat) via MoveIt's
@@ -839,12 +885,21 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         avoid_collisions=False), executed with /execute_trajectory. Records the joint path in
         self._last_cart_path. Returns (success, planning_s, trajectory_s)."""
         self._last_cart_path = None
+        res, plan_s, traj_s, path = self._cartesian_plan(xyz, quat, vel, avoid_collisions)
+        if res is None:
+            return False, plan_s, 0.0
+        self._last_cart_path = path
+        return self._cartesian_execute(res, traj_s), plan_s, traj_s
+
+    def _cartesian_plan(self, xyz, quat, vel, avoid_collisions=True):
+        """Plan (not execute) the straight-line tool0 move. Returns (response or None if no
+        (near-)complete path, planning_s, trajectory_s, joint path in JOINT_NAMES order)."""
         if getattr(self, "_cart_client", None) is None:
             self._cart_client = self._node.create_client(GetCartesianPath, '/compute_cartesian_path')
             self._exec_client = ActionClient(self._node, ExecuteTrajectory, '/execute_trajectory')
         if not self._cart_client.wait_for_service(timeout_sec=3.0):
             self._node.get_logger().error('/compute_cartesian_path unavailable')
-            return False, 0.0, 0.0
+            return None, 0.0, 0.0, None
         req = GetCartesianPath.Request()
         req.header.frame_id = "base_link"
         req.header.stamp = self._node.get_clock().now().to_msg()
@@ -863,30 +918,34 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         plan_s = time.time() - t0
         res = fut.result()
         if res is None or res.fraction < self.CART_MIN_FRACTION:
-            return False, plan_s, 0.0
+            return None, plan_s, 0.0, None
         jt = res.solution.joint_trajectory
         pts = jt.points
         traj_s = (float(pts[-1].time_from_start.sec) + 1e-9 * float(pts[-1].time_from_start.nanosec)
                   if pts else 0.0)
+        path = None
         try:
             order = [list(jt.joint_names).index(n) for n in self.JOINT_NAMES]
-            self._last_cart_path = [[float(p.positions[k]) for k in order] for p in pts]
+            path = [[float(p.positions[k]) for k in order] for p in pts]
         except ValueError:
             pass
+        return res, plan_s, traj_s, path
+
+    def _cartesian_execute(self, res, traj_s):
+        """Execute a planned Cartesian path (response of _cartesian_plan). Returns success."""
         if not self._exec_client.wait_for_server(timeout_sec=3.0):
             self._node.get_logger().error('/execute_trajectory unavailable')
-            return False, plan_s, 0.0
+            return False
         goal = ExecuteTrajectory.Goal()
         goal.trajectory = res.solution
         gf = self._exec_client.send_goal_async(goal)
         rclpy.spin_until_future_complete(self._node, gf, timeout_sec=10.0)
         gh = gf.result()
         if gh is None or not gh.accepted:
-            return False, plan_s, 0.0
+            return False
         rf = gh.get_result_async()
         rclpy.spin_until_future_complete(self._node, rf, timeout_sec=traj_s + 15.0)
-        ok = rf.result() is not None and rf.result().result.error_code.val == 1
-        return ok, plan_s, traj_s
+        return rf.result() is not None and rf.result().result.error_code.val == 1
 
     def _move_to_joints(self, joints, vel=1.0):
         """Plan + execute a joint-space goal with the shared planner settings.
@@ -1797,15 +1856,6 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         a = (self._standoff_point(pose) if self.TWO_STAGE
              else np.asarray(pose[:3], dtype=np.float32))
         b = np.asarray(self.orange_position, dtype=np.float32)
-        # POST-GRASP RETREAT (env-v5, 2026-10-22): the retreat backs the flange RETREAT_DIST
-        # further out along this line WITHOUT collision checking, so the corridor is
-        # extended to cover it: a pose whose retreat could hit wood (or a fruit) is masked
-        # instead. RETREAT_DIST = 0 leaves the corridor exactly as in env-v4.
-        if self.RETREAT_DIST and not self.TWO_STAGE:
-            back = a - b
-            n = float(np.linalg.norm(back))
-            if n > 1e-9:
-                a = (a + back / n * self.RETREAT_DIST).astype(np.float32)
         # OWN BRANCHES: until 2026-10-11 the target's own scaffold and lateral were skipped
         # (with fruit balled at twig tips every approach crossed them). Fruit now HANG 5-10 cm
         # below their lateral and a median 17 cm from their scaffold, so they are counted
@@ -1916,10 +1966,7 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         # MoveIt's scene, so masks cached before that fix are not reused
         return (f"{self.APPROACH_FRAME}|{self.APPROACH_ROLL}|{self.GRIPPER_LEN}|"
                 f"{self.GRASP_INSET}|{self.N_POSES}|{self.TWO_STAGE}|lat2"
-                + (f"|wood{self.WOOD_MARGIN:g}" if self.WOOD_MARGIN else "")
-                # '|ret': the corridor covers the post-grasp retreat (env-v5), which changes
-                # the wood-clear census; empty while RETREAT_DIST = 0 (env-v4 caches stay valid)
-                + (f"|ret{self.RETREAT_DIST:g}" if self.RETREAT_DIST and not self.TWO_STAGE else ""))
+                + (f"|wood{self.WOOD_MARGIN:g}" if self.WOOD_MARGIN else ""))
 
     def _census_cache_load(self):
         path = self.CENSUS_CACHE

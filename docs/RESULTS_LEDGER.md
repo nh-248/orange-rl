@@ -53,10 +53,12 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | **R22** | **2026-10-18/19** | **env-v3** | **CURRENT** | rules, v5, v6r re-measured; files in `experiment_results/eval_v3/` |
 | R23 | 2026-10-19 | env-v3 (census only) | CURRENT | wood margin cost; `experiment_results/wood_margin_study.json` |
 | R26 | 2026-10-22 | env-v4 | VALID (one seed each) | v7i/v7 vs nearest; `experiment_results/eval_v4/` |
+| R27 | 2026-10-23 | env-v5 attempt 1 (unchecked retreat) | INVALID ENVIRONMENT (diagnostic) | nearest-first, 13 trees; `experiment_results/eval_v5_discarded_2026-10-23/` |
 | **R24** | **2026-10-19** | **env-v4 (final)** | **CURRENT: the rules baseline for all v7 comparisons** | `experiment_results/eval_v4/` |
 | R24 | Rules in the FINAL environment (env-v4, 1 cm wood margin): nearest-first 78.8%, still the best rule; only easiest and random clearly worse; contact artefact almost gone except under random | VALID, one run per rule |
 | R25 | Remaining artefact in env-v4: start states in collision, mostly the gripper overlapping a fruit (72 of 90) or the scaffold margin (13), in about 5% of executions during demo top-up + v7i training | VALID (diagnostic, in progress) |
 | R26 | v7i/v7 (env-v4) vs nearest-first on validation trees: no learned model beats nearest-first; v7i tied at every snapshot (−2.1 to +1.8); v7 starts below and catches up by 2,000; v7i − v7 end of training +4.3 (+1.6 to +7.2), robust to fault trees | VALID (one seed each; 13 models, run eval_v7 22 Oct) |
+| R27 | First env-v5 attempt: an UNCHECKED 6 cm post-grasp retreat drags the wrist into wood and the basket; carries fail and the arm stays stuck (nearest-first 56 vs 72 picks on 12 trees, 3 trees collapse). Retreat now executed only if MoveIt validates the arm along it; carry recovery added | INVALID ENVIRONMENT (diagnostic; run stopped) |
 
 **Rule from now on:** every entry states its measurement date, environment version, result folder and code commit. Each evaluation writes to its own folder (`experiment_results/eval_v<N>[_perception|_smoke]/`), never over an older one.
 
@@ -420,6 +422,31 @@ Share of reachable fruit, in %: seen / partly visible / hidden / out of view; th
 - 25 trees, 0 fallbacks; carries 111 ok / 1 failed.
 - All seven rules cleared 100% of reachable fruit with unlimited time.
 - Clearance within the calibrated 158 s ranged 58–81% across rules; on 14 fruit this is not interpretable.
+
+## R27. First env-v5 attempt: the unchecked post-grasp retreat (diagnostic)
+
+**Status: INVALID ENVIRONMENT, diagnostic only.** Run `rules_v5`, 2026-10-23 12:57 → 13:15, stopped by the user after a health check. Nearest-first, the first 13 validation trees. Files kept as a record: `experiment_results/eval_v5_discarded_2026-10-23/`, `supervise/rules_v5_discarded_2026-10-23/`.
+
+- **Set-up.** env-v5 as first built: `RETREAT_DIST = 0.06`, the retreat executed WITHOUT collision checking, and the flange-to-fruit corridor extended by 6 cm (gripper axis, 5 cm radius).
+- **Against env-v4 nearest-first on the same 12 trees (R24):**
+
+  | | env-v4 | env-v5 attempt 1 |
+  |---|---|---|
+  | fruit picked | 72 | 56 |
+  | failed plans | 0 | 38 |
+  | failed carries | 0 | 3 |
+  | start states in collision (move_group log) | 0 | 43 |
+
+  - Trees 9002, 9005 and 9007 collapse: 2 / 1 / 2 picked, against 6 / 9 / 7 in env-v4. Reachable counts are unchanged (the corridor extension cost no reachability).
+- **Mechanism, from the move_group log.**
+  - Contacts after the retreat: `wrist_1_link`–lateral 84, `wrist_1_link`–basket 37, `wrist_2_link`–scaffold 20, `forearm_link`–gripper 10, `forearm_link`–basket 4.
+  - The corridor protects only the gripper axis; the wrist links sit off it.
+  - The carry then starts in collision and fails (codes −10 and −2), and every later plan on that tree fails too.
+- **Fix (2026-10-23).**
+  1. The retreat path is planned unchecked, but executed only if `/check_state_validity` accepts the whole arm at every waypoint after the first 2 cm. Otherwise it is skipped and the carry starts at the grasp pose (env-v4).
+  2. A failed carry triggers a validated back-out (4 / 8 / 12 cm) and one retry.
+  3. The corridor extension is removed. Masks and census are the env-v4 ones; the env-v4 census cache is reused as `census_cache_eval_v5.json`, so the reachable sets are identical to R24/R26.
+- **Lesson for the thesis.** A motion executed without collision checking must be validated with the full robot geometry, not a proxy around the tool axis. This is also a safety point for the real arm.
 
 ## R26. Learned sequencers in the final environment (v7i, v7) against nearest-first
 

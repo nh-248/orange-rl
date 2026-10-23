@@ -26,3 +26,11 @@
   - Low-level evaluation (`run_fulltree_diagnostic.evaluate`, RQ1): the counters are reset per evaluation and returned as `pose_chosen` / `pose_picked`.
   - Checks: `check_pose_usage.py` 14/14 (new); `check_hier_baselines` text match updated. All 28 offline checks pass. Install rebuilt.
 - **env-v5 training is "v8"** (`hier_v8`, `hier_v8i`, `hier_v8p` …; demonstrations `demos_nearest_v8.npz`, collected in env-v5). Under the old names, a v7i run in env-v5 would have resumed the env-v4 checkpoint and treated seed 0 as finished. Checks updated (`check_residual_prior`, `check_imitation`, `check_eval_snapshots`, `check_hier_baselines`). All 28 pass; install rebuilt. Empty `tb_hier_v8*` folders made by importing the module in the checks were removed.
+- **First env-v5 run stopped (13:15) after a health check; ledger R27.** The unchecked 6 cm retreat dragged the wrist links into laterals and the basket. The carry then failed and the arm stayed stuck for the rest of the tree (nearest-first 56 vs 72 picks on 12 trees).
+- **Fix:**
+  - The retreat is executed only if MoveIt (`/check_state_validity`) accepts the whole arm at every waypoint after the first 2 cm (`RETREAT_FREE`); otherwise it is skipped (`retreat_skipped`), which is the env-v4 behaviour.
+  - A failed carry triggers a validated back-out (`RECOVERY_DISTS` 4 / 8 / 12 cm) and one retry (`recovery_ok` / `recovery_failed`).
+  - The retreat corridor extension and the census `|ret` tag are removed (superseded): masks and census are the env-v4 ones.
+  - `_cartesian_move` is split into `_cartesian_plan` + `_cartesian_execute`; new `_validated_back_out`.
+  - The flawed partial run is archived (`eval_v5_discarded_2026-10-23`, `supervise/rules_v5_discarded_2026-10-23`, `census_cache_eval_v5_discarded_2026-10-23.json`). `census_cache_eval_v5.json` is a copy of the v4 cache (identical signature), so reachable sets match R24/R26 exactly.
+  - Checks: `check_retreat.py` rewritten (17 tests); all 28 offline checks pass; install rebuilt.
