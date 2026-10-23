@@ -19,3 +19,9 @@
   - `check_retreat` now expects the retreat on.
   - `check_wood_margin`, `check_two_stage` and `check_lateral_scene` test their own property with the retreat at 0 (the retreat is covered by `check_retreat`).
   - All 27 offline checks pass, and `check_supervise.sh` passes 7/7.
+- **Pose-usage log (user request): every run now records which of the 12 approach poses (and skip) the pose selector chose, and which ended in a pick.**
+  - Evaluation (`run_hier_experiments.evaluate`): each tree record gets `poses = {chosen[13], picked[13]}`, the delta of the env's cumulative counters, so one tree's numbers never leak into another. `aggregate()` adds the totals `pose_chosen` / `pose_picked`. Records from before today give None.
+  - `run_hier_eval_only.py` writes `eval_v<N>/pose_usage_v<N>.csv` after every arm. Per arm it records: % of decisions per pose and skip; the same grouped by side (+x, +y far, −x, −y robot side) and by height (level, above, below); picks and success % per pose. It also prints one line per arm.
+  - Training (`SequencerLogger(pose_log=...)`): TensorBoard `ll_pose/share_p0 … share_skip` per episode, plus `pose_usage_<prefix>_seed<N>.json` with running totals that continue across a resume.
+  - Low-level evaluation (`run_fulltree_diagnostic.evaluate`, RQ1): the counters are reset per evaluation and returned as `pose_chosen` / `pose_picked`.
+  - Checks: `check_pose_usage.py` 14/14 (new); `check_hier_baselines` text match updated. All 28 offline checks pass. Install rebuilt.

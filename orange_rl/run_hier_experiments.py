@@ -328,6 +328,20 @@ def _easiest_first(env, mask):
 EVAL_TREE_HOOK = None
 
 
+POSE_NAMES = [f"p{k}" for k in range(12)] + ["skip"]   # low-level actions 0-11 + 12 (skip)
+
+
+def _pose_tally(u):
+    """The env's CUMULATIVE low-level pose counters (cluster_foliage_env step): how often each
+    action was chosen and how often it ended in a pick, 13 entries (poses 0-11 + skip).
+    Pose k: side k % 4 (+x, +y, -x, -y of the fruit), height k // 4 (level, 10 cm above,
+    10 cm below); see docs/presentations/pose_figure.png."""
+    n = int(getattr(u, "N_POSES", 12)) + 1
+    c, s = getattr(u, "_pose_counts", None), getattr(u, "_pose_success", None)
+    return (np.array(c, dtype=np.int64) if c is not None else np.zeros(n, dtype=np.int64),
+            np.array(s, dtype=np.int64) if s is not None else np.zeros(n, dtype=np.int64))
+
+
 def evaluate(env, n_episodes, chooser, first=0):
     """chooser(env, obs, mask) -> action. Runs the held-out trees with reset seeds
     EVAL_SEED_BASE + first ... + first + n_episodes - 1 and returns aggregate(curves): the
@@ -338,6 +352,7 @@ def evaluate(env, n_episodes, chooser, first=0):
     for ep in range(first, first + n_episodes):
         u = env.unwrapped
         stats0 = dict(getattr(u, "spawn_stats", {}))      # per-tree health = delta of these
+        pc0, ps0 = _pose_tally(u)                          # per-tree pose usage = delta
         t_wall = time.time()
         obs, _ = env.reset(seed=EVAL_SEED_BASE + ep)
         n_spawn = len(u.oranges)
@@ -377,6 +392,9 @@ def evaluate(env, n_episodes, chooser, first=0):
                                      if stats1.get(k, 0) != stats0.get(k, 0)},
                                     tree_fallback=int(bool(getattr(u, "tree_fallback", False))),
                                     wall_s=round(time.time() - t_wall, 1))
+        # LOW-LEVEL POSE USAGE of this tree (2026-10-23): decisions per action, picks per action
+        pc1, ps1 = _pose_tally(u)
+        curves[-1]["poses"] = dict(chosen=(pc1 - pc0).tolist(), picked=(ps1 - ps0).tolist())
         if EVAL_TREE_HOOK is not None:
             EVAL_TREE_HOOK(curves[-1])
         pc = getattr(u, "percept", None)             # perception env only
@@ -411,7 +429,10 @@ def aggregate(curves):
     tot = {k: sum(c["outcomes"][k] for c in curves if "outcomes" in c)
            for k in ("picked", "plan_fail", "contact")}
     n_opt = sum(c["options"] for c in curves if "options" in c)
+    pose_recs = [c["poses"] for c in curves if "poses" in c]     # records since 2026-10-23
     return dict(
+        pose_chosen=(np.sum([p["chosen"] for p in pose_recs], axis=0).tolist() if pose_recs else None),
+        pose_picked=(np.sum([p["picked"] for p in pose_recs], axis=0).tolist() if pose_recs else None),
         n_trees=len(curves),
         clearance=float(np.mean(clear)), clearance_std=float(np.std(clear)),
         # HEADLINE metric: clearance per REACHABLE fruit (census definition: IK + no
@@ -539,7 +560,9 @@ def main():
         cb = CallbackList([ResumeCheckpoint(ckpt_stem, buf_stem, save_freq=SAVE_FREQ,
                                             snapshot_stem=snap_stem),
                            SaveBestModel(final_stem, check_freq=SAVE_FREQ),
-                           SequencerLogger()])    # TensorBoard: hl/* (clearance in budget, ...)
+                           SequencerLogger(pose_log=os.path.join(
+                               OUT_DIR, f'pose_usage_{MODEL_PREFIX}_seed{seed}.json'))])
+                           # TensorBoard: hl/* (clearance in budget, ...), ll_pose/* (pose shares)
         t0 = time.time()
 
         if os.path.exists(ckpt_file):

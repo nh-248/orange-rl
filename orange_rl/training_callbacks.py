@@ -10,6 +10,7 @@ and high-level (run_hier_experiments.py) trainers.
                      tends to peak then regress) -> the saved model is the peak, not the
                      final one. A sidecar file keeps 'best' across a resume.
 """
+import json
 import os
 
 import numpy as np
@@ -95,10 +96,62 @@ class SequencerLogger(BaseCallback):
       hl/picks_per_ep, hl/options_per_ep, hl/failed_option_frac, hl/ep_time_s,
       hl/unlocked_picks    picks of fruit that had been blocked by another fruit
     Training episodes include exploration and change tree every time; the comparison
-    with the rules is made on the fixed held-out trees (run_hier_eval_only.py)."""
+    with the rules is made on the fixed held-out trees (run_hier_eval_only.py).
+
+    LOW-LEVEL POSE USAGE (2026-10-23): ll_pose/share_p0 .. share_p11, share_skip = % of the
+    frozen pose selector's decisions per action in the episode (averaged between dumps), and,
+    if `pose_log` is given, a JSON with the running totals over the whole training (chosen
+    and picked per action). Totals continue across a resume; decisions replayed after a
+    crash (since the last checkpoint) are counted twice, a small overcount."""
+    NAMES = [f"p{k}" for k in range(12)] + ["skip"]
+
+    def __init__(self, pose_log=None, verbose=0):
+        super().__init__(verbose)
+        self.pose_log = pose_log
+
+    def _pose_envs(self):
+        envs = getattr(self.training_env, "envs", None)       # DummyVecEnv
+        return [e.unwrapped for e in envs] if envs else []
+
+    @staticmethod
+    def _tally(u):
+        c, s = getattr(u, "_pose_counts", None), getattr(u, "_pose_success", None)
+        if c is None or s is None:
+            return None
+        return np.array(c, dtype=np.int64), np.array(s, dtype=np.int64)
+
     def _on_training_start(self):
         n = self.training_env.num_envs
         self._opts, self._picks = [0] * n, [0] * n
+        self._last = [self._tally(u) for u in self._pose_envs()]
+        self._tot_c = np.zeros(len(self.NAMES), dtype=np.int64)
+        self._tot_s = np.zeros(len(self.NAMES), dtype=np.int64)
+        if self.pose_log and os.path.exists(self.pose_log):
+            try:
+                d = json.load(open(self.pose_log))
+                self._tot_c += np.array(d["chosen"], dtype=np.int64)
+                self._tot_s += np.array(d["picked"], dtype=np.int64)
+            except (OSError, ValueError, KeyError):
+                pass
+
+    def _log_poses(self, i):
+        envs = self._pose_envs()
+        if i >= len(envs) or i >= len(self._last) or self._last[i] is None:
+            return
+        now = self._tally(envs[i])
+        dc, ds = now[0] - self._last[i][0], now[1] - self._last[i][1]
+        self._last[i] = now
+        if len(dc) != len(self.NAMES) or dc.sum() <= 0:
+            return
+        for k, name in enumerate(self.NAMES):
+            self.logger.record_mean(f"ll_pose/share_{name}", 100.0 * dc[k] / dc.sum())
+        self._tot_c += dc
+        self._tot_s += ds
+        if self.pose_log:
+            with open(self.pose_log, "w") as fh:
+                json.dump(dict(names=self.NAMES, chosen=self._tot_c.tolist(), picked=self._tot_s.tolist(),
+                               share_pct=[round(100.0 * v / max(int(self._tot_c.sum()), 1), 2)
+                                          for v in self._tot_c]), fh, indent=1)
 
     def _on_step(self):
         for i, (info, done) in enumerate(zip(self.locals["infos"], self.locals["dones"])):
@@ -114,6 +167,7 @@ class SequencerLogger(BaseCallback):
                 if info.get("n_reach"):
                     self.logger.record_mean("hl/reach_clearance",
                                             info["reach_picked"] / info["n_reach"])
+                self._log_poses(i)
                 self._opts[i], self._picks[i] = 0, 0
         return True
 

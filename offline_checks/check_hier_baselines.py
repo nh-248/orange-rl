@@ -127,7 +127,7 @@ show("counters reset between episodes (next episode: 1 option, 1 pick)",
 src = open('/home/eue/agri_ws/src/orange_rl/orange_rl/run_hier_experiments.py').read()
 esrc = open('/home/eue/agri_ws/src/orange_rl/orange_rl/run_hier_eval_only.py').read()
 show("trainer saves <prefix>_final_seed<N>.zip; the evaluation reports it as extra rows",
-     "_final_seed{seed}.zip" in src and "_final_seed{seed}.zip" in esrc and "SequencerLogger()" in src)
+     "_final_seed{seed}.zip" in src and "_final_seed{seed}.zip" in esrc and "SequencerLogger(" in src)
 
 # 7. only seeds whose training FINISHED are evaluated (a seed in progress already has a
 #    best-so-far model on disk -- seen 2026-10-14 when seed 1 started by itself)

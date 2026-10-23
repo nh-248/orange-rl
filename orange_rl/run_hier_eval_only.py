@@ -291,6 +291,58 @@ class Health:
 HEALTH = None
 
 
+POSE_CSV = os.path.join(RUN_DIR, f"pose_usage{_V}{_TAG}.csv")
+POSE_NAMES = [f"p{k}" for k in range(12)] + ["skip"]
+SIDES = ("+x", "+y (far)", "-x", "-y (robot)")
+HEIGHTS = ("level", "above", "below")
+
+
+def pose_usage_rows(have):
+    """LOW-LEVEL POSE USAGE per arm (2026-10-23, user request), over the arm's first N_TREES
+    trees: % of the pose selector's decisions per action (poses 0-11 + skip), the same grouped
+    by side (k % 4) and by height (k // 4), picks per pose and success % per pose. Pose k: side
+    k % 4 = +x, +y (far side), -x, -y (robot side) of the fruit; height k // 4 = level, 10 cm
+    above, 10 cm below (docs/presentations/pose_figure.png). Only records with pose data
+    (evaluations from 2026-10-23 on)."""
+    rows = []
+    for arm, cs in have.items():
+        ps = [c["poses"] for c in cs[:N_TREES] if "poses" in c]
+        if not ps:
+            continue
+        ch = np.sum([p["chosen"] for p in ps], axis=0)
+        pk = np.sum([p["picked"] for p in ps], axis=0)
+        n = int(ch.sum())
+        pct = lambda v: round(100.0 * float(v) / max(n, 1), 1)
+        row = dict(arm=arm, trees=len(ps), decisions=n, picks=int(pk.sum()))
+        for k, nm in enumerate(POSE_NAMES):
+            row[f"share_{nm}"] = pct(ch[k])
+        for j, nm in enumerate(SIDES):
+            row[f"side_{nm}"] = pct(sum(ch[k] for k in range(12) if k % 4 == j))
+        for j, nm in enumerate(HEIGHTS):
+            row[f"height_{nm}"] = pct(sum(ch[k] for k in range(12) if k // 4 == j))
+        for k, nm in enumerate(POSE_NAMES[:12]):
+            row[f"picks_{nm}"] = int(pk[k])
+            row[f"success_{nm}"] = round(100.0 * pk[k] / ch[k], 1) if ch[k] else ""
+        rows.append(row)
+    return rows
+
+
+def write_pose_usage(have, arm=None):
+    import csv
+    rows = pose_usage_rows(have)
+    if not rows:
+        return
+    with open(POSE_CSV, "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(rows[0].keys()))
+        w.writeheader()
+        w.writerows(rows)
+    for r in rows:
+        if r["arm"] == arm:
+            print(f"  [poses] {arm}: {r['decisions']} decisions; "
+                  + "  ".join(f"{nm} {r['share_' + nm]:.0f}%" for nm in POSE_NAMES)
+                  + f"  | level {r['height_level']:.0f}% above {r['height_above']:.0f}% below {r['height_below']:.0f}%")
+
+
 def run_arm(env, name, chooser, have):
     """Evaluate `chooser` on the trees this arm does not have yet (have = its records so
     far, trees 0 .. len(have)-1), pool, and return the summary over the first N_TREES."""
@@ -306,6 +358,7 @@ def run_arm(env, name, chooser, have):
         have[name] = have.get(name, []) + new
         with open(PARTIAL, 'w') as fh:                  # finished arm -> safe on disk
             json.dump({'meta': META, 'arms': {a: aggregate(c) for a, c in have.items()}}, fh)
+        write_pose_usage(have, arm=name)                # pose_usage_v<N>.csv, every arm so far
     return aggregate(have[name][:N_TREES])
 
 

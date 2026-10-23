@@ -160,6 +160,8 @@ def evaluate(act, env, n_episodes):
     clearance (census-reachable fruit picked), modelled time per tree and the
     time-discounted pick count sum_k gamma^(t_k/T0) (what the SMDP objective rewards)."""
     u = env.unwrapped
+    if hasattr(u, "reset_pose_counts"):                # pose usage of THIS evaluation only
+        u.reset_pose_counts()
     # same reachable set for every policy evaluated on these seeded trees (shared with the
     # high-level evaluation); the census IK is otherwise slightly different run to run
     u.CENSUS_CACHE = os.path.join(OUT_DIR, 'census_cache_eval_v5.json')   # laterals fixed (R20), 1 cm wood margin (R23), retreat (env-v5)
@@ -277,6 +279,10 @@ def evaluate(act, env, n_episodes):
         goal_far_share_first=m([p["first"] > 10 for p in planned]),
         ik_calls_median=med([p["calls"] for p in planned]),
         planned_detail=planned,
+        # LOW-LEVEL POSE USAGE (2026-10-23): decisions and picks per action (poses 0-11 + skip;
+        # pose k: side k % 4 = +x, +y, -x, -y of the fruit, height k // 4 = level, above, below)
+        pose_chosen=[int(v) for v in getattr(u, "_pose_counts", [])],
+        pose_picked=[int(v) for v in getattr(u, "_pose_success", [])],
     )
 
 
