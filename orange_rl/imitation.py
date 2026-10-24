@@ -45,6 +45,7 @@ def collect_demos(env, chooser, seeds, path, log=print):
     for s in seeds:
         if s in done_seeds:
             continue
+        st0 = dict(getattr(env.unwrapped, "spawn_stats", {}))   # health of THIS tree = delta
         obs, _ = env.reset(seed=int(s))
         n, picks = 0, 0.0
         while True:
@@ -62,7 +63,12 @@ def collect_demos(env, chooser, seeds, path, log=print):
             if term or trunc:
                 break
         np.savez_compressed(path, **{k: np.asarray(v) for k, v in rec.items()})
-        log(f'[demos] seed {s}: {n} decisions, reward {picks:.1f} (total {len(rec["act"])})')
+        st1 = dict(getattr(env.unwrapped, "spawn_stats", {}))
+        hd = {k: st1.get(k, 0) - st0.get(k, 0) for k in st1
+              if k.startswith(("retreat", "recovery", "deposit_failed", "plan_fail_code"))
+              and st1.get(k, 0) != st0.get(k, 0)}
+        log(f'[demos] seed {s}: {n} decisions, reward {picks:.1f} (total {len(rec["act"])})'
+            + (f'  health {hd}' if hd else ''))
     return load_demos(path)
 
 

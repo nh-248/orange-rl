@@ -124,6 +124,7 @@ class SequencerLogger(BaseCallback):
         n = self.training_env.num_envs
         self._opts, self._picks = [0] * n, [0] * n
         self._last = [self._tally(u) for u in self._pose_envs()]
+        self._st = [dict(getattr(u, "spawn_stats", {})) for u in self._pose_envs()]
         self._tot_c = np.zeros(len(self.NAMES), dtype=np.int64)
         self._tot_s = np.zeros(len(self.NAMES), dtype=np.int64)
         if self.pose_log and os.path.exists(self.pose_log):
@@ -133,6 +134,18 @@ class SequencerLogger(BaseCallback):
                 self._tot_s += np.array(d["picked"], dtype=np.int64)
             except (OSError, ValueError, KeyError):
                 pass
+
+    def _log_health(self, i):
+        """env/* per training episode (2026-10-24): post-grasp retreats executed / skipped /
+        failed, carry recoveries by kind and failed carries, from the env's counters."""
+        envs = self._pose_envs()
+        if i >= len(envs) or i >= len(self._st):
+            return
+        now = dict(getattr(envs[i], "spawn_stats", {}))
+        for k in ("retreat_ok", "retreat_skipped", "retreat_failed", "recovery_retrace",
+                  "recovery_full_retrace", "recovery_backout", "recovery_failed", "deposit_failed"):
+            self.logger.record_mean(f"env/{k}", float(now.get(k, 0) - self._st[i].get(k, 0)))
+        self._st[i] = now
 
     def _log_poses(self, i):
         envs = self._pose_envs()
@@ -168,6 +181,7 @@ class SequencerLogger(BaseCallback):
                     self.logger.record_mean("hl/reach_clearance",
                                             info["reach_picked"] / info["n_reach"])
                 self._log_poses(i)
+                self._log_health(i)
                 self._opts[i], self._picks[i] = 0, 0
         return True
 

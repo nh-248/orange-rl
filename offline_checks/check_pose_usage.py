@@ -101,6 +101,8 @@ cb2.model, cb2.locals = cb.model, cb.locals
 cb2._on_training_start()
 u._pose_counts[1] += 1
 cb2._on_step()
+show("training: env/* health per episode logged (retreats, recoveries, failed carries)",
+     "env/recovery_retrace" in rec and "env/retreat_ok" in rec)
 show("training: totals continue after a resume (3 + 1 decisions with pose 1)",
      json.load(open(log))["chosen"][1] == 4)
 
