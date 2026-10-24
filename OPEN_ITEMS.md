@@ -3,6 +3,13 @@
 Pinned tasks that span sessions. Tick them off here; details of each change stay in the
 dated `CHANGELOG_*.md` files.
 
+## ▶ Decision rule agreed 2026-10-24: fruit clearance margin
+
+When `train_v8i_s0` finishes, read the per-episode counters (TensorBoard `env/*`, plus `[recovery]` lines in the job log):
+- **Stuck-arm trees** (a recovery failed and failed options followed) in **≤ 2% of training episodes**, and the training failed-option share no higher than the rules' (≤ ~9%) → **no change**: keep env-v5 and move on (seeds 1–2, then perception).
+- **Above that** → add a **0.5 cm** fruit clearance in MoveIt (user's value), bundled into ONE env-v6 together with anything else pending, then rules + demonstrations once.
+- RQ3 is unaffected either way: fruit are visual-only in Gazebo in the perception env, and contacts are penalised geometrically (contact model A).
+
 ## ▶ Next (from 2026-10-23 evening)
 
 Done 2026-10-23: R28 final (env-v5 rules); budget 243 s; partial-retrace recovery (commit 4833454).
