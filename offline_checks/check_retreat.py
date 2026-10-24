@@ -98,7 +98,7 @@ DEP = np.zeros(6)
 APP = [[0.1 * k] * 6 for k in range(11)]               # approach: deposit (k=0) -> fruit (k=10)
 APP_T = [0.5 * k for k in range(11)]
 e._deposit_joints = DEP
-e.RETRACE_MARGIN = 2
+e.RETRACE_MARGIN, e.RETRACE_MAX_JUMP = 2, 1.0
 folded = {10, 9, 8}                                    # last waypoints in self-collision
 def valid_wp(qs):
     k = int(round(qs[0] / 0.1)); return k not in folded
@@ -106,6 +106,8 @@ executed = []
 def exec_path(points, t):
     executed.append((points, t)); e._joint_positions = list(points[-1]); calls.append(("retrace",)); return True
 e._goal_config_valid, e._execute_joint_path = valid_wp, exec_path
+e._settle = lambda sec: None
+e._moveit_joint_state = lambda: np.asarray(e._joint_positions, dtype=float)
 e._approach_path = (APP, APP_T)
 e._joint_positions = APP[10]
 calls.clear(); carry_ok[:] = [False, True]
@@ -128,7 +130,27 @@ e._joint_positions = APP[10]
 e._after_pick()
 show("no clear waypoint before the start -> the partial retrace goes all the way back (= carry)",
      [c[0] for c in calls] == ["carry", "retrace"] and np.allclose(e._joint_positions, DEP) and e._last_deposit["ok"])
-folded = {10, 9, 8}; e._approach_path = None; e._goal_config_valid = valid
+folded = {10, 9, 8}
+tries = []
+def exec_reject_once(points, t):
+    tries.append(points[0]); 
+    if len(tries) == 1:
+        return False                                   # "start point deviates" -> CONTROL_FAILED
+    e._joint_positions = list(points[-1]); calls.append(("retrace",)); return True
+e._execute_joint_path = exec_reject_once
+calls.clear(); carry_ok[:] = [False, True]; e._joint_positions = APP[10]
+e._after_pick()
+show("a retrace rejected once (start deviation) is retried from the refreshed state and then succeeds",
+     len(tries) == 2 and [c[0] for c in calls] == ["carry", "retrace", "carry"] and e._last_deposit["ok"])
+src3 = open('/home/eue/agri_ws/src/orange_rl/orange_rl/cluster_full_tree_env.py').read()
+show("the retrace settles first and starts at MoveIt's own current state (/get_planning_scene ROBOT_STATE)",
+     "self._settle(self.EXEC_SETTLE_S)" in src3 and "PlanningSceneComponents.ROBOT_STATE" in src3)
+e._execute_joint_path = exec_path
+calls.clear(); carry_ok[:] = [False]; e._joint_positions = [x + 0.5 for x in APP[10]]   # 3 rad away
+e._after_pick()
+show("arm far from its approach path (carry aborted part-way) -> no retrace, back-out fallback instead",
+     [c[0] for c in calls] == ["carry", "plan", "exec", "carry"])
+e._approach_path = None; e._goal_config_valid = valid
 calls.clear(); carry_ok[:] = [False]; e.RECOVERY_DISTS = ()
 e._after_pick()
 show("RETREAT_DIST = 0 and RECOVERY_DISTS = (): carry only (env-v4 behaviour)", [c[0] for c in calls] == ["carry"])

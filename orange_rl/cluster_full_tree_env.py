@@ -242,6 +242,7 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
     # () = recovery off.
     RECOVERY_DISTS   = (0.04, 0.08, 0.12)   # m
     RETRACE_MARGIN   = 2                    # consecutive valid waypoints = clear of the fold
+    RETRACE_MAX_JUMP = 1.0                  # rad (sum over joints) from the path: farther -> no retrace
 
     # ── SMDP TIME MODEL (2026-10-02 in the high level; moved here 2026-10-06 so the LOW
     #    level is trained on the same clock) ──
@@ -856,9 +857,14 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
                                  - np.asarray(self._deposit_joints, dtype=float))) < 0.05
 
         path, times = getattr(self, "_approach_path", None) or (None, None)
+        log = self._node.get_logger()
+        log.warn(f'[recovery] carry failed; approach path: '
+                 f'{len(path) if path else None} waypoints, times {len(times) if times else None}')
         if path and times and len(path) == len(times) and len(path) >= 2:
             for partial in (True, False):
                 ok_r, t_r, reached_start = self._retrace_approach(partial=partial)
+                log.warn(f'[recovery] {"partial" if partial else "full"} retrace: ok={ok_r} '
+                         f'time={t_r:.2f}s reached_start={reached_start}')
                 if not ok_r:
                     break
                 r_traj += t_r
@@ -893,7 +899,39 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         MoveIt (whole arm); partial=False goes back to the start of the approach. Uses the
         approach's own timing, reversed. Returns (ok, trajectory_s, reached_start)."""
         path, times = self._approach_path
-        q = np.asarray(self._joint_positions, dtype=float)
+        for attempt in range(2):
+            ok, t, reached = self._retrace_once(path, times, partial)
+            if ok or t is None:                        # t None: nothing to retrace
+                return ok, (t or 0.0), reached
+        return False, 0.0, reached
+
+    def _moveit_joint_state(self):
+        """The arm's joint positions as MoveIt currently sees them (/get_planning_scene,
+        ROBOT_STATE), in JOINT_NAMES order -- the state a trajectory's first point is checked
+        against (allowed_start_tolerance 0.01 rad). Falls back to /joint_states."""
+        if getattr(self, "_get_scene_client", None) is None:
+            self._get_scene_client = self._node.create_client(GetPlanningScene, '/get_planning_scene')
+        if self._get_scene_client.wait_for_service(timeout_sec=2.0):
+            req = GetPlanningScene.Request()
+            req.components.components = PlanningSceneComponents.ROBOT_STATE
+            fut = self._get_scene_client.call_async(req)
+            rclpy.spin_until_future_complete(self._node, fut, timeout_sec=3.0)
+            res = fut.result()
+            if res is not None:
+                js = res.scene.robot_state.joint_state
+                try:
+                    return np.array([js.position[list(js.name).index(n)] for n in self.JOINT_NAMES], dtype=float)
+                except ValueError:
+                    pass
+        return np.asarray(self._joint_positions, dtype=float)
+
+    def _retrace_once(self, path, times, partial):
+        """One retrace attempt (see _retrace_approach). Lets the arm settle, starts the
+        trajectory at MoveIt's current state and gives the first step (current state -> nearest
+        waypoint) time in proportion to its size. Returns (ok, trajectory_s or None if there is
+        nothing to retrace, reached_start)."""
+        self._settle(self.EXEC_SETTLE_S)
+        q = self._moveit_joint_state()
         P = np.asarray(path, dtype=float)
         j = int(np.argmin(np.abs(P - q).sum(axis=1)))          # nearest waypoint
         stop = 0
@@ -905,12 +943,23 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
                     stop = k
                     break
         idx = list(range(j, stop - 1, -1))
+        # the collision checks above take time: read MoveIt's state again right before sending
+        q = self._moveit_joint_state()
+        dist = float(np.abs(P[j] - q).sum())
+        self._node.get_logger().warn(
+            f'[recovery] retrace from waypoint {j}/{len(path) - 1} (joint distance '
+            f'{dist:.3f} rad) back to {stop}')
+        if dist > self.RETRACE_MAX_JUMP:
+            # not near the approach path any more (e.g. a carry aborted part-way): the first
+            # step would be a long unchecked joint move -> no retrace
+            self._node.get_logger().warn('[recovery] arm too far from the approach path -> no retrace')
+            return False, None, False
         if len(idx) < 1 or (len(idx) == 1 and np.abs(P[idx[0]] - q).sum() < 1e-4):
-            return False, 0.0, stop == 0
+            return False, None, stop == 0
         pts_q = [q.tolist()] + [path[k] for k in idx]
         # reversed timing: the step k+1 -> k takes as long as k -> k+1 did; the first step
-        # (current state -> nearest waypoint) gets the shortest step of the path, at least 0.1 s
-        steps = [max(min(np.diff(times)) if len(times) > 1 else 0.1, 0.1)]
+        # (current state -> nearest waypoint) at most 0.5 rad/s on any joint, at least 0.5 s
+        steps = [max(0.5, float(np.abs(P[j] - q).max()) / 0.5)]
         steps += [max(times[a] - times[b], 1e-3) for a, b in zip(idx[:-1], idx[1:])]
         t_cum = np.cumsum([0.0] + steps).tolist()
         ok = self._execute_joint_path(pts_q, t_cum)
@@ -940,10 +989,14 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         rclpy.spin_until_future_complete(self._node, gf, timeout_sec=10.0)
         gh = gf.result()
         if gh is None or not gh.accepted:
+            self._node.get_logger().warn('[recovery] retrace trajectory not accepted')
             return False
         rf = gh.get_result_async()
         rclpy.spin_until_future_complete(self._node, rf, timeout_sec=float(t_from_start[-1]) + 15.0)
-        return rf.result() is not None and rf.result().result.error_code.val == 1
+        code = rf.result().result.error_code.val if rf.result() is not None else None
+        if code != 1:
+            self._node.get_logger().warn(f'[recovery] retrace execution failed, MoveIt code {code}')
+        return code == 1
 
     def _post_grasp_retreat(self):
         """Straight back out along the last approach line by RETREAT_DIST, executed only if

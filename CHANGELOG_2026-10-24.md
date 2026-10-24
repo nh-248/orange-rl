@@ -9,3 +9,15 @@
   - `SequencerLogger` writes `env/retreat_*`, `env/recovery_*` and `env/deposit_failed` per training episode to TensorBoard.
   - `check_pose_usage` extended. All 28 checks pass; install rebuilt.
 - **New `orange_rl/diag_trees.py`:** replays nearest-first on chosen trees and prints their health counters (to diagnose a specific tree).
+- **Retrace recovery debugged live** (`diag_trees.py` on trees 50106 / 50097, 3 replays each, 2026-10-24 10:20–12:13):
+  - **Bug:** every retrace was refused, "start point deviates from current robot state more than 0.01" (MoveIt −4). The trajectory started at the env's last stored joint angles, but the arm had settled since.
+  - **Fix:**
+    - settle `EXEC_SETTLE_S`, then read MoveIt's own state (`/get_planning_scene` ROBOT_STATE) and read it again right before sending, after the path checks;
+    - the first step is paced at ≤ 0.5 rad/s on any joint (≥ 0.5 s);
+    - one retry;
+    - no retrace if the arm is more than `RETRACE_MAX_JUMP` = 1 rad (summed over the joints) from its approach path, e.g. after a carry aborted part-way. Back-out instead.
+  - `[recovery]` log lines at every step.
+  - **Live result after the fix:**
+    - tree 50106 (folded arm, self-collision) was rescued 2 of 3 times (`recovery_full_retrace`; all 5 fruit picked, against 3 when stuck);
+    - tree 50097 still sticks in all 3 replays. There the wrist rests against a lateral (`wrist_1_link`–feeder) inside the 1 cm margin after a skipped retreat, and in one case the carry had been aborted part-way. **Open item**, about 1% of trees.
+  - Checks: `check_retreat.py` 26/26; all 28 pass; install rebuilt.
