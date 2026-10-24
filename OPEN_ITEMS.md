@@ -3,6 +3,19 @@
 Pinned tasks that span sessions. Tick them off here; details of each change stay in the
 dated `CHANGELOG_*.md` files.
 
+## ▶ TOMORROW MORNING (2026-10-25): remind the user first
+
+1. **CAMERA POSITION DECISION (user asked to be reminded).** Before the perception rules run, the simulated global camera must match the real one:
+   - (a) move the real D435i to the sim mount (−0.57, −0.19, 0.07) m, tilt 35°, pan −30° (rotate the stand 30°); sim unchanged; or
+   - (b) keep the real front position: the user measures x, y, z and tilt relative to the robot base, and checks the view with the trunk at 0.70–0.80 m (reachable). Then set `MOUNT_POSITION` / `MOUNT_TILT_DEG` / `MOUNT_PAN_DEG` in `vision_model.py` and re-check the camera mount.
+2. Check that `train_v8i_s0` finished; apply the fruit-clearance decision rule (below).
+3. Reordered plan (user, 2026-10-24: perception first; full-knowledge seeds 1–2 later on spare nights):
+   - perception code check against env-v5 + smoke test;
+   - rules under perception (~5–6 h);
+   - perception demonstrations (~3.5 h);
+   - train v8ip seed 0 overnight;
+   - first perception model on Monday 2026-10-26.
+
 ## ▶ Decision rule agreed 2026-10-24: fruit clearance margin
 
 When `train_v8i_s0` finishes, read the per-episode counters (TensorBoard `env/*`, plus `[recovery]` lines in the job log):
