@@ -70,6 +70,11 @@ SMOKE = '--smoke' in sys.argv
 # Same observation layout, action space, time budget and held-out trees as full knowledge,
 # so a sequencer trained either way can be evaluated either way.
 PERCEPTION = '--perception' in sys.argv
+if PERCEPTION:                                  # the camera mount in use (config/rig.yaml)
+    from orange_rl.vision_model import camera_mount as _camera_mount
+    _cm = _camera_mount()
+    print(f"[perception] global camera from {_cm['source']}: position {_cm['position']}, "
+          f"tilt {_cm['tilt_deg']}, pan {_cm['pan_deg']}", flush=True)
 # --prior: RESIDUAL NEAREST-FIRST PRIOR (2026-10-14, after R17). Q = network - PRIOR_WEIGHT *
 # distance(gripper, fruit): an untrained sequencer is greedy nearest-first and learns its
 # departures from it. Everything else (reward, budget, exploration, steps, network) as v5,

@@ -684,7 +684,8 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
                                        # plus the bracket down to the floor
 
     def _add_camera_to_scene(self):
-        from orange_rl.vision_model import MOUNT_POSITION
+        from orange_rl.vision_model import camera_mount
+        MOUNT_POSITION = camera_mount()['position']          # the current rig file
         scene = PlanningScene(); scene.is_diff = True
         obj = CollisionObject()
         obj.header.frame_id = "base_link"

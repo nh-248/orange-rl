@@ -1,0 +1,12 @@
+# Real-rig geometry used by the simulator (2026-10-25). Robot base frame (base_link): x along the
+# red axis, y toward the tree (green), z up (blue); metres and degrees.
+# Change these to match the physical rig; every new run reads this file (the value in use is
+# printed at the start of a perception run and stored with its results).
+# Override the file with the environment variable ORANGE_RL_RIG=/path/to/other.yaml.
+
+global_camera:
+  position: [-0.57, -0.19, 0.07]   # optical centre of the D435i COLOUR sensor
+  tilt_deg: 35.0                   # above horizontal
+  pan_deg: -30.0                   # about +z, measured from +y; negative = turned toward +x
+  hfov_deg: 69.4                   # 848x480 colour stream (16:9); read the real intrinsics
+  vfov_deg: 42.5

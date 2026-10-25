@@ -23,6 +23,8 @@ chosen from the placement study (low, left side).
 """
 from dataclasses import dataclass, field
 
+import os
+
 import numpy as np
 
 UP = np.array([0.0, 0.0, 1.0])
@@ -208,12 +210,42 @@ def leaves_block(c, s, fol):
 # default foliage, median 1.02 m to the fruit. Coordinates in base_link (optical centre).
 # Before 2026-10-15 (R15/R16 and the perception smoke run): (-0.90, -0.30, 0.10), tilt 25,
 # pan -50, 640x480 (55 x 42.6 deg).
-MOUNT_POSITION = (-0.57, -0.19, 0.07)
-MOUNT_TILT_DEG = 35.0          # above horizontal
-MOUNT_PAN_DEG = -30.0          # from +y (toward the tree), negative = turned toward +x
+# CONFIGURABLE since 2026-10-25 (user request: the rig may change): the mount is read from
+# config/rig.yaml (or the file named by ORANGE_RL_RIG) every time a GlobalCamera is built with
+# default arguments. The values below are only the fallback when no file is found.
+RIG_FILE_DEFAULT = os.path.expanduser('~/agri_ws/src/orange_rl/config/rig.yaml')
+_FALLBACK_MOUNT = dict(position=(-0.57, -0.19, 0.07), tilt_deg=35.0, pan_deg=-30.0,
+                       hfov_deg=69.4, vfov_deg=42.5)
+
+
+def camera_mount(path=None):
+    """The global camera's mount and field of view: dict(position, tilt_deg, pan_deg, hfov_deg,
+    vfov_deg, source). Read from `path`, else $ORANGE_RL_RIG, else config/rig.yaml; missing keys
+    (or a missing file) fall back to the adopted mount (R18)."""
+    path = path or os.environ.get('ORANGE_RL_RIG') or RIG_FILE_DEFAULT
+    m = dict(_FALLBACK_MOUNT, source='fallback')
+    try:
+        import yaml
+        with open(path) as fh:
+            gc = (yaml.safe_load(fh) or {}).get('global_camera', {}) or {}
+        for k in ('tilt_deg', 'pan_deg', 'hfov_deg', 'vfov_deg'):
+            if k in gc:
+                m[k] = float(gc[k])
+        if 'position' in gc:
+            m['position'] = tuple(float(v) for v in gc['position'])
+        m['source'] = path
+    except (OSError, ImportError):
+        pass
+    return m
+
+
+_M = camera_mount()
+MOUNT_POSITION = _M['position']        # values at import (kept for older code and checks)
+MOUNT_TILT_DEG = _M['tilt_deg']        # above horizontal
+MOUNT_PAN_DEG = _M['pan_deg']          # from +y (toward the tree), negative = turned toward +x
 # D435i colour stream at 848x480 (16:9: the full sensor width; 640x480 crops it to 55 deg)
 # -- PROVISIONAL: read the real intrinsics (HFOV = 2 atan(width / 2 fx))
-HFOV_DEG, VFOV_DEG = 69.4, 42.5
+HFOV_DEG, VFOV_DEG = _M['hfov_deg'], _M['vfov_deg']
 DEPTH_RANGE = (0.2, 3.0)       # m, as accepted by the real detection node
 
 
@@ -222,8 +254,17 @@ class GlobalCamera:
     pan: degrees about +z measured from +y, positive toward -x (so the left-side mount,
     which must turn toward +x to face the tree, has a negative pan)."""
 
-    def __init__(self, position=MOUNT_POSITION, tilt_deg=MOUNT_TILT_DEG, pan_deg=MOUNT_PAN_DEG,
-                 hfov_deg=HFOV_DEG, vfov_deg=VFOV_DEG, depth_range=DEPTH_RANGE):
+    def __init__(self, position=None, tilt_deg=None, pan_deg=None,
+                 hfov_deg=None, vfov_deg=None, depth_range=DEPTH_RANGE):
+        # arguments left at None come from the CURRENT rig file (camera_mount())
+        if None in (position, tilt_deg, pan_deg, hfov_deg, vfov_deg):
+            m = camera_mount()
+            position = m['position'] if position is None else position
+            tilt_deg = m['tilt_deg'] if tilt_deg is None else tilt_deg
+            pan_deg = m['pan_deg'] if pan_deg is None else pan_deg
+            hfov_deg = m['hfov_deg'] if hfov_deg is None else hfov_deg
+            vfov_deg = m['vfov_deg'] if vfov_deg is None else vfov_deg
+        self.tilt_deg, self.pan_deg = float(tilt_deg), float(pan_deg)
         self.c = np.asarray(position, dtype=float)
         t, a = np.deg2rad(tilt_deg), np.deg2rad(pan_deg)
         self.forward = np.array([-np.sin(a) * np.cos(t), np.cos(a) * np.cos(t), np.sin(t)])

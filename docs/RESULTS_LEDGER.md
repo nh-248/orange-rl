@@ -57,6 +57,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R28 | 2026-10-23 | env-v5 (validated retreat) | VALID | rules on validation trees; `experiment_results/eval_v5/` |
 | R29 | 2026-10-25 | env-v5 | VALID (training diagnostics, one seed) | v8i seed 0 training; `tb_hier_v8i/`, `supervise/train_v8i_s0/` |
 | R30 | 2026-10-25 | env-v5 | VALID (one seed) | v8i seed 0 on validation trees vs env-v5 rules; `experiment_results/eval_v5/` |
+| R31 | 2026-10-25 | geometry | PROVISIONAL (sim foliage, nominal FOV) | camera on the robot's y-axis, tilt only; `experiment_results/camera_axis_study.log` |
 | **R24** | **2026-10-19** | **env-v4 (final)** | **CURRENT: the rules baseline for all v7 comparisons** | `experiment_results/eval_v4/` |
 | R24 | Rules in the FINAL environment (env-v4, 1 cm wood margin): nearest-first 78.8%, still the best rule; only easiest and random clearly worse; contact artefact almost gone except under random | VALID, one run per rule |
 | R25 | Remaining artefact in env-v4: start states in collision, mostly the gripper overlapping a fruit (72 of 90) or the scaffold margin (13), in about 5% of executions during demo top-up + v7i training | VALID (diagnostic, in progress) |
@@ -65,6 +66,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R28 | env-v5 rules: nearest-first still the reference (tied with lam0.5, keystone, quickest; random worse). Budget re-calibrated 214 → 243 s (nearest-first's 80% point). Retreat costs −0.1 to −7.2 points at 214 s per rule and almost no fruit. Stuck arms (4 tree runs) are self-collisions in folded postures. Pose selector: from below and from the robot side under every rule. Run-to-run SD per tree 10 points | VALID |
 | R29 | v8i seed 0 training in env-v5 (training trees, with exploration): pretraining agreement 0.25 → 0.99 on 841 demos; reward 38.8 → 40.9 per tree; failed options 6.0% overall. 47 failed carries: partial retrace rescued 28 (60%), back-out 1; failed recoveries in 4.0% of episodes → the fruit-clearance decision rule (≤ 2%) is TRIGGERED | VALID (training diagnostics) |
 | R30 | v8i seed 0 (env-v5) vs nearest-first on validation trees at 243 s: best (= snapshot 1,250) 81.1%, +0.6 (−4.0 to +4.8); end of training 78.3%, −2.2 (−6.1 to +1.5). Both tied with nearest-first, as v7i in env-v4 (R26) | VALID (one seed) |
+| R31 | Camera on the robot's y-axis, tilt only (16:9): in front of the robot (y +0.25 / +0.35 / +0.45) only 42 / 36 / 21% of reachable fruit detected (canopy overhead); behind it (y −0.5 / −0.7 / −0.9) 69 / 71 / 70% at tilt 25–30°; the panned side mount 76% | PROVISIONAL (geometry) |
 
 **Rule from now on:** every entry states its measurement date, environment version, result folder and code commit. Each evaluation writes to its own folder (`experiment_results/eval_v<N>[_perception|_smoke]/`), never over an older one.
 
@@ -428,6 +430,27 @@ Share of reachable fruit, in %: seen / partly visible / hidden / out of view; th
 - 25 trees, 0 fallbacks; carries 111 ok / 1 failed.
 - All seven rules cleared 100% of reachable fruit with unlimited time.
 - Clearance within the calibrated 158 s ranged 58–81% across rules; on 14 fruit this is not interpretable.
+
+## R31. Camera on the robot's y-axis, tilt only (user's question, 2026-10-25)
+
+**Status: PROVISIONAL, geometry only.** It uses the R16/R18 model (botanical foliage, detection curve, arm at home for the first look and at the deposit pose afterwards) and the nominal 16:9 field of view (69.4 × 42.5°). Tilt (and portrait/landscape) chosen on 40 trees, scored on 150 (933 usable fruit). Script `offline_checks/camera_axis_study.py`, log `experiment_results/camera_axis_study.log`.
+
+| camera (optical centre, z 0.07) | best tilt | in view | detected | per tree 10–90% |
+|---|---|---|---|---|
+| in front, (0, +0.25) | 75° | 48% | 42% | 16–81% |
+| in front, (0, +0.35) | 80° | 41% | 36% | 0–65% |
+| in front, (0, +0.45) | 80° | 25% | 21% | 0–48% |
+| behind, (0, −0.30) | 35° | 93% | 61% | 32–88% |
+| behind, (0, −0.50) | 30° | 99% | 69% | 45–93% |
+| **behind, (0, −0.70)** | **30°** | **100%** | **71%** | 48–92% |
+| behind, (0, −0.90) | 25° | 100% | 70% | 47–92% |
+| side mount (−0.57, −0.19), pan −30° | 35° | 95% | 76% | 54–95% |
+
+- **Reading.**
+  - In front of the robot, between robot and tree, the reachable canopy is almost overhead. Even pointing 75–80° up, the camera has most fruit outside its frame, and on some trees it sees none.
+  - On the same axis BEHIND the robot, tilt only, the camera sees the whole reachable canopy and detects 69–71%. That is 5–7 points below the panned side mount, and it needs only a tilt to be calibrated.
+  - The robot arm (at home for the first look) costs about 1 point from behind.
+  - Distance to the fruit is about 1.4–1.6 m from behind against about 1.0 m for the side mount. D435i depth error grows roughly with the square of distance; that is not in the model.
 
 ## R30. v8i seed 0 on the validation trees (env-v5)
 

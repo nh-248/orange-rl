@@ -145,6 +145,12 @@ N_TREES = EVAL_EPISODES
 if '--trees' in sys.argv and not SMOKE:
     N_TREES = int(sys.argv[sys.argv.index('--trees') + 1])
 META = {'low_level': os.path.basename(LOW_LEVEL_CKPT), 'eval_version': EVAL_VERSION}
+if PERCEPTION:                                  # which camera mount these results were made with
+    from orange_rl.vision_model import camera_mount as _camera_mount
+    META['camera_mount'] = _camera_mount()
+    print(f"[perception] global camera from {META['camera_mount']['source']}: position "
+          f"{META['camera_mount']['position']}, tilt {META['camera_mount']['tilt_deg']}, "
+          f"pan {META['camera_mount']['pan_deg']}", flush=True)
 FLOOR_ARMS = ('random',)          # reported, but never the 'best heuristic' for calibration
 
 
