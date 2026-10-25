@@ -56,6 +56,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R27 | 2026-10-23 | env-v5 attempt 1 (unchecked retreat) | INVALID ENVIRONMENT (diagnostic) | nearest-first, 13 trees; `experiment_results/eval_v5_discarded_2026-10-23/` |
 | R28 | 2026-10-23 | env-v5 (validated retreat) | VALID | rules on validation trees; `experiment_results/eval_v5/` |
 | R29 | 2026-10-25 | env-v5 | VALID (training diagnostics, one seed) | v8i seed 0 training; `tb_hier_v8i/`, `supervise/train_v8i_s0/` |
+| R30 | 2026-10-25 | env-v5 | VALID (one seed) | v8i seed 0 on validation trees vs env-v5 rules; `experiment_results/eval_v5/` |
 | **R24** | **2026-10-19** | **env-v4 (final)** | **CURRENT: the rules baseline for all v7 comparisons** | `experiment_results/eval_v4/` |
 | R24 | Rules in the FINAL environment (env-v4, 1 cm wood margin): nearest-first 78.8%, still the best rule; only easiest and random clearly worse; contact artefact almost gone except under random | VALID, one run per rule |
 | R25 | Remaining artefact in env-v4: start states in collision, mostly the gripper overlapping a fruit (72 of 90) or the scaffold margin (13), in about 5% of executions during demo top-up + v7i training | VALID (diagnostic, in progress) |
@@ -63,6 +64,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R27 | First env-v5 attempt: an UNCHECKED 6 cm post-grasp retreat drags the wrist into wood and the basket; carries fail and the arm stays stuck (nearest-first 56 vs 72 picks on 12 trees, 3 trees collapse). Retreat now executed only if MoveIt validates the arm along it; carry recovery added | INVALID ENVIRONMENT (diagnostic; run stopped) |
 | R28 | env-v5 rules: nearest-first still the reference (tied with lam0.5, keystone, quickest; random worse). Budget re-calibrated 214 → 243 s (nearest-first's 80% point). Retreat costs −0.1 to −7.2 points at 214 s per rule and almost no fruit. Stuck arms (4 tree runs) are self-collisions in folded postures. Pose selector: from below and from the robot side under every rule. Run-to-run SD per tree 10 points | VALID |
 | R29 | v8i seed 0 training in env-v5 (training trees, with exploration): pretraining agreement 0.25 → 0.99 on 841 demos; reward 38.8 → 40.9 per tree; failed options 6.0% overall. 47 failed carries: partial retrace rescued 28 (60%), back-out 1; failed recoveries in 4.0% of episodes → the fruit-clearance decision rule (≤ 2%) is TRIGGERED | VALID (training diagnostics) |
+| R30 | v8i seed 0 (env-v5) vs nearest-first on validation trees at 243 s: best (= snapshot 1,250) 81.1%, +0.6 (−4.0 to +4.8); end of training 78.3%, −2.2 (−6.1 to +1.5). Both tied with nearest-first, as v7i in env-v4 (R26) | VALID (one seed) |
 
 **Rule from now on:** every entry states its measurement date, environment version, result folder and code commit. Each evaluation writes to its own folder (`experiment_results/eval_v<N>[_perception|_smoke]/`), never over an older one.
 
@@ -426,6 +428,27 @@ Share of reachable fruit, in %: seen / partly visible / hidden / out of view; th
 - 25 trees, 0 fallbacks; carries 111 ok / 1 failed.
 - All seven rules cleared 100% of reachable fruit with unlimited time.
 - Clearance within the calibrated 158 s ranged 58–81% across rules; on 14 fruit this is not interpretable.
+
+## R30. v8i seed 0 on the validation trees (env-v5)
+
+**Status: VALID, one training seed.** Run `eval_v8i_s0`, 2026-10-25 15:39 → 17:14 (one attempt). Validation trees 9000–9029, env-v5, budget 243 s; paired against the env-v5 rules (R28: same trees, same reachable sets). The "best" model (by training reward) is byte-identical to snapshot 1,250.
+
+| arm | within 243 s | vs nearest (95%) | trees better / worse / equal | within 214 s | vs nearest (95%) | no limit | failed options | s per pick | mean t80 |
+|---|---|---|---|---|---|---|---|---|---|
+| nearest-first | 80.5% | — | — | 74.4% | — | 96.0% | 8.8% | 42.9 | 241 s |
+| lam0.5 | 81.0% | +0.5 (−3.3 to +4.3) | 6 / 5 / 19 | 74.9% | +0.5 | 96.9% | 7.4% | 43.2 | 236 s |
+| **v8i best (= snapshot 1,250)** | **81.1%** | **+0.6 (−4.0 to +4.8)** | 9 / 5 / 16 | 75.8% | +1.4 (−2.1 to +5.1) | 97.3% | 6.9% | 43.2 | 237 s |
+| v8i end of training | 78.3% | −2.2 (−6.1 to +1.5) | 3 / 6 / 21 | 73.9% | −0.5 (−3.5 to +2.5) | 97.7% | 6.4% | 44.4 | 244 s |
+
+- **Reading.**
+  - The learned sequencer is tied with nearest-first in env-v5, exactly as v7i was in env-v4 (R26). The best model has the highest point value of all arms, but its interval includes 0.
+  - Best − end of training: −2.7 (−5.9 to +0.4), again within run-to-run noise (R28: per-tree SD of about 10 points).
+  - Failed options are slightly lower than nearest-first's (6.4–6.9% against 8.8%).
+- **Health:**
+  - v8i best: 46 start rejections (7.8% of 590 MoveIt requests), 1 start state in collision, tree 9029 with 7 failed plans;
+  - v8i end of training: 16 start rejections (2.8%), 1 start state in collision.
+- **Pose usage:** robot side 60–63%, far side 0%; from below 62%; pose 11 51–52%, the same as under the rules.
+- **Conclusion for RQ2 (full knowledge), so far:** across two environments, a learned order matches but does not beat the best hand-written rule. Seeds 1–2 (env-v5) will firm this up.
 
 ## R29. v8i seed 0 training in env-v5 (diagnostics) and the fruit-clearance decision rule
 
