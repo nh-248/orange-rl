@@ -3,18 +3,15 @@
 Pinned tasks that span sessions. Tick them off here; details of each change stay in the
 dated `CHANGELOG_*.md` files.
 
-## ▶ TOMORROW MORNING (2026-10-25): remind the user first
+## ▶ NEXT SESSION (from 2026-10-26)
 
-1. **CAMERA POSITION DECISION (user asked to be reminded).** Before the perception rules run, the simulated global camera must match the real one:
-   - (a) move the real D435i to the sim mount (−0.57, −0.19, 0.07) m, tilt 35°, pan −30° (rotate the stand 30°); sim unchanged; or
-   - (b) keep the real front position: the user measures x, y, z and tilt relative to the robot base, and checks the view with the trunk at 0.70–0.80 m (reachable). Then set `MOUNT_POSITION` / `MOUNT_TILT_DEG` / `MOUNT_PAN_DEG` in `vision_model.py` and re-check the camera mount.
-2. Check that `train_v8i_s0` finished; apply the fruit-clearance decision rule (below).
-3. Reordered plan (user, 2026-10-24: perception first; full-knowledge seeds 1–2 later on spare nights):
-   - perception code check against env-v5 + smoke test;
-   - rules under perception (~5–6 h);
-   - perception demonstrations (~3.5 h);
-   - train v8ip seed 0 overnight;
-   - first perception model on Monday 2026-10-26.
+Decided 2026-10-25: tree = short tree ON THE DESK, y-axis, trunk at 0.75 m (matches the sim); camera = the adopted side mount (−0.57, −0.19, 0.07), pan −30°, tilt 30–35° (fine-tune from the live image); perception first; 0.5 cm fruit clearance in the perception env only (done, 448a25e). Generalisation (bearing invariance, robustness test) deferred.
+1. **Perception smoke test** (`supervise/percept_smoke`, started 2026-10-25 19:06; 3 trees per rule): check it finished cleanly. Check the per-tree health, contacts/misses, retreat/recovery, the pose table, and that the camera mount was printed and stored. If clean: run the full **rules under perception** (`--perception --models none`, ~5–6 h). Wait for the user's go.
+2. **Camera calibration with the user (they asked for help):**
+   - an IMU node: realsense `enable_accel:=true` → average the accelerometer while still → tilt + roll; position + pan from `config/rig.yaml` → publish a static TF `base_link` → colour optical frame, once at start-up;
+   - a point-pair calibration script: 4–6 points touched with the gripper (`tf2_echo base_link tool0` + gripper length) vs the camera's detections → best-fit rotation + translation (pan, tilt, position);
+   - then the live view check (about 70% of hung fruit visible) and the calibrated numbers into `config/rig.yaml`.
+3. Then: perception demonstrations (~3.5 h) → train v8ip seed 0 overnight.
 
 ## ▶ Decision rule agreed 2026-10-24: fruit clearance margin
 
