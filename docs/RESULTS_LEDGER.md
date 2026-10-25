@@ -55,12 +55,14 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R26 | 2026-10-22 | env-v4 | VALID (one seed each) | v7i/v7 vs nearest; `experiment_results/eval_v4/` |
 | R27 | 2026-10-23 | env-v5 attempt 1 (unchecked retreat) | INVALID ENVIRONMENT (diagnostic) | nearest-first, 13 trees; `experiment_results/eval_v5_discarded_2026-10-23/` |
 | R28 | 2026-10-23 | env-v5 (validated retreat) | VALID | rules on validation trees; `experiment_results/eval_v5/` |
+| R29 | 2026-10-25 | env-v5 | VALID (training diagnostics, one seed) | v8i seed 0 training; `tb_hier_v8i/`, `supervise/train_v8i_s0/` |
 | **R24** | **2026-10-19** | **env-v4 (final)** | **CURRENT: the rules baseline for all v7 comparisons** | `experiment_results/eval_v4/` |
 | R24 | Rules in the FINAL environment (env-v4, 1 cm wood margin): nearest-first 78.8%, still the best rule; only easiest and random clearly worse; contact artefact almost gone except under random | VALID, one run per rule |
 | R25 | Remaining artefact in env-v4: start states in collision, mostly the gripper overlapping a fruit (72 of 90) or the scaffold margin (13), in about 5% of executions during demo top-up + v7i training | VALID (diagnostic, in progress) |
 | R26 | v7i/v7 (env-v4) vs nearest-first on validation trees: no learned model beats nearest-first; v7i tied at every snapshot (−2.1 to +1.8); v7 starts below and catches up by 2,000; v7i − v7 end of training +4.3 (+1.6 to +7.2), robust to fault trees | VALID (one seed each; 13 models, run eval_v7 22 Oct) |
 | R27 | First env-v5 attempt: an UNCHECKED 6 cm post-grasp retreat drags the wrist into wood and the basket; carries fail and the arm stays stuck (nearest-first 56 vs 72 picks on 12 trees, 3 trees collapse). Retreat now executed only if MoveIt validates the arm along it; carry recovery added | INVALID ENVIRONMENT (diagnostic; run stopped) |
 | R28 | env-v5 rules: nearest-first still the reference (tied with lam0.5, keystone, quickest; random worse). Budget re-calibrated 214 → 243 s (nearest-first's 80% point). Retreat costs −0.1 to −7.2 points at 214 s per rule and almost no fruit. Stuck arms (4 tree runs) are self-collisions in folded postures. Pose selector: from below and from the robot side under every rule. Run-to-run SD per tree 10 points | VALID |
+| R29 | v8i seed 0 training in env-v5 (training trees, with exploration): pretraining agreement 0.25 → 0.99 on 841 demos; reward 38.8 → 40.9 per tree; failed options 6.0% overall. 47 failed carries: partial retrace rescued 28 (60%), back-out 1; failed recoveries in 4.0% of episodes → the fruit-clearance decision rule (≤ 2%) is TRIGGERED | VALID (training diagnostics) |
 
 **Rule from now on:** every entry states its measurement date, environment version, result folder and code commit. Each evaluation writes to its own folder (`experiment_results/eval_v<N>[_perception|_smoke]/`), never over an older one.
 
@@ -424,6 +426,30 @@ Share of reachable fruit, in %: seen / partly visible / hidden / out of view; th
 - 25 trees, 0 fallbacks; carries 111 ok / 1 failed.
 - All seven rules cleared 100% of reachable fruit with unlimited time.
 - Clearance within the calibrated 158 s ranged 58–81% across rules; on 14 fruit this is not interpretable.
+
+## R29. v8i seed 0 training in env-v5 (diagnostics) and the fruit-clearance decision rule
+
+**Status: VALID as training diagnostics; one seed.** Run `train_v8i_s0`, 2026-10-24 13:51 → 2026-10-25 00:15 (10.4 h, one attempt). Imitation start (DQfD-style) on `demos_nearest_v8.npz` (841 decisions), then 2,500 decisions on training trees; budget 243 s; low level v3. TensorBoard `tb_hier_v8i/`; pose totals `pose_usage_hier_v8i_seed0.json`.
+
+- **Pretraining:** agreement with nearest-first 0.25 → 0.99.
+- **Training trees, by blocks of 500 decisions** (with exploration 0.2 → 0.05; not comparable to evaluation):
+
+  | decisions | 0 | 500 | 1,000 | 1,500 | 2,000 |
+  |---|---|---|---|---|---|
+  | clearance within the budget | 0.87 | 0.86 | 0.89 | 0.83 | 0.85 |
+  | picks per episode | 4.92 | 5.16 | 5.16 | 5.14 | 5.25 |
+  | failed options | 4.6% | 5.0% | 4.8% | **11.1%** | 4.8% |
+  | reward per episode | 38.8 | 39.9 | 42.1 | 41.6 | 40.9 |
+
+- **Retreat (per episode):** executed 4.58, skipped as unsafe 0.21, no straight path 0.34.
+- **Carry recovery:** 47 failed carries.
+  - The partial retrace rescued 28 (60%) and the back-out 1.
+  - The retrace was refused 11 times because the arm was more than 1 rad from its approach path (carry aborted part-way).
+  - The full retrace never succeeded.
+  - Failed recoveries: 0.040 per episode, i.e. about 4% of episodes.
+- **Pose usage over training** (3,041 decisions): pose 11 42.5%; below 55.7%, above 21.9%, level 21.6%; far side 0.8%; skip 0.8%.
+- **Decision rule (OPEN_ITEMS, agreed 2026-10-24).** Failed recoveries in about 4.0% of episodes is **above the 2% limit**; failed options 6.0% are within 9%. The rule is triggered: add a **0.5 cm fruit clearance** in MoveIt, bundled into one environment version. Implementation pending the user's decision on scope (perception only, or perception + full knowledge).
+- **Pending:** validation-tree evaluation of v8i seed 0 (best and end of training, optionally snapshots).
 
 ## R28. Rules in env-v5 (validated retreat) on the validation trees
 
