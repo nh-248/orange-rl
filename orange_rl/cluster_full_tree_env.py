@@ -680,6 +680,12 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
     # branch). Fruit and Gazebo geometry are unchanged. Cost (R23): ~1 of 194 reachable fruit,
     # ~3% of approach poses. Evaluation v3 ran with 0; from evaluation v4 / training v7: 0.01.
     WOOD_MARGIN = 0.01
+    # FRUIT CLEARANCE (2026-10-25, user decision via the agreed rule, results ledger R29): extra
+    # radius around every fruit the planner knows, in MoveIt and in the corridor check, so plans
+    # keep a gap from neighbouring fruit (settling error no longer ends in contact; on the real
+    # robot fruit positions are never exact). 0 in the full-knowledge env-v5 (unchanged);
+    # 0.005 m in the perception env.
+    FRUIT_MARGIN = 0.0
     CAMERA_BOX = (0.12, 0.12, 0.09)    # m, axis-aligned, covers the 9 cm D435i at any pan
                                        # plus the bracket down to the floor
 
@@ -2052,7 +2058,7 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         for o in self.oranges:
             if o["picked"] or o is cur or o.get("unknown"):     # unknown = not yet detected
                 continue
-            if self._seg_point_dist(a, b, o["pos"]) < (self.WRIST_RADIUS + self.ORANGE_RADIUS):
+            if self._seg_point_dist(a, b, o["pos"]) < (self.WRIST_RADIUS + self.ORANGE_RADIUS + self.FRUIT_MARGIN):
                 return False
         return True
 
@@ -2121,7 +2127,8 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         # MoveIt's scene, so masks cached before that fix are not reused
         return (f"{self.APPROACH_FRAME}|{self.APPROACH_ROLL}|{self.GRIPPER_LEN}|"
                 f"{self.GRASP_INSET}|{self.N_POSES}|{self.TWO_STAGE}|lat2"
-                + (f"|wood{self.WOOD_MARGIN:g}" if self.WOOD_MARGIN else ""))
+                + (f"|wood{self.WOOD_MARGIN:g}" if self.WOOD_MARGIN else "")
+                + (f"|fruit{self.FRUIT_MARGIN:g}" if self.FRUIT_MARGIN else ""))
 
     def _census_cache_load(self):
         path = self.CENSUS_CACHE

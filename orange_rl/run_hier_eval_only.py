@@ -386,7 +386,9 @@ def main():
     # recorded; clearance within any budget T is then read off the curves
     env.unwrapped.TIME_BUDGET = None
     # same reachable set and per-pose IK answers for EVERY arm and every later run
-    env.unwrapped.CENSUS_CACHE = os.path.join(OUT_DIR, f'census_cache_eval{_V}.json')
+    # own census file per variant (_TAG: perception / smoke): a variant with a different scene
+    # (e.g. the perception env's fruit clearance) must never overwrite the full-knowledge cache
+    env.unwrapped.CENSUS_CACHE = os.path.join(OUT_DIR, f'census_cache_eval{_V}{_TAG}.json')
 
     # ---- baselines: SEED-INDEPENDENT (same frozen low level, same trees) -> eval ONCE ----
     print(f'\n===== BASELINES (evaluated once; seed-independent; low level '

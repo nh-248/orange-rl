@@ -636,7 +636,8 @@ class ClusterOrangeApproachEnv(gym.Env):
             else:
                 shape = SolidPrimitive()
                 shape.type = SolidPrimitive.SPHERE
-                shape.dimensions = [0.04]
+                # FRUIT_MARGIN (2026-10-25): clearance around fruit in MoveIt only (0 = as before)
+                shape.dimensions = [0.04 + float(getattr(self, "FRUIT_MARGIN", 0.0))]
                 p = Pose()
                 p.position.x, p.position.y, p.position.z = map(float, o["pos"])
                 p.orientation.w = 1.0

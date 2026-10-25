@@ -61,6 +61,8 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
                                         # fruit 0.04; same as the corridor's clearance)
     ARM_VIEW_RADIUS = 0.07              # arm thickness when it blocks the camera's view
     CAMERA_IN_SCENE = True              # the camera + bracket is a MoveIt obstacle here
+    FRUIT_MARGIN = 0.005                # m clearance around DETECTED fruit in MoveIt (2026-10-25,
+                                        # decision rule, results ledger R29; user's value)
 
     # ── lifecycle ────────────────────────────────────────────────
     def reset(self, seed=None, options=None):
