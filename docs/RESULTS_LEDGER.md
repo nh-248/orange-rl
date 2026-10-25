@@ -66,7 +66,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R28 | env-v5 rules: nearest-first still the reference (tied with lam0.5, keystone, quickest; random worse). Budget re-calibrated 214 → 243 s (nearest-first's 80% point). Retreat costs −0.1 to −7.2 points at 214 s per rule and almost no fruit. Stuck arms (4 tree runs) are self-collisions in folded postures. Pose selector: from below and from the robot side under every rule. Run-to-run SD per tree 10 points | VALID |
 | R29 | v8i seed 0 training in env-v5 (training trees, with exploration): pretraining agreement 0.25 → 0.99 on 841 demos; reward 38.8 → 40.9 per tree; failed options 6.0% overall. 47 failed carries: partial retrace rescued 28 (60%), back-out 1; failed recoveries in 4.0% of episodes → the fruit-clearance decision rule (≤ 2%) is TRIGGERED | VALID (training diagnostics) |
 | R30 | v8i seed 0 (env-v5) vs nearest-first on validation trees at 243 s: best (= snapshot 1,250) 81.1%, +0.6 (−4.0 to +4.8); end of training 78.3%, −2.2 (−6.1 to +1.5). Both tied with nearest-first, as v7i in env-v4 (R26) | VALID (one seed) |
-| R31 | Camera on the robot's y-axis, tilt only (16:9): in front of the robot (y +0.25 / +0.35 / +0.45) only 42 / 36 / 21% of reachable fruit detected (canopy overhead); behind it (y −0.5 / −0.7 / −0.9) 69 / 71 / 70% at tilt 25–30°; the panned side mount 76% | PROVISIONAL (geometry) |
+| R31 | Camera on the robot's y-axis, tilt only (16:9): in front of the robot (y +0.25 / +0.35 / +0.45) only 42 / 36 / 21% of reachable fruit detected (canopy overhead); behind it (y −0.5 / −0.7 / −0.9) 69 / 71 / 70% at tilt 25–30°; the panned side mount 76%. A shorter tree makes the front camera worse (13% at 0.7 × height); the arm costs about 1–2 points from behind | PROVISIONAL (geometry) |
 
 **Rule from now on:** every entry states its measurement date, environment version, result folder and code commit. Each evaluation writes to its own folder (`experiment_results/eval_v<N>[_perception|_smoke]/`), never over an older one.
 
@@ -451,6 +451,18 @@ Share of reachable fruit, in %: seen / partly visible / hidden / out of view; th
   - On the same axis BEHIND the robot, tilt only, the camera sees the whole reachable canopy and detects 69–71%. That is 5–7 points below the panned side mount, and it needs only a tilt to be calibrated.
   - The robot arm (at home for the first look) costs about 1 point from behind.
   - Distance to the fruit is about 1.4–1.6 m from behind against about 1.0 m for the side mount. D435i depth error grows roughly with the square of distance; that is not in the model.
+- **Shorter tree** (user's question; all tree heights scaled, `offline_checks/camera_shorttree_study.py`, log `experiment_results/camera_shorttree_study.log`). Detected:
+
+  | camera | heights × 1.0 | × 0.7 | × 0.5 |
+  |---|---|---|---|
+  | in front (0, +0.15) | — | 23% | 12% |
+  | in front (0, +0.25) | 42% | 13% | 6% |
+  | in front (0, +0.35) | 36% | 15% | 3% |
+  | behind (0, −0.70) | 71% | 63% | 56% |
+  | side mount, pan −30° | 76% | 68% | 58% |
+
+  A shorter tree makes the front camera WORSE, not better. The near fruit then spread across a wider horizontal angle (the frame is 69° wide) and are seen at grazing angles through the foliage. Every low camera loses visibility on a lower canopy. The front position's problem is closeness, not the tree's height.
+- **Arm occlusion from behind:** the first look (arm at home, upright between camera and tree) detects 69.9% against 71.2% with the later looks (arm parked at the basket on the +x side). Cost about 1–2 points.
 
 ## R30. v8i seed 0 on the validation trees (env-v5)
 
