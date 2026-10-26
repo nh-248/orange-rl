@@ -3,7 +3,9 @@
 Pinned tasks that span sessions. Tick them off here; details of each change stay in the
 dated `CHANGELOG_*.md` files.
 
-## ▶ AFTER `rules_v5p` FINISHES (2026-10-26): user decision, realism first
+## ▶ DONE 2026-10-26 (commit 12e69f0): truth leak removed; restart bug fixed; leak run archived (R33). NEXT: re-run the perception rules (`rules_v5p`), then demonstrations, then v8ip.
+
+### (history) AFTER `rules_v5p` FINISHES (2026-10-26): user decision, realism first
 
 "it makes more sense to go with whatever is applicable in real life which is the ur5e does not know the truth".
 1. Confirm from the logs that the perception "plan_fail" outcomes (about 17%; the pose selector skips 8–10% vs about 1% in full knowledge) come from the mismatch: high-level accessibility from the census at TRUE positions vs the low-level live check at DETECTED positions.
