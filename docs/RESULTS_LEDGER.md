@@ -59,6 +59,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R30 | 2026-10-25 | env-v5 | VALID (one seed) | v8i seed 0 on validation trees vs env-v5 rules; `experiment_results/eval_v5/` |
 | R31 | 2026-10-25 | geometry | PROVISIONAL (sim foliage, nominal FOV) | camera on the robot's y-axis, tilt only; `experiment_results/camera_axis_study.log` |
 | R32 | 2026-10-25 | geometry | PROVISIONAL (sim foliage, nominal FOV) | camera mount refinement (tilt + pan) for the desk-top tree; `experiment_results/camera_mount_refine.log` |
+| R33 | 2026-10-26 | env-v5 + perception (WITH truth leak) | SUPERSEDED (diagnostic) | 6 of 7 rules under perception; `experiment_results/eval_v5_perception_truthleak/` |
 | **R24** | **2026-10-19** | **env-v4 (final)** | **CURRENT: the rules baseline for all v7 comparisons** | `experiment_results/eval_v4/` |
 | R24 | Rules in the FINAL environment (env-v4, 1 cm wood margin): nearest-first 78.8%, still the best rule; only easiest and random clearly worse; contact artefact almost gone except under random | VALID, one run per rule |
 | R25 | Remaining artefact in env-v4: start states in collision, mostly the gripper overlapping a fruit (72 of 90) or the scaffold margin (13), in about 5% of executions during demo top-up + v7i training | VALID (diagnostic, in progress) |
@@ -69,6 +70,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R30 | v8i seed 0 (env-v5) vs nearest-first on validation trees at 243 s: best (= snapshot 1,250) 81.1%, +0.6 (−4.0 to +4.8); end of training 78.3%, −2.2 (−6.1 to +1.5). Both tied with nearest-first, as v7i in env-v4 (R26) | VALID (one seed) |
 | R31 | Camera on the robot's y-axis, tilt only (16:9): in front of the robot (y +0.25 / +0.35 / +0.45) only 42 / 36 / 21% of reachable fruit detected (canopy overhead); behind it (y −0.5 / −0.7 / −0.9) 69 / 71 / 70% at tilt 25–30°; the panned side mount 76%. A shorter tree makes the front camera worse (13% at 0.7 × height); the arm costs about 1–2 points from behind | PROVISIONAL (geometry) |
 | R32 | Camera mount refinement with tilt AND pan optimised: the adopted mount (−0.57, −0.19, 0.07), pan −30°, is the best position found, 75.8% at tilt 35° (normal tree) and 72.4% at tilt 30° (15% shorter tree); alternatives 0.6–0.75 m out at 20° behind −x reach the same. Final mount for the real rig: docs/RIG_SETUP.md | PROVISIONAL (geometry) |
+| R33 | Rules under perception, first version (sequencer accessibility from the TRUE position = truth leak): nearest-first 50.7% within 243 s vs 80.5% with full knowledge (−29.8); 23% of reachable fruit never detected; 24% of fruit attempts fail (7% contacts, 17% 'plan failures' with almost no MoveIt failures = the low level finds no pose at the detected position). Rules tied; easiest/lam0.5 point above nearest | SUPERSEDED by the no-leak re-run (diagnostic) |
 
 **Rule from now on:** every entry states its measurement date, environment version, result folder and code commit. Each evaluation writes to its own folder (`experiment_results/eval_v<N>[_perception|_smoke]/`), never over an older one.
 
@@ -432,6 +434,27 @@ Share of reachable fruit, in %: seen / partly visible / hidden / out of view; th
 - 25 trees, 0 fallbacks; carries 111 ok / 1 failed.
 - All seven rules cleared 100% of reachable fruit with unlimited time.
 - Clearance within the calibrated 158 s ranged 58–81% across rules; on 14 fruit this is not interpretable.
+
+## R33. Rules under perception, first version with a truth leak (diagnostic)
+
+**Status: SUPERSEDED, kept as a diagnostic.** Run `rules_v5p`, 2026-10-26 11:25 → 16:52. Stopped after 6 of 7 rules: random was lost to a restart bug (a camera-META list vs tuple mismatch, fixed the same day). env-v5 + global camera at the adopted mount + foliage + contact model A + 0.5 cm fruit clearance; budget 243 s; validation trees. Files: `experiment_results/eval_v5_perception_truthleak/`.
+
+- **The leak.** The sequencer's accessibility used the census at the TRUE fruit position: per-pose IK and the "reachable" flag. The low level checks live at the DETECTED position (error 4–12 mm per axis), so it often found no feasible pose for a fruit the sequencer had been told was accessible. Fixed 2026-10-26 (`_refresh_decision_census`): decisions now use only detected positions; scoring stays on the truth.
+
+| rule | within 243 s | vs nearest (95%) | same rule, full knowledge (R28) | cost of perception (95%) | s per pick |
+|---|---|---|---|---|---|
+| nearest-first | 50.7% | — | 80.5% | −29.8 (−38.0 to −22.5) | 66.8 |
+| quickest | 49.1% | −1.6 (−5.7 to +2.4) | 79.8% | −30.7 (−39.8 to −22.5) | 70.9 |
+| easiest | 52.3% | +1.6 (−4.0 to +8.5) | 76.9% | −24.6 (−33.8 to −16.3) | 56.0 |
+| lam0.5 | 52.8% | +2.2 (−4.1 to +9.3) | 81.0% | −28.2 (−37.2 to −20.0) | 57.7 |
+| lam1.0, keystone | finished, not tabulated | | | | |
+
+- **Where the loss comes from** (nearest-first):
+  - Detected at the first look: 66% of all fruit (67% by the end). 77% of reachable fruit were detected at some point, so 23% are never seen.
+  - With no time limit, 60% picked.
+  - 24% of fruit attempts failed (contacts 7%, "plan failures" 17%) against about 9% with full knowledge. MoveIt itself almost never failed (about 1 failed plan per 10 trees). The pose selector skipped 8–10% of its decisions against about 1% with full knowledge: the leak's signature.
+  - 3.0 contact attempts per tree; 0 misses.
+- **Pose usage under perception:** pose 11 26–32% (51% with full knowledge); skip 8–10% (1%).
 
 ## R32. Camera mount refinement for the desk-top tree (tilt and pan optimised)
 

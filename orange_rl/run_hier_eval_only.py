@@ -151,6 +151,9 @@ if PERCEPTION:                                  # which camera mount these resul
     print(f"[perception] global camera from {META['camera_mount']['source']}: position "
           f"{META['camera_mount']['position']}, tilt {META['camera_mount']['tilt_deg']}, "
           f"pan {META['camera_mount']['pan_deg']}", flush=True)
+# compare META with a saved file AFTER the same JSON round trip (tuple vs list): without this a
+# restart discarded every finished arm (found 2026-10-26: rules_v5p re-ran nearest-first)
+META = json.loads(json.dumps(META))
 FLOOR_ARMS = ('random',)          # reported, but never the 'best heuristic' for calibration
 
 

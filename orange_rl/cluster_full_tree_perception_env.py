@@ -38,9 +38,12 @@ STAGE-1 ASSUMPTIONS (stated in docs/FOLIAGE_PROPOSAL.md)
   - Leaves block the camera, not the arm.
   - Fruit are visual-only in Gazebo here, so an unseen fruit cannot jam the simulated arm;
     contacts are detected geometrically from the executed path.
-  - The cached IK feasibility (census, at the true position) is reused for the high
-    level's accessibility of a detected fruit a few millimetres away; the low level's own
-    mask is recomputed live at the believed position.
+  - DECISIONS USE ONLY WHAT THE ROBOT KNOWS (2026-10-26, user decision; before: the census
+    at the TRUE position fed the high level's accessibility and the "reachable" flag, a
+    ground-truth leak that also contradicted the low level's live check at the detected
+    position): the sequencer's per-pose IK feasibility and reachable flag are computed at
+    the DETECTED position (_refresh_decision_census), when a fruit is first detected and
+    whenever its estimate changes. The truth census remains for SCORING only.
   - Scoring is against the TRUE reachable fruit: fruit never detected count as not picked.
 """
 import numpy as np
@@ -85,6 +88,9 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
         for o in self.oranges:
             o["true_pos"] = np.asarray(o["pos"], dtype=np.float32).copy()
             o["unknown"], o["seen_frac"], o["missed"] = True, 0.0, False
+            # truth census kept for the record / scoring; decisions get their own (below)
+            o["ik_mask_true"] = o.get("ik_mask")
+            o["ik_mask"], o["reachable_dec"], o["dec_stale"] = None, False, True
         # public (readable through gym wrappers): per-episode perception counters
         self.percept = dict(looks=0, detected=0, detected_at_start=0, contacts=0,
                             carry_contacts=0, misses=0, leaves=len(self._foliage))
@@ -116,6 +122,7 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
                 o["unknown"] = False
                 o["pos"] = rep[i].astype(np.float32)
                 o["seen_frac"] = float(frac[i])
+                o["dec_stale"] = True                 # re-check accessibility at the new estimate
                 changed = True
         self.percept["looks"] += 1
         self.percept["detected"] = sum(1 for o in self.oranges if not o["unknown"])
@@ -123,6 +130,48 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
             self._scene_version += 1                  # the planning problem changed
             self._access_key = None
         return changed
+
+    # ── decision-side accessibility: only from what the robot knows ──
+    def _refresh_decision_census(self):
+        """For every detected fruit whose estimate is new or changed: per-pose IK
+        feasibility (same two-seed IK as the census) at the DETECTED position, against the
+        planning scene the robot has (detected fruit, wood, camera); then the same workspace
+        and wood-clear corridor test as the census -> o["ik_mask"] (read by _access) and
+        o["reachable_dec"] (read by _reachable). Returns True if anything was recomputed."""
+        stale = [i for i in self._known_fruit() if self.oranges[i].get("dec_stale")]
+        if not stale:
+            return False
+        saved_t, saved_p = self.target_idx, self.orange_position
+        for i in stale:
+            o = self.oranges[i]
+            self.target_idx, self.orange_position = i, np.asarray(o["pos"], dtype=np.float32)
+            if self.use_ik_mask:
+                mask, _ = self._census_ik_mask()
+                ik = np.array(mask[:self.N_POSES], dtype=bool)
+            else:
+                ik = np.ones(self.N_POSES, dtype=bool)
+            o["ik_mask"] = ik.copy()
+            ok = [bool(ik[k]) and self._pose_in_workspace(self._get_candidate_pose(k))
+                  and self._corridor_clear(self._get_candidate_pose(k), include_fruit=False)
+                  for k in range(self.N_POSES)]
+            o["reachable_dec"], o["dec_stale"] = bool(any(ok)), False
+        self.target_idx, self.orange_position = saved_t, saved_p
+        self._mask_config = None                      # the live low-level mask recomputes
+        self._access_key = None
+        return True
+
+    def _access(self):
+        self._refresh_decision_census()
+        return super()._access()
+
+    def _reachable(self, o):
+        """Decision-side reachability: from the DETECTED position (see the docstring). The
+        truth flag o["reachable_from_home"] is for scoring only."""
+        if o.get("unknown"):
+            return False
+        if o.get("dec_stale"):
+            self._refresh_decision_census()
+        return bool(o.get("reachable_dec", False))
 
     def _known_fruit(self):
         """Un-picked fruit the camera has detected (the fruit map)."""
