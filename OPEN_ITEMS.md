@@ -3,6 +3,17 @@
 Pinned tasks that span sessions. Tick them off here; details of each change stay in the
 dated `CHANGELOG_*.md` files.
 
+## ▶ PICK UP 2026-10-27
+
+1. `rules_v5p` (no-leak perception rules, started 2026-10-26 17:03, ETA about 22:15–22:45): check `supervise/rules_v5p/supervisor.log` for "job finished successfully".
+2. Analyse (no simulator), comparing with the leak run (R33) and full knowledge (R28):
+   - all 7 rules at 243 s; detection;
+   - **what the remaining failed attempts are:** the pose selector's skip share (leak run 8–10%), contacts per tree, "plan_fail" outcomes. The early 15 trees showed throughput the same as the leak run (61.2% vs 60.4%) but failed attempts not reduced (14.0% vs 9.5% per-tree mean). Some failures moved to fruit that look reachable from the estimate but are not; the hard trees (9003 / 9004 / 9010) are unchanged;
+   - the budget check under perception;
+   - ledger R34.
+3. Then: perception demonstrations (`--perception --collect-demos 150`, a new demo file is needed; check the name: DEMO_FILE is shared, so make it perception-specific) → train v8ip seed 0.
+4. Camera calibration with the user (IMU node + point-pair script): docs/RIG_SETUP.md section 5.
+
 ## ▶ DONE 2026-10-26 (commit 12e69f0): truth leak removed; restart bug fixed; leak run archived (R33). NEXT: re-run the perception rules (`rules_v5p`), then demonstrations, then v8ip.
 
 ### (history) AFTER `rules_v5p` FINISHES (2026-10-26): user decision, realism first
