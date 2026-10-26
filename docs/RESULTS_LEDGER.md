@@ -58,6 +58,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R29 | 2026-10-25 | env-v5 | VALID (training diagnostics, one seed) | v8i seed 0 training; `tb_hier_v8i/`, `supervise/train_v8i_s0/` |
 | R30 | 2026-10-25 | env-v5 | VALID (one seed) | v8i seed 0 on validation trees vs env-v5 rules; `experiment_results/eval_v5/` |
 | R31 | 2026-10-25 | geometry | PROVISIONAL (sim foliage, nominal FOV) | camera on the robot's y-axis, tilt only; `experiment_results/camera_axis_study.log` |
+| R32 | 2026-10-25 | geometry | PROVISIONAL (sim foliage, nominal FOV) | camera mount refinement (tilt + pan) for the desk-top tree; `experiment_results/camera_mount_refine.log` |
 | **R24** | **2026-10-19** | **env-v4 (final)** | **CURRENT: the rules baseline for all v7 comparisons** | `experiment_results/eval_v4/` |
 | R24 | Rules in the FINAL environment (env-v4, 1 cm wood margin): nearest-first 78.8%, still the best rule; only easiest and random clearly worse; contact artefact almost gone except under random | VALID, one run per rule |
 | R25 | Remaining artefact in env-v4: start states in collision, mostly the gripper overlapping a fruit (72 of 90) or the scaffold margin (13), in about 5% of executions during demo top-up + v7i training | VALID (diagnostic, in progress) |
@@ -67,6 +68,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R29 | v8i seed 0 training in env-v5 (training trees, with exploration): pretraining agreement 0.25 → 0.99 on 841 demos; reward 38.8 → 40.9 per tree; failed options 6.0% overall. 47 failed carries: partial retrace rescued 28 (60%), back-out 1; failed recoveries in 4.0% of episodes → the fruit-clearance decision rule (≤ 2%) is TRIGGERED | VALID (training diagnostics) |
 | R30 | v8i seed 0 (env-v5) vs nearest-first on validation trees at 243 s: best (= snapshot 1,250) 81.1%, +0.6 (−4.0 to +4.8); end of training 78.3%, −2.2 (−6.1 to +1.5). Both tied with nearest-first, as v7i in env-v4 (R26) | VALID (one seed) |
 | R31 | Camera on the robot's y-axis, tilt only (16:9): in front of the robot (y +0.25 / +0.35 / +0.45) only 42 / 36 / 21% of reachable fruit detected (canopy overhead); behind it (y −0.5 / −0.7 / −0.9) 69 / 71 / 70% at tilt 25–30°; the panned side mount 76%. A shorter tree makes the front camera worse (13% at 0.7 × height); the arm costs about 1–2 points from behind | PROVISIONAL (geometry) |
+| R32 | Camera mount refinement with tilt AND pan optimised: the adopted mount (−0.57, −0.19, 0.07), pan −30°, is the best position found, 75.8% at tilt 35° (normal tree) and 72.4% at tilt 30° (15% shorter tree); alternatives 0.6–0.75 m out at 20° behind −x reach the same. Final mount for the real rig: docs/RIG_SETUP.md | PROVISIONAL (geometry) |
 
 **Rule from now on:** every entry states its measurement date, environment version, result folder and code commit. Each evaluation writes to its own folder (`experiment_results/eval_v<N>[_perception|_smoke]/`), never over an older one.
 
@@ -430,6 +432,23 @@ Share of reachable fruit, in %: seen / partly visible / hidden / out of view; th
 - 25 trees, 0 fallbacks; carries 111 ok / 1 failed.
 - All seven rules cleared 100% of reachable fruit with unlimited time.
 - Clearance within the calibrated 158 s ranged 58–81% across rules; on 14 fruit this is not interpretable.
+
+## R32. Camera mount refinement for the desk-top tree (tilt and pan optimised)
+
+**Status: PROVISIONAL, geometry only** (as R31). Positions on the left-behind diagonal at r = 0.45 / 0.60 / 0.75 m and 20 / 35 / 50° behind the −x axis, plus the adopted mount and the behind-the-robot tilt-only position. Tilt 15–60° and pan −60…0° optimised on 40 trees, scored on 150. Tree heights × 1.0 and × 0.85. Script `offline_checks/camera_mount_refine.py`, log `experiment_results/camera_mount_refine.log`.
+
+| mount | heights × 1.0: best tilt / pan, detected | × 0.85 |
+|---|---|---|
+| **adopted (−0.57, −0.19, 0.07)** | **35° / −30°, 75.8%** | **30° / −30°, 72.4%** |
+| r 0.60, 20° behind | 35° / −30°, 75.7% | 30° / −30°, 72.4% |
+| r 0.75, 20° behind | 30° / −35°, 75.8% | 30° / −35°, 71.6% |
+| r 0.45, 20° behind | 40° / −25°, 73.2% | 35° / −25°, 69.9% |
+| 35° behind (r 0.45 / 0.60 / 0.75) | 66.2 / 68.9 / 70.5% | 62.6 / 65.7 / 66.2% |
+| 50° behind (r 0.45 / 0.60 / 0.75) | 53.8 / 57.1 / 58.2% | 51.0 / 53.6 / 55.1% |
+| behind (0, −0.70), tilt only | 30° / 0°, 71.2% | 25° / 0°, 67.1% |
+
+- **Decision (user, 2026-10-25/26):** the adopted mount, pan −30°, tilt 35° (30° if the real canopy is lower; fine-tuned from the live image). Documented for the real rig in `docs/RIG_SETUP.md`.
+- **Detection ceiling:** a single fixed camera sees about 75% of reachable fruit under the current foliage model, because leaves hide the rest. Re-looks after each pick reveal little: only about 7% of fruit hide behind other fruit (R12). Raising this is the wrist camera's job.
 
 ## R31. Camera on the robot's y-axis, tilt only (user's question, 2026-10-25)
 
