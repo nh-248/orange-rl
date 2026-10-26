@@ -3,6 +3,14 @@
 Pinned tasks that span sessions. Tick them off here; details of each change stay in the
 dated `CHANGELOG_*.md` files.
 
+## ▶ AFTER `rules_v5p` FINISHES (2026-10-26): user decision, realism first
+
+"it makes more sense to go with whatever is applicable in real life which is the ur5e does not know the truth".
+1. Confirm from the logs that the perception "plan_fail" outcomes (about 17%; the pose selector skips 8–10% vs about 1% in full knowledge) come from the mismatch: high-level accessibility from the census at TRUE positions vs the low-level live check at DETECTED positions.
+2. If confirmed, fix: in the perception env, compute the decision-side accessibility (the per-pose feasibility the sequencer's mask and features use) at the DETECTED position, when a fruit is first detected and whenever its estimate changes. **Scoring stays on the truth:** the reachable-fruit denominator is evaluation, not decision.
+3. Re-run the rules under perception (~5.5 h; the current rules_v5p results become the "truth-leak" variant, archived), then perception demonstrations, then v8ip training.
+Do NOT edit the code while rules_v5p is running: a supervisor restart would hit the stale-install guard.
+
 ## ▶ NEXT SESSION (from 2026-10-26)
 
 Decided 2026-10-25: tree = short tree ON THE DESK, y-axis, trunk at 0.75 m (matches the sim); camera = the adopted side mount (−0.57, −0.19, 0.07), pan −30°, tilt 30–35° (fine-tune from the live image); perception first; 0.5 cm fruit clearance in the perception env only (done, 448a25e). Generalisation (bearing invariance, robustness test) deferred.
