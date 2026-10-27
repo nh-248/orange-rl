@@ -172,7 +172,9 @@ _v = 'hier_v8' + ('r' if PRIOR else '') + ('i' if IMITATION else '') + ('p' if P
 MODEL_PREFIX = _v                         # saved models: <prefix>_seed<N>.zip
 CSV_NAME, JSON_NAME = f'results_{_v}.csv', f'results_{_v}.json'
 TB_DIR = os.path.join(OUT_DIR, f'tb_{_v}')
-DEMO_FILE = os.path.join(OUT_DIR, 'demos_nearest_v8.npz')   # collected in env-v5 (--collect-demos)
+# collected in env-v5 (--collect-demos); own file under perception (2026-10-27): the full-knowledge
+# file would otherwise be RESUMED (its seeds count as done) and nothing new would be recorded
+DEMO_FILE = os.path.join(OUT_DIR, 'demos_nearest_v8p.npz' if PERCEPTION else 'demos_nearest_v8.npz')
 
 # PER-TREE TIME BUDGET (modelled seconds). None until calibrated: run
 # run_hier_eval_only.py (baselines, no budget) -> it prints the budget at which the

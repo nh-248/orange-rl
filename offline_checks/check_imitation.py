@@ -127,6 +127,9 @@ show(f"default (from scratch, fixed env) -> {b[0]}; --prior -> {names(['--prior'
      b[0] == 'hier_v8' and names(['--prior'])[0] == 'hier_v8r')
 c = names(['--collect-demos', '100'])
 show("--collect-demos 100 parsed", c[4] == '100')
+d = names(['--perception', '--imitation'])
+show(f"--perception --imitation -> {d[0]}, demos {d[6]} (own file: the full-knowledge one is never resumed)",
+     d[0] == 'hier_v8ip' and d[6] == 'demos_nearest_v8p.npz')
 src = open('/home/eue/agri_ws/src/orange_rl/orange_rl/run_hier_experiments.py').read()
 fresh_branch = src.split("print(f'===== TRAIN seed={seed} (fresh) =====')")[1]
 show("pretraining happens only for a FRESH model (a resumed checkpoint already contains it), "
