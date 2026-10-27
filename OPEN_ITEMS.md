@@ -3,6 +3,12 @@
 Pinned tasks that span sessions. Tick them off here; details of each change stay in the
 dated `CHANGELOG_*.md` files.
 
+## ▶ PICK UP 2026-10-28 (user asked to be reminded)
+
+1. **Look at the v8ip seed 0 training results** (`train_v8ip_s0`, started 2026-10-27 14:36, expected to finish about 02:00–03:00). Check the supervisor log, the final reward and recovery counts in `tb_hier_v8ip/`, and pose usage (skip was 12.6% at 433 decisions vs 8–9% in R34; watch it). Log the training diagnostics in the ledger (R36). Then **evaluate v8ip against the R34 perception rules** on the validation trees (RQ3).
+2. **848 × 480 walkthrough** for the real detection node (next section).
+3. **Camera calibration:** IMU tilt/roll node + point-pair script (next section; docs/RIG_SETUP.md section 5).
+
 ## ▶ REAL CAMERA TO-DO (user asked to be walked through it)
 
 - **Switch the real detection node to 848 × 480 colour (16:9) + aligned depth** (user decision 2026-10-27; it currently streams 640 × 480, which crops to about 55°). The perception runs (R34 rules, demonstrations, v8ip) already use 848 × 480 (69.4 × 42.5°, stored in META), so nothing changes in the sim. Walk the user through: realsense2_camera launch parameters (`rgb_camera.color_profile:=848,480,30`, matching depth profile, `align_depth.enable:=true`), the node's own resolution assumptions (intrinsics from `camera_info`, any hard-coded 640 × 480), then verify FOV = 2·atan(w / 2·fx) from `/camera/camera/color/camera_info` and put it into `config/rig.yaml`.
