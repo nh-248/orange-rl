@@ -3,6 +3,11 @@
 Pinned tasks that span sessions. Tick them off here; details of each change stay in the
 dated `CHANGELOG_*.md` files.
 
+## ▶ REAL CAMERA TO-DO (user asked to be walked through it)
+
+- **Switch the real detection node to 848 × 480 colour (16:9) + aligned depth** (user decision 2026-10-27; it currently streams 640 × 480, which crops to about 55°). The perception runs (R34 rules, demonstrations, v8ip) already use 848 × 480 (69.4 × 42.5°, stored in META), so nothing changes in the sim. Walk the user through: realsense2_camera launch parameters (`rgb_camera.color_profile:=848,480,30`, matching depth profile, `align_depth.enable:=true`), the node's own resolution assumptions (intrinsics from `camera_info`, any hard-coded 640 × 480), then verify FOV = 2·atan(w / 2·fx) from `/camera/camera/color/camera_info` and put it into `config/rig.yaml`.
+- Then: IMU node + point-pair calibration (docs/RIG_SETUP.md section 5). Re-run the perception rules only if the calibration is off by more than about 5 cm / 5° or the FOV differs clearly.
+
 ## ▶ PICK UP 2026-10-27
 
 1. `rules_v5p` (no-leak perception rules, started 2026-10-26 17:03, ETA about 22:15–22:45): check `supervise/rules_v5p/supervisor.log` for "job finished successfully".
