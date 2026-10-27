@@ -61,6 +61,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R32 | 2026-10-25 | geometry | PROVISIONAL (sim foliage, nominal FOV) | camera mount refinement (tilt + pan) for the desk-top tree; `experiment_results/camera_mount_refine.log` |
 | R33 | 2026-10-26 | env-v5 + perception (WITH truth leak) | SUPERSEDED (diagnostic) | 6 of 7 rules under perception; `experiment_results/eval_v5_perception_truthleak/` |
 | R34 | 2026-10-27 | env-v5 + perception (no truth leak) | VALID | 7 rules under perception; `experiment_results/eval_v5_perception/` |
+| R35 | 2026-10-27 | env-v5 + perception (no truth leak) | VALID (demonstration data) | nearest-first demonstrations on 150 training trees; `experiment_results/demos_nearest_v8p.npz`, `supervise/demos_v8p/` |
 | **R24** | **2026-10-19** | **env-v4 (final)** | **CURRENT: the rules baseline for all v7 comparisons** | `experiment_results/eval_v4/` |
 | R24 | Rules in the FINAL environment (env-v4, 1 cm wood margin): nearest-first 78.8%, still the best rule; only easiest and random clearly worse; contact artefact almost gone except under random | VALID, one run per rule |
 | R25 | Remaining artefact in env-v4: start states in collision, mostly the gripper overlapping a fruit (72 of 90) or the scaffold margin (13), in about 5% of executions during demo top-up + v7i training | VALID (diagnostic, in progress) |
@@ -73,6 +74,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R32 | Camera mount refinement with tilt AND pan optimised: the adopted mount (−0.57, −0.19, 0.07), pan −30°, is the best position found, 75.8% at tilt 35° (normal tree) and 72.4% at tilt 30° (15% shorter tree); alternatives 0.6–0.75 m out at 20° behind −x reach the same. Final mount for the real rig: docs/RIG_SETUP.md | PROVISIONAL (geometry) |
 | R33 | Rules under perception, first version (sequencer accessibility from the TRUE position = truth leak): nearest-first 50.7% within 243 s vs 80.5% with full knowledge (−29.8); 23% of reachable fruit never detected; 24% of fruit attempts fail (7% contacts, 17% 'plan failures' with almost no MoveIt failures = the low level finds no pose at the detected position). Rules tied; easiest/lam0.5 point above nearest | SUPERSEDED by the no-leak re-run (diagnostic) |
 | R34 | Rules under perception, no truth leak: nearest-first 51.0% within 243 s (full knowledge 80.5%: −29.5); all rules tied with nearest-first, random included (+1.3); keystone highest (+2.7, n.s.). Removing the leak changed nothing measurable (nearest +0.3; skips 8–9% in both), so the leak was NOT the cause of the extra failures; most likely contacts with hidden fruit plus failed-pose masking. 76% of reachable fruit ever detected; with no time limit 57–60% picked | VALID |
+| R35 | Perception demonstrations (nearest-first, 150 training trees, same trees as the full-knowledge demos): 706 decisions (full knowledge 841), 4.7 per tree; reward per tree 27.0 vs 42.8, ratio 0.63 (perception lower on 129 of 150 trees, Wilcoxon p = 3e-20), the same ratio as R34 on the validation trees (51.0 / 80.5 = 0.63). 26% of options fail; 3 failed carries, all rescued by partial retrace, 0 failed recoveries (R29: 4.0% of episodes, different policy). 3.0 legal targets per decision vs 3.8 | VALID (demonstration data) |
 
 **Rule from now on:** every entry states its measurement date, environment version, result folder and code commit. Each evaluation writes to its own folder (`experiment_results/eval_v<N>[_perception|_smoke]/`), never over an older one.
 
@@ -436,6 +438,24 @@ Share of reachable fruit, in %: seen / partly visible / hidden / out of view; th
 - 25 trees, 0 fallbacks; carries 111 ok / 1 failed.
 - All seven rules cleared 100% of reachable fruit with unlimited time.
 - Clearance within the calibrated 158 s ranged 58–81% across rules; on 14 fruit this is not interpretable.
+
+## R35. Nearest-first demonstrations under perception (imitation data for v8ip)
+
+**Status: VALID as demonstration data.** Run `demos_v8p`, 2026-10-27 08:12 → 11:26 (3.2 h, one attempt, no restarts). Same environment as R34: env-v5 + global camera from `config/rig.yaml` (printed at start), decisions from detected positions only, 0.5 cm fruit clearance. Training trees 50000–50149 (the same 150 as `demos_nearest_v8.npz`); budget 243 s; low level v3. Output `experiment_results/demos_nearest_v8p.npz`, log `supervise/demos_v8p/job.log`.
+
+| | full knowledge (`demos_nearest_v8.npz`, 23 Oct) | perception (`demos_nearest_v8p.npz`) |
+|---|---|---|
+| decisions (150 trees) | 841 (5.6 per tree, 2–13) | 706 (4.7 per tree, 1–12) |
+| reward per tree (time-discounted) | 42.8 | 27.0 (ratio 0.63) |
+| reward per decision | 7.63 | 5.73 |
+| legal targets per decision | 3.82 | 3.01 |
+| trees with zero reward | — | 6 |
+
+- **Paired by tree:** perception − full −15.8 reward (SD 14.8); lower on 129 trees, higher on 19, tied on 2; Wilcoxon p = 3e-20. The ratio 0.63 matches R34 on the validation trees (nearest-first 51.0% vs 80.5%), so the training and validation trees agree.
+- **Per-decision outcomes (perception):** 520 successful picks (74%). Of these the 6 cm retreat was executed 467 times, skipped as not collision-free 23, failed 30. 42 options logged a MoveIt plan failure (codes −2: 16, −4: 11, 99999: 14, None: 1); the remaining failures are contacts and skips, as in R34 (failed options ~26%).
+- **Carries:** 3 failed carries, all rescued by partial retrace; **0 failed recoveries**. R29 (v8i training, full knowledge, with exploration) had failed recoveries in 4.0% of episodes. This suggests the 0.5 cm fruit clearance helped, but the policy (no exploration) and the condition differ, so this is not a controlled comparison.
+- **Data checks:** every action was legal under its mask; no non-finite observations; observation 289 and mask 20 as in v8.
+- **Consequence for RQ3:** fewer legal targets per decision (3.0 vs 3.8) leaves less room for the order to matter. Any v8ip gain over nearest-first is expected to be small.
 
 ## R34. Rules under perception, no truth leak (RQ3 baselines)
 
