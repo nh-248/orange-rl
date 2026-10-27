@@ -60,6 +60,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R31 | 2026-10-25 | geometry | PROVISIONAL (sim foliage, nominal FOV) | camera on the robot's y-axis, tilt only; `experiment_results/camera_axis_study.log` |
 | R32 | 2026-10-25 | geometry | PROVISIONAL (sim foliage, nominal FOV) | camera mount refinement (tilt + pan) for the desk-top tree; `experiment_results/camera_mount_refine.log` |
 | R33 | 2026-10-26 | env-v5 + perception (WITH truth leak) | SUPERSEDED (diagnostic) | 6 of 7 rules under perception; `experiment_results/eval_v5_perception_truthleak/` |
+| R34 | 2026-10-27 | env-v5 + perception (no truth leak) | VALID | 7 rules under perception; `experiment_results/eval_v5_perception/` |
 | **R24** | **2026-10-19** | **env-v4 (final)** | **CURRENT: the rules baseline for all v7 comparisons** | `experiment_results/eval_v4/` |
 | R24 | Rules in the FINAL environment (env-v4, 1 cm wood margin): nearest-first 78.8%, still the best rule; only easiest and random clearly worse; contact artefact almost gone except under random | VALID, one run per rule |
 | R25 | Remaining artefact in env-v4: start states in collision, mostly the gripper overlapping a fruit (72 of 90) or the scaffold margin (13), in about 5% of executions during demo top-up + v7i training | VALID (diagnostic, in progress) |
@@ -71,6 +72,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R31 | Camera on the robot's y-axis, tilt only (16:9): in front of the robot (y +0.25 / +0.35 / +0.45) only 42 / 36 / 21% of reachable fruit detected (canopy overhead); behind it (y −0.5 / −0.7 / −0.9) 69 / 71 / 70% at tilt 25–30°; the panned side mount 76%. A shorter tree makes the front camera worse (13% at 0.7 × height); the arm costs about 1–2 points from behind | PROVISIONAL (geometry) |
 | R32 | Camera mount refinement with tilt AND pan optimised: the adopted mount (−0.57, −0.19, 0.07), pan −30°, is the best position found, 75.8% at tilt 35° (normal tree) and 72.4% at tilt 30° (15% shorter tree); alternatives 0.6–0.75 m out at 20° behind −x reach the same. Final mount for the real rig: docs/RIG_SETUP.md | PROVISIONAL (geometry) |
 | R33 | Rules under perception, first version (sequencer accessibility from the TRUE position = truth leak): nearest-first 50.7% within 243 s vs 80.5% with full knowledge (−29.8); 23% of reachable fruit never detected; 24% of fruit attempts fail (7% contacts, 17% 'plan failures' with almost no MoveIt failures = the low level finds no pose at the detected position). Rules tied; easiest/lam0.5 point above nearest | SUPERSEDED by the no-leak re-run (diagnostic) |
+| R34 | Rules under perception, no truth leak: nearest-first 51.0% within 243 s (full knowledge 80.5%: −29.5); all rules tied with nearest-first, random included (+1.3); keystone highest (+2.7, n.s.). Removing the leak changed nothing measurable (nearest +0.3; skips 8–9% in both), so the leak was NOT the cause of the extra failures; most likely contacts with hidden fruit plus failed-pose masking. 76% of reachable fruit ever detected; with no time limit 57–60% picked | VALID |
 
 **Rule from now on:** every entry states its measurement date, environment version, result folder and code commit. Each evaluation writes to its own folder (`experiment_results/eval_v<N>[_perception|_smoke]/`), never over an older one.
 
@@ -434,6 +436,31 @@ Share of reachable fruit, in %: seen / partly visible / hidden / out of view; th
 - 25 trees, 0 fallbacks; carries 111 ok / 1 failed.
 - All seven rules cleared 100% of reachable fruit with unlimited time.
 - Clearance within the calibrated 158 s ranged 58–81% across rules; on 14 fruit this is not interpretable.
+
+## R34. Rules under perception, no truth leak (RQ3 baselines)
+
+**Status: VALID.** Run `rules_v5p`, 2026-10-26 17:03 → 22:24 (one attempt). env-v5 + global camera at the adopted mount (−0.57, −0.19, 0.07; tilt 35°, pan −30°, stored in META) + foliage + contact model A + 0.5 cm fruit clearance. **Decisions use only detected positions; scoring uses the truth census.** Budget 243 s; validation trees 9000–9029; low level v3. Files: `experiment_results/eval_v5_perception/`.
+
+| rule | within 243 s | vs nearest (95%) | same rule with the leak (R33) | no leak − leak (95%) | full knowledge (R28) | perception − full (95%) | no limit | failed options (plan_fail / contact) | contacts per tree | s per pick |
+|---|---|---|---|---|---|---|---|---|---|---|
+| nearest-first | 51.0% | — | 50.7% | +0.3 (−4.8 to +5.7) | 80.5% | −29.5 (−38.0 to −21.8) | 58.7% | 26.0% (20.1 / 5.8) | 2.8 | 63.4 |
+| quickest | 46.5% | −4.5 (−9.8 to +0.6) | 49.1% | −2.6 | 79.8% | −33.4 | 56.6% | 32.3% (23.2 / 9.1) | 3.5 | 70.6 |
+| easiest | 49.1% | −1.9 (−7.5 to +3.6) | 52.3% | −3.2 | 76.9% | −27.8 | 59.0% | 22.4% (15.6 / 6.8) | 2.3 | 60.6 |
+| lam0.5 | 48.3% | −2.7 (−8.6 to +2.7) | 52.8% | −4.6 | 81.0% | −32.7 | 59.6% | 24.2% (16.3 / 7.8) | 3.1 | 66.5 |
+| lam1.0 | 51.8% | +0.8 (−4.0 to +5.8) | 52.8% | −1.0 | 78.5% | −26.8 | 60.4% | 25.9% (19.6 / 6.3) | 2.7 | 62.7 |
+| keystone | 53.7% | +2.7 (−1.7 to +7.0) | 50.8% | +2.9 | 80.2% | −26.6 | 60.0% | 27.0% (19.5 / 7.5) | 3.0 | 63.9 |
+| random | 52.3% | +1.3 (−4.5 to +7.5) | — | — | 73.8% | −21.5 | 59.2% | 25.0% (16.4 / 8.6) | 2.7 | 65.0 |
+
+- **Detection** (nearest run): 65.8% of all fruit at the first look; 76.4% of reachable fruit detected at some point; 0 misses.
+- **Findings.**
+  1. **Perception costs 21–33 points** within 243 s, for every rule. The ceiling is set by detection: 24% of reachable fruit are never seen, and with no time limit only 57–60% are picked.
+  2. **No rule beats nearest-first; even random ties it** (+1.3). Under perception the hand-written orders are indistinguishable. Keystone has the highest point value (53.7%, +2.7, n.s.). Quickest points lowest (−4.5, borderline).
+  3. **Removing the truth leak changed nothing measurable:** nearest +0.3 (−4.8 to +5.7); the pose selector's skip share is 8.0–9.5% here against 7.5–10.0% with the leak. **My earlier explanation (the leak causes the extra "plan failures") was wrong.** The leak removal stands on realism grounds; it was cost-neutral.
+  4. **The extra failures** (plan_fail 16–23% of options against about 6–9% with full knowledge; skips 8–9% against about 1%) are most likely the consequence of contacts with hidden fruit (2.3–3.5 contact attempts per tree): each contact masks that pose (failed-pose memory), and once all poses are masked the pose selector must skip.
+  5. **Known minor inconsistency (not fixed, to keep the environment constant for RQ3):** the sequencer's fruit-blocker test (`_approach_blockers`) uses the corridor radius without the 0.5 cm fruit clearance, while the low level's corridor test includes it. Neighbours in that 5 mm band look free to the sequencer and blocked to the pose selector. Expected to be rare (fruit centres are at least 9 cm apart).
+- **Pose usage under perception:** pose 11 25–30% (51% with full knowledge); from below 45–49%; robot side 37–45%; skip 8–9.5%.
+- **Budget:** under perception nearest-first reaches 40 / 50 / 55% at 174 / 238 / 321 s, and never 60% (no-limit 58.7%). The 80%-point rule cannot be applied. **Keep 243 s** for both conditions, so full knowledge and perception are compared at the same budget.
+- **For RQ3:** the bar is 51% within 243 s (nearest-first), with every rule within noise of it. A learned sequencer has information no rule uses (each fruit's contact / failure history, accessibility, blockers), and the failures are where the losses are.
 
 ## R33. Rules under perception, first version with a truth leak (diagnostic)
 
