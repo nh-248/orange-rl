@@ -62,6 +62,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R33 | 2026-10-26 | env-v5 + perception (WITH truth leak) | SUPERSEDED (diagnostic) | 6 of 7 rules under perception; `experiment_results/eval_v5_perception_truthleak/` |
 | R34 | 2026-10-27 | env-v5 + perception (no truth leak) | VALID | 7 rules under perception; `experiment_results/eval_v5_perception/` |
 | R35 | 2026-10-27 | env-v5 + perception (no truth leak) | VALID (demonstration data) | nearest-first demonstrations on 150 training trees; `experiment_results/demos_nearest_v8p.npz`, `supervise/demos_v8p/` |
+| R36 | 2026-10-28 | env-v5 + perception (no truth leak) | VALID (training diagnostics, one seed) | v8ip seed 0 training; `tb_hier_v8ip/`, `supervise/train_v8ip_s0/` |
 | **R24** | **2026-10-19** | **env-v4 (final)** | **CURRENT: the rules baseline for all v7 comparisons** | `experiment_results/eval_v4/` |
 | R24 | Rules in the FINAL environment (env-v4, 1 cm wood margin): nearest-first 78.8%, still the best rule; only easiest and random clearly worse; contact artefact almost gone except under random | VALID, one run per rule |
 | R25 | Remaining artefact in env-v4: start states in collision, mostly the gripper overlapping a fruit (72 of 90) or the scaffold margin (13), in about 5% of executions during demo top-up + v7i training | VALID (diagnostic, in progress) |
@@ -75,6 +76,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R33 | Rules under perception, first version (sequencer accessibility from the TRUE position = truth leak): nearest-first 50.7% within 243 s vs 80.5% with full knowledge (−29.8); 23% of reachable fruit never detected; 24% of fruit attempts fail (7% contacts, 17% 'plan failures' with almost no MoveIt failures = the low level finds no pose at the detected position). Rules tied; easiest/lam0.5 point above nearest | SUPERSEDED by the no-leak re-run (diagnostic) |
 | R34 | Rules under perception, no truth leak: nearest-first 51.0% within 243 s (full knowledge 80.5%: −29.5); all rules tied with nearest-first, random included (+1.3); keystone highest (+2.7, n.s.). Removing the leak changed nothing measurable (nearest +0.3; skips 8–9% in both), so the leak was NOT the cause of the extra failures; most likely contacts with hidden fruit plus failed-pose masking. 76% of reachable fruit ever detected; with no time limit 57–60% picked | VALID |
 | R35 | Perception demonstrations (nearest-first, 150 training trees, same trees as the full-knowledge demos): 706 decisions (full knowledge 841), 4.7 per tree; reward per tree 27.0 vs 42.8, ratio 0.63 (perception lower on 129 of 150 trees, Wilcoxon p = 3e-20), the same ratio as R34 on the validation trees (51.0 / 80.5 = 0.63). 26% of options fail; 3 failed carries, all rescued by partial retrace, 0 failed recoveries (R29: 4.0% of episodes, different policy). 3.0 legal targets per decision vs 3.8 | VALID (demonstration data) |
+| R36 | v8ip seed 0 training under perception (training trees, with exploration): pretraining agreement 0.35 → 0.99 on 706 demos; reward per tree 23.2 → 25.3 (decisions 1,000–1,500) → 23.8 at the end (nearest-first demos on the same trees: 27.0, no exploration); failed options 23% (v8i 6%); 18 failed carries, partial retrace rescued 10, 8 failed recoveries = 1.4% of ~570 episodes (v8i 4.2%), under the 2% rule; low-level skip 10.6% of options (v8i 0.7%) | VALID (training diagnostics) |
 
 **Rule from now on:** every entry states its measurement date, environment version, result folder and code commit. Each evaluation writes to its own folder (`experiment_results/eval_v<N>[_perception|_smoke]/`), never over an older one.
 
@@ -438,6 +440,28 @@ Share of reachable fruit, in %: seen / partly visible / hidden / out of view; th
 - 25 trees, 0 fallbacks; carries 111 ok / 1 failed.
 - All seven rules cleared 100% of reachable fruit with unlimited time.
 - Clearance within the calibrated 158 s ranged 58–81% across rules; on 14 fruit this is not interpretable.
+
+## R36. v8ip seed 0 training under perception (diagnostics)
+
+**Status: VALID as training diagnostics; one seed.** Run `train_v8ip_s0`, 2026-10-27 14:36 → 2026-10-28 02:45 (728 min, one attempt, no restarts, no GazeboLinkLost; the "Killed" lines at the end are the supervisor's own `kill_sim` clean-up after success). Imitation start on `demos_nearest_v8p.npz` (706 decisions, R35), then 2,500 decisions on training trees; perception env as R34/R35; budget 243 s; low level v3. TensorBoard `tb_hier_v8ip/`; snapshots every 250 decisions; pose totals `pose_usage_hier_v8ip_seed0.json`.
+
+Pretraining: agreement with nearest-first 0.35 → 0.99 (TD 2.19, margin 0.54 at the end; v8i: 0.25 → 0.99).
+
+Means per 500 training decisions (TensorBoard windows; reward = rolling mean over episodes, with exploration):
+
+| decisions | 0–500 | 500–1000 | 1000–1500 | 1500–2000 | 2000–2500 |
+|---|---|---|---|---|---|
+| v8ip reward per tree | 23.2 | 25.2 | 25.3 | 24.7 | 23.8 |
+| v8i reward per tree (R29, full knowledge) | 38.8 | 39.9 | 42.1 | 41.6 | 40.9 |
+| v8ip picks per episode | 3.08 | 3.27 | 3.21 | 3.24 | 3.13 |
+| v8ip failed-option fraction | 0.21 | 0.26 | 0.25 | 0.19 | 0.24 |
+| v8ip low-level skip share (%) | 9.8 | 15.1 | 11.7 | 6.5 | 10.6 |
+
+- **Reward:** the curve rises in the first half and drifts back to its starting level; it stays below the nearest-first demonstrations on the same trees (27.0, no exploration; exploration ends at 5%). The shape matches v8i (peak around 1,000–1,500 decisions, then flat or slightly down). Validation-tree evaluation decides.
+- **Failure rates (whole run):** failed options 22.7% (v8i 6.0%) — the perception cost seen in R34 (contacts with hidden fruit, low-level skips at detected positions). Skip 10.6% of options vs 0.7% for v8i; it was 12.6% at 433 decisions, no trend.
+- **Carries:** 18 failed (about 3% of ~570 episodes; v8i 47 of ~460). Partial retrace rescued 10 (56%; v8i 60%); 6 retraces refused because the arm was more than 1 rad from the approach path; no back-out or full-retrace rescues. **8 failed recoveries = 1.4% of episodes** (v8i 19 = 4.2%), below the 2% decision rule. Consistent with the 0.5 cm fruit clearance helping (R35), but different condition and trees seen.
+- **Retreat (per episode):** executed 2.9, skipped 0.15, failed 0.16 (fewer picks per episode than v8i).
+- **Pose usage:** pose 11 30.5% of options (v8i 43.5%), p0/p2/p10 9–12%, p5 never; skip 10.6%.
 
 ## R35. Nearest-first demonstrations under perception (imitation data for v8ip)
 
