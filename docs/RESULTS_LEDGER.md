@@ -63,6 +63,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R34 | 2026-10-27 | env-v5 + perception (no truth leak) | VALID | 7 rules under perception; `experiment_results/eval_v5_perception/` |
 | R35 | 2026-10-27 | env-v5 + perception (no truth leak) | VALID (demonstration data) | nearest-first demonstrations on 150 training trees; `experiment_results/demos_nearest_v8p.npz`, `supervise/demos_v8p/` |
 | R36 | 2026-10-28 | env-v5 + perception (no truth leak) | VALID (training diagnostics, one seed) | v8ip seed 0 training; `tb_hier_v8ip/`, `supervise/train_v8ip_s0/` |
+| R37 | 2026-10-28 | env-v5 + perception (no truth leak) | VALID (one seed) | v8ip seed 0 on validation trees vs the R34 rules; `experiment_results/eval_v5_perception/`, `supervise/eval_v8ip_s0/` |
 | **R24** | **2026-10-19** | **env-v4 (final)** | **CURRENT: the rules baseline for all v7 comparisons** | `experiment_results/eval_v4/` |
 | R24 | Rules in the FINAL environment (env-v4, 1 cm wood margin): nearest-first 78.8%, still the best rule; only easiest and random clearly worse; contact artefact almost gone except under random | VALID, one run per rule |
 | R25 | Remaining artefact in env-v4: start states in collision, mostly the gripper overlapping a fruit (72 of 90) or the scaffold margin (13), in about 5% of executions during demo top-up + v7i training | VALID (diagnostic, in progress) |
@@ -77,6 +78,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R34 | Rules under perception, no truth leak: nearest-first 51.0% within 243 s (full knowledge 80.5%: −29.5); all rules tied with nearest-first, random included (+1.3); keystone highest (+2.7, n.s.). Removing the leak changed nothing measurable (nearest +0.3; skips 8–9% in both), so the leak was NOT the cause of the extra failures; most likely contacts with hidden fruit plus failed-pose masking. 76% of reachable fruit ever detected; with no time limit 57–60% picked | VALID |
 | R35 | Perception demonstrations (nearest-first, 150 training trees, same trees as the full-knowledge demos): 706 decisions (full knowledge 841), 4.7 per tree; reward per tree 27.0 vs 42.8, ratio 0.63 (perception lower on 129 of 150 trees, Wilcoxon p = 3e-20), the same ratio as R34 on the validation trees (51.0 / 80.5 = 0.63). 26% of options fail; 3 failed carries, all rescued by partial retrace, 0 failed recoveries (R29: 4.0% of episodes, different policy). 3.0 legal targets per decision vs 3.8 | VALID (demonstration data) |
 | R36 | v8ip seed 0 training under perception (training trees, with exploration): pretraining agreement 0.35 → 0.99 on 706 demos; reward per tree 23.2 → 25.3 (decisions 1,000–1,500) → 23.8 at the end (nearest-first demos on the same trees: 27.0, no exploration); failed options 23% (v8i 6%); 18 failed carries, partial retrace rescued 10, 8 failed recoveries = 1.4% of ~570 episodes (v8i 4.2%), under the 2% rule; low-level skip 10.6% of options (v8i 0.7%) | VALID (training diagnostics) |
+| R37 | v8ip seed 0 (perception) vs nearest-first on validation trees at 243 s: best (= snapshot 2,500) 46.3%, −4.7 (−11.3 to +1.3); end of training 51.7%, +0.7 (−5.1 to +6.5); snapshot 1,250 49.5%, −1.4 (−5.5 to +2.5); all tied, like every rule incl. random (R34). Best and end-of-training weights differ by 0.4% (relative L2) yet score 5.4 points apart (per-tree SD 22): single-run differences of about 5 points are evaluation noise | VALID (one seed) |
 
 **Rule from now on:** every entry states its measurement date, environment version, result folder and code commit. Each evaluation writes to its own folder (`experiment_results/eval_v<N>[_perception|_smoke]/`), never over an older one.
 
@@ -440,6 +442,28 @@ Share of reachable fruit, in %: seen / partly visible / hidden / out of view; th
 - 25 trees, 0 fallbacks; carries 111 ok / 1 failed.
 - All seven rules cleared 100% of reachable fruit with unlimited time.
 - Clearance within the calibrated 158 s ranged 58–81% across rules; on 14 fruit this is not interpretable.
+
+## R37. v8ip seed 0 under perception on the validation trees (RQ3)
+
+**Status: VALID, one training seed.** Run `eval_v8ip_s0`, 2026-10-28 12:07 → 14:24 (2.3 h, one attempt). Validation trees 9000–9029, env-v5 + perception exactly as R34 (camera mount from `config/rig.yaml`, stored in META); budget 243 s; paired against the R34 rules (same trees, same records file). Command: `run_hier_eval_only.py --perception --models hier_v8ip --snapshots --snapshot-steps 1250`.
+
+| arm | within 243 s | vs nearest (95%) | trees better / worse / equal | excl. alert trees (25) vs nearest | no limit | failed options (plan_fail / contact) | MoveIt start rejections |
+|---|---|---|---|---|---|---|---|
+| nearest-first (R34) | 51.0% | — | — | — | 58.7% | 26% (20 / 6) | 1.5% |
+| keystone (R34, best rule) | 53.7% | +2.7 (−1.7 to +6.9) | — | +1.3 (−3.3 to +5.6) | 60.0% | 27% (19 / 8) | 6.9% |
+| random (R34) | 52.3% | +1.3 (−4.6 to +7.6) | — | −1.6 (−7.1 to +4.0) | 59.2% | 25% (16 / 9) | 5.7% |
+| v8ip best (= snapshot 2,500) | 46.3% | −4.7 (−11.3 to +1.3) | 5 / 8 / 17 | −6.0 (−13.6 to +0.6) | 61.2% | 28% (23 / 5) | 6.0% |
+| v8ip end of training | 51.7% | +0.7 (−5.1 to +6.5) | 5 / 5 / 20 | −2.3 (−7.5 to +2.2) | 60.7% | 21% (17 / 4) | 0.0% |
+| v8ip snapshot 1,250 | 49.5% | −1.4 (−5.5 to +2.5) | 4 / 6 / 20 | +0.7 (−3.3 to +4.7) | 56.7% | 30% (21 / 9) | 18.1% |
+| mean of the 3 v8ip models | 49.2% | −1.8 (−5.1 to +1.5) | | −2.5 (−6.1 to +0.7) | | | |
+
+(95% bootstrap over trees, 10,000 resamples. Alert trees = 9003, 9004, 9012, 9018, 9029: ≥ 50% failed options or unresolved start rejections in at least one v8ip arm.)
+
+- **Reading.** No v8ip model differs from nearest-first; neither does any rule, random included (R34). Under perception with the fixed global camera, **the harvest order has no measurable effect** on 30 trees. The cost sits elsewhere: 23–24% of reachable fruit never detected, 21–30% of options failing (plan failures at detected positions, contacts with hidden fruit), 7–9% low-level skips.
+- **Noise floor (important for every comparison in the thesis).** The best and end-of-training models are almost the same network (relative L2 weight difference 0.4%; best vs snapshot 1,250: 19%), yet they score 46.3% vs 51.7%: −5.4 (−13.6 to +2.3), per-tree SD 22, 13 of 30 trees different. Single-run arm differences of about 5 points on 30 trees are therefore execution noise (planner randomness, contacts), consistent with R28's run-to-run per-tree SD of about 10. Paired-difference SD ≈ 17 points per tree → about 90 trees are needed to detect a 5-point effect at 80% power, about 250 for 3 points.
+- **Health:** snapshot 1,250 had 89 start rejections (18.1%) and 16 start states in collision, concentrated on tree 9012 (72 rejections, 24 unresolved, failed recovery; 25% vs 50–100% for the other arms) and 9029. Best: 28 (6.0%), tree 9029 with 8 unresolved. End of training: 0. In session: 3 failed recoveries, 2 rescued by partial retrace.
+- **Pose usage:** pose 11 26–34%, skip 7–9%; level 44–51%, above 22–25%, below 20–22% (differs from full knowledge, where poses from below dominated, R30).
+- **Conclusion for RQ3 (one seed):** the learned sequencer matches the hand-written rules under perception, as under full knowledge (R30), and so does random order. Together with R34, this points to visibility, not order, as the limiting factor with a fixed camera. This motivates the wrist camera.
 
 ## R36. v8ip seed 0 training under perception (diagnostics)
 
