@@ -90,7 +90,9 @@ Search summaries only; read before citing. Question (user, 2026-10-31): do other
 |---|---|---|
 | Options and semi-MDPs | Sutton, Precup & Singh, "Between MDPs and semi-MDPs: A framework for temporal abstraction in reinforcement learning", Artificial Intelligence 112, 181–211, 1999 | cs.utexas.edu reading list; UMass PDF |
 | RL for semi-Markov and continuous-time problems (time-based discount) | Bradtke & Duff, "Reinforcement Learning Methods for Continuous-Time Markov Decision Problems", NeurIPS 7, 393–400 (conference 1994, often cited as 1995) | NeurIPS proceedings |
+| DQN (the base algorithm) | Mnih et al., "Human-level control through deep reinforcement learning", Nature 518, 529–533, 2015 | known reference, added 2026-10-31; look up before citing |
 | Double DQN | van Hasselt, Guez & Silver, "Deep Reinforcement Learning with Double Q-learning", AAAI 2016 | AAAI proceedings |
+| Dueling networks (NOT used; say why in Methods) | Wang, Schaul, Hessel, van Hasselt, Lanctot & de Freitas, "Dueling Network Architectures for Deep Reinforcement Learning", ICML 2016 (arXiv 1511.06581) | known reference, added 2026-10-31; look up before citing |
 | Invalid-action masking | Huang & Ontañón, "A Closer Look at Invalid Action Masking in Policy Gradient Algorithms", FLAIRS 35, 2022 (arXiv 2006.14171) | arXiv; FLAIRS proceedings. Note: it analyses POLICY-GRADIENT methods, so cite it for masking in general, not for masked Q-learning targets. |
 | Set networks | Zaheer et al., "Deep Sets", NeurIPS 2017 | NeurIPS proceedings |
 | Set networks in value-based RL | Huegle et al., "Dynamic Input for Deep Reinforcement Learning in Autonomous Driving" (DeepSet-Q), arXiv 1907.10994; Karch et al., "Deep Sets for Generalization in RL", arXiv 2003.09443 | arXiv |
