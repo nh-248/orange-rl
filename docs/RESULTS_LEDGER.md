@@ -64,6 +64,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R35 | 2026-10-27 | env-v5 + perception (no truth leak) | VALID (demonstration data) | nearest-first demonstrations on 150 training trees; `experiment_results/demos_nearest_v8p.npz`, `supervise/demos_v8p/` |
 | R36 | 2026-10-28 | env-v5 + perception (no truth leak) | VALID (training diagnostics, one seed) | v8ip seed 0 training; `tb_hier_v8ip/`, `supervise/train_v8ip_s0/` |
 | R37 | 2026-10-28 | env-v5 + perception (no truth leak) | VALID (one seed) | v8ip seed 0 on validation trees vs the R34 rules; `experiment_results/eval_v5_perception/`, `supervise/eval_v8ip_s0/` |
+| R38 | 2026-10-31 | offline (saved models + demo states) | VALID (diagnostic) | learned sequencers' agreement with nearest-first; order headroom from R28/R34 |
 | **R24** | **2026-10-19** | **env-v4 (final)** | **CURRENT: the rules baseline for all v7 comparisons** | `experiment_results/eval_v4/` |
 | R24 | Rules in the FINAL environment (env-v4, 1 cm wood margin): nearest-first 78.8%, still the best rule; only easiest and random clearly worse; contact artefact almost gone except under random | VALID, one run per rule |
 | R25 | Remaining artefact in env-v4: start states in collision, mostly the gripper overlapping a fruit (72 of 90) or the scaffold margin (13), in about 5% of executions during demo top-up + v7i training | VALID (diagnostic, in progress) |
@@ -79,6 +80,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R35 | Perception demonstrations (nearest-first, 150 training trees, same trees as the full-knowledge demos): 706 decisions (full knowledge 841), 4.7 per tree; reward per tree 27.0 vs 42.8, ratio 0.63 (perception lower on 129 of 150 trees, Wilcoxon p = 3e-20), the same ratio as R34 on the validation trees (51.0 / 80.5 = 0.63). 26% of options fail; 3 failed carries, all rescued by partial retrace, 0 failed recoveries (R29: 4.0% of episodes, different policy). 3.0 legal targets per decision vs 3.8 | VALID (demonstration data) |
 | R36 | v8ip seed 0 training under perception (training trees, with exploration): pretraining agreement 0.35 → 0.99 on 706 demos; reward per tree 23.2 → 25.3 (decisions 1,000–1,500) → 23.8 at the end (nearest-first demos on the same trees: 27.0, no exploration); failed options 23% (v8i 6%); 18 failed carries, partial retrace rescued 10, 8 failed recoveries = 1.4% of ~570 episodes (v8i 4.2%), under the 2% rule; low-level skip 10.6% of options (v8i 0.7%) | VALID (training diagnostics) |
 | R37 | v8ip seed 0 (perception) vs nearest-first on validation trees at 243 s: best (= snapshot 2,500) 46.3%, −4.7 (−11.3 to +1.3); end of training 51.7%, +0.7 (−5.1 to +6.5); snapshot 1,250 49.5%, −1.4 (−5.5 to +2.5); all tied, like every rule incl. random (R34). Best and end-of-training weights differ by 0.4% (relative L2) yet score 5.4 points apart (per-tree SD 22): single-run differences of about 5 points are evaluation noise | VALID (one seed) |
+| R38 | Why learned = nearest-first: (1) the imitation-started models ARE nearest-first: they pick nearest-first's target on 97–99% of demo states (v8i 98–99%, v8ip 97–98%, after 2,500 RL decisions; 99% right after pretraining), with large Q gaps (median 7–9) from the DQfD margin; the scratch model v7 agrees only 67% and still does not beat nearest (R26). (2) The order has little room: it only decides which picks land inside the budget. Perception: nearest 51.0% within 243 s vs 58.7% with no limit (best arm 61.2%) → ceiling about +8–10 points; random ties. Full knowledge: 80.5% vs 96.0%; random −6.7, every sensible rule within ±1 | VALID (diagnostic) |
 
 **Rule from now on:** every entry states its measurement date, environment version, result folder and code commit. Each evaluation writes to its own folder (`experiment_results/eval_v<N>[_perception|_smoke]/`), never over an older one.
 
@@ -442,6 +444,29 @@ Share of reachable fruit, in %: seen / partly visible / hidden / out of view; th
 - 25 trees, 0 fallbacks; carries 111 ok / 1 failed.
 - All seven rules cleared 100% of reachable fruit with unlimited time.
 - Clearance within the calibrated 158 s ranged 58–81% across rules; on 14 fruit this is not interpretable.
+
+## R38. Why the learned sequencers tie with nearest-first (offline diagnostic)
+
+**Status: VALID (diagnostic, no simulator).** Saved models evaluated with their masked argmax on the states of the nearest-first demonstrations (`demos_nearest_v8.npz` 841 states for full knowledge; `demos_nearest_v8p.npz` 706 for perception; 80–87% of the states have more than one legal target).
+
+| model | trained | agreement with nearest-first | when > 1 legal target | median gap top-1 − top-2 Q |
+|---|---|---|---|---|
+| v8ip snapshot 0 (after pretraining) | perception, imitation | 99.4% | 99.3% | 13.3 |
+| v8ip snapshot 1,250 | perception, imitation | 98.3% | 97.9% | 8.7 |
+| v8ip best (= 2,500) | perception, imitation | 97.5% | 96.8% | 7.3 |
+| v8ip end of training | perception, imitation | 97.9% | 97.3% | 7.0 |
+| v8i snapshot 0 | full knowledge, imitation | 99.0% | 98.9% | 19.1 |
+| v8i best (= 1,250) | full knowledge, imitation | 99.2% | 99.0% | 8.6 |
+| v8i end of training | full knowledge, imitation | 98.3% | 98.1% | 7.3 |
+| v7 best (env-v4) | full knowledge, from scratch | 67.3% | 62.4% | 0.41 |
+| v7 end of training (env-v4) | full knowledge, from scratch | 68.1% | 63.3% | 0.44 |
+
+- **Finding 1 — the imitation start anchors the policy.** After 2,500 RL decisions the imitation-started sequencers still choose nearest-first's target on 97–99% of its states. The DQfD margin loss (demos kept in replay, demo fraction 0.23 at the end) holds a large Q gap (7–9 reward units, about one pick) that 2,500 decisions of RL do not overturn. **The ties in R26 (v7i), R30 (v8i) and R37 (v8ip) are therefore largely by construction**: these models are close copies of nearest-first. The from-scratch v7 learned a clearly different order (67% agreement, near-flat Q gaps) and did not beat nearest-first either (R26: −2.4 end, −3.9 best).
+- **Finding 2 — the order has little room to matter.** Every attempt starts and ends at the basket (star topology), so a fruit's pick time hardly depends on when it is picked. The order only decides which picks fall inside the budget. Picking the quickest first is then optimal for independent fruit (shortest-processing-time rule for the most jobs by a common deadline). Nearest-first approximates this.
+  - Interactions that could reward a smarter order are rare: fruit made reachable by removing another 0.07–0.10 per tree (R34/R37).
+  - **Ceiling from the data:** no order can pick more within 243 s than it picks with unlimited time. Perception: nearest 51.0% within 243 s vs 58.7% with no limit (best arm 61.2%) → at most about +8–10 points, and only if no pick ever ran past the budget. Full knowledge: 80.5% vs 96.0%. The spread actually observed between orders: full knowledge, random −6.7, every sensible rule within ±1 (R28); perception, everything incl. random within noise (R34).
+  - Under perception the robot runs out of KNOWN fruit before it runs out of time (only 7.7 points lost to the budget), so the order matters even less. The fixed camera's information does not depend on the order (every look is from the basket pose).
+- **Consequence.** No architecture bug was found (masking, Double DQN and SMDP targets all behave; v7 shows RL can move away from the rule). The tie reflects (1) the imitation anchor and (2) a problem in which nearest-first is close to optimal. A learner can only gain where fruit interact or where actions change information (the wrist camera).
 
 ## R37. v8ip seed 0 under perception on the validation trees (RQ3)
 
