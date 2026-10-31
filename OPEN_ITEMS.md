@@ -3,6 +3,12 @@
 Pinned tasks that span sessions. Tick them off here; details of each change stay in the
 dated `CHANGELOG_*.md` files.
 
+## ▶ 2026-10-31: anchor test running, fruit-to-fruit condition agreed
+
+- **Running tonight:** `train_v8if_s0` = imitation start WITHOUT the DQfD margin in fine-tuning (`--free-finetune`, full knowledge; ledger R38). Then: `run_hier_eval_only.py --models hier_v8if --snapshots --snapshot-steps 1250` vs the R28 rules + R38-style agreement with nearest-first.
+- **Fruit-to-fruit ("direct") condition:** framework in `docs/FRUIT_TO_FRUIT_PLAN.md` (user approved the comparison). Next: implement D0 (code + checks + smoke), then D1 rules incl. the new `tsp` baseline. Low-level retrain only by the decision rule in §3.
+- Still queued: 848 × 480 walkthrough and camera calibration (below).
+
 ## ▶ PICK UP 2026-10-28 (user asked to be reminded)
 
 1. **Look at the v8ip seed 0 training results** (`train_v8ip_s0`, started 2026-10-27 14:36, expected to finish about 02:00–03:00). Check the supervisor log, the final reward and recovery counts in `tb_hier_v8ip/`, and pose usage (skip was 12.6% at 433 decisions vs 8–9% in R34; watch it). Log the training diagnostics in the ledger (R36). Then **evaluate v8ip against the R34 perception rules** on the validation trees (RQ3).
