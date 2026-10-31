@@ -68,7 +68,15 @@ SequencerDDQN.train = orig
 show(f"without demonstrations SequencerDQfD hands every training step to SequencerDDQN.train ({len(calls)} steps)",
      len(calls) > 0 and x.n_demos == 0)
 srcT = open('/home/eue/agri_ws/src/orange_rl/orange_rl/run_hier_experiments.py').read()
-show("trainer: --imitation uses SequencerDQfD for a fresh run AND a resume, with the pretraining margin/weight",
-     srcT.count("Algo = SequencerDQfD if IMITATION else SequencerDDQN") == 2
+show("trainer: --imitation uses SequencerDQfD for a fresh run AND a resume, with the pretraining margin/weight; "
+     "--free-finetune uses plain SequencerDDQN in both and sets no margin",
+     srcT.count("Algo = SequencerDQfD if (IMITATION and not FREE_FINETUNE) else SequencerDDQN") == 2
+     and "if not FREE_FINETUNE:\n                    # DQfD phase 2" in srcT
      and "model.demo_margin = IMITATION_PRETRAIN['margin']" in srcT)
+# --free-finetune as the trainer builds it: pretrained SequencerDDQN, demos in the replay memory
+# as ordinary transitions (sampled uniformly with the agent's data), no margin term
+show(f"--free-finetune (pretrain + plain DDQN, demos as replay data): agreement {a_pl:.2f} after 1,500 "
+     f"decisions, no margin logged, demos still in memory ({plain.replay_buffer.size()} transitions)",
+     "train/demo_margin_loss" not in plain.logger.name_to_value
+     and plain.replay_buffer.size() == len(demos["act"]) + 1500)
 print("\nALL CHECKS PASSED")

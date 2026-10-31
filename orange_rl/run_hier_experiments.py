@@ -104,6 +104,12 @@ IMITATION_PRETRAIN = dict(steps=6000, batch_size=32, margin=0.8 * ClusterFullTre
 # the memory with random-order experience, so it starts at 0.2 (decays to 0.05 as usual)
 IMITATION_EXPLORATION_START = 0.2
 assert not (PRIOR and IMITATION), "--prior and --imitation are alternatives"
+# --free-finetune (with --imitation; 2026-10-31, ledger R38): imitation is used ONLY to
+# initialise. Same pretraining, the demos still go into the replay memory as ordinary
+# transitions, but fine-tuning is plain masked Double DQN WITHOUT the DQfD margin loss, so
+# nothing holds the policy to nearest-first (DQfD-anchored v8i/v8ip agree 97-99% with it).
+FREE_FINETUNE = '--free-finetune' in sys.argv
+assert IMITATION or not FREE_FINETUNE, "--free-finetune needs --imitation"
 
 # ─────────────────────────── CONFIG ───────────────────────────
 SEEDS            = ([int(v) for v in sys.argv[sys.argv.index('--seeds') + 1].split(',')]
@@ -168,7 +174,8 @@ def make_policy_kwargs(env):
 # with --models / --also. Suffixes: 'r' residual prior, 'i' imitation, 'p' under perception.
 # v8 = env-v5 (2026-10-23: post-grasp retreat + its corridor). NEW names so nothing trained in
 # env-v4 (hier_v7*, demos_nearest_v7.npz) is resumed, re-used or overwritten.
-_v = 'hier_v8' + ('r' if PRIOR else '') + ('i' if IMITATION else '') + ('p' if PERCEPTION else '')
+_v = ('hier_v8' + ('r' if PRIOR else '') + ('i' if IMITATION else '') + ('f' if FREE_FINETUNE else '')
+      + ('p' if PERCEPTION else ''))
 MODEL_PREFIX = _v                         # saved models: <prefix>_seed<N>.zip
 CSV_NAME, JSON_NAME = f'results_{_v}.csv', f'results_{_v}.json'
 TB_DIR = os.path.join(OUT_DIR, f'tb_{_v}')
@@ -219,7 +226,8 @@ if SMOKE:
     TOTAL_TIMESTEPS = 60
     EVAL_EPISODES = 3
     HYPERPARAMS['learning_starts'] = 20   # so gradient updates ACTUALLY fire in smoke
-    _p = ('r' if PRIOR else '') + ('i' if IMITATION else '') + ('p' if PERCEPTION else '')
+    _p = (('r' if PRIOR else '') + ('i' if IMITATION else '') + ('f' if FREE_FINETUNE else '')
+          + ('p' if PERCEPTION else ''))
     CSV_NAME = f'results_hier_smoke{_p}.csv'   # isolate smoke -> never poisons the real run's resume
     JSON_NAME = f'results_hier_smoke{_p}.json'
     TB_DIR = os.path.join(OUT_DIR, f'tb_hier_smoke{_p}')
@@ -580,8 +588,9 @@ def main():
 
         if os.path.exists(ckpt_file):
             # imitation runs fine-tune with DQfD's margin loss on the demos (SequencerDQfD);
-            # n_demos / demo_masks are restored with the model, the demos with the buffer
-            Algo = SequencerDQfD if IMITATION else SequencerDDQN
+            # n_demos / demo_masks are restored with the model, the demos with the buffer.
+            # --free-finetune: plain SequencerDDQN (demos are ordinary replay transitions)
+            Algo = SequencerDQfD if (IMITATION and not FREE_FINETUNE) else SequencerDDQN
             model = Algo.load(ckpt_stem, env=env, tensorboard_log=TB_DIR)
             if os.path.exists(buf_file):
                 try:
@@ -601,7 +610,7 @@ def main():
             hp = dict(HYPERPARAMS)
             if IMITATION:
                 hp['exploration_initial_eps'] = IMITATION_EXPLORATION_START
-            Algo = SequencerDQfD if IMITATION else SequencerDDQN
+            Algo = SequencerDQfD if (IMITATION and not FREE_FINETUNE) else SequencerDDQN
             model = Algo(SetDQNPolicy, env, gamma=FIXED_GAMMA, seed=seed,
                          tensorboard_log=TB_DIR, policy_kwargs=make_policy_kwargs(env), **hp)
             if IMITATION:
@@ -613,14 +622,17 @@ def main():
                 st = dqfd_pretrain(model, demos, seed=seed, subset_rule=(u.HL_FEATURES, u.HL_DIST_INDEX),
                                    **IMITATION_PRETRAIN)
                 n_in = demos_into_buffer(model, demos)
-                # DQfD phase 2: the margin loss stays on for the demos during fine-tuning,
-                # same margin and weight as pretraining
-                model.n_demos, model.demo_masks = n_in, demos["mask"].astype(bool)
-                model.demo_margin = IMITATION_PRETRAIN['margin']
-                model.demo_lambda = IMITATION_PRETRAIN['lam']
+                if not FREE_FINETUNE:
+                    # DQfD phase 2: the margin loss stays on for the demos during fine-tuning,
+                    # same margin and weight as pretraining
+                    model.n_demos, model.demo_masks = n_in, demos["mask"].astype(bool)
+                    model.demo_margin = IMITATION_PRETRAIN['margin']
+                    model.demo_lambda = IMITATION_PRETRAIN['lam']
                 print(f'[imitation] pretrained on {st["transitions"]} demonstrations: agreement with '
                       f'nearest-first {st["agreement_before"]:.2f} -> {st["agreement_after"]:.2f}; '
-                      f'{n_in} demos kept in the replay memory')
+                      f'{n_in} demos kept in the replay memory'
+                      + (' as ordinary transitions; fine-tuning WITHOUT the margin loss (--free-finetune)'
+                         if FREE_FINETUNE else ''))
                 with open(os.path.join(OUT_DIR, f'{MODEL_PREFIX}_pretrain_seed{seed}.json'), 'w') as fh:
                     json.dump(st, fh, indent=1)
                 model.save(os.path.join(OUT_DIR, f'{MODEL_PREFIX}_snap_seed{seed}_step0.zip'))

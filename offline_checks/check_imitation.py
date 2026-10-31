@@ -130,6 +130,10 @@ show("--collect-demos 100 parsed", c[4] == '100')
 d = names(['--perception', '--imitation'])
 show(f"--perception --imitation -> {d[0]}, demos {d[6]} (own file: the full-knowledge one is never resumed)",
      d[0] == 'hier_v8ip' and d[6] == 'demos_nearest_v8p.npz')
+e = names(['--perception', '--imitation', '--free-finetune'])
+show(f"--perception --imitation --free-finetune -> {e[0]}, demos {e[6]} (new prefix: never resumes v8ip)",
+     e[0] == 'hier_v8ifp' and e[6] == 'demos_nearest_v8p.npz' and names(['--imitation', '--free-finetune'])[0] == 'hier_v8if')
+show("--free-finetune without --imitation is refused", names(['--free-finetune']) == [])
 src = open('/home/eue/agri_ws/src/orange_rl/orange_rl/run_hier_experiments.py').read()
 fresh_branch = src.split("print(f'===== TRAIN seed={seed} (fresh) =====')")[1]
 show("pretraining happens only for a FRESH model (a resumed checkpoint already contains it), "
