@@ -70,6 +70,20 @@ No paper was found that does all of the following together:
 | Grasping occluded fruit | arXiv 2506.14066, 2025 | Reconstructs occluded strawberry shape from partial point clouds to grasp directly. |
 | Hierarchical RL, ground fruit | TAMUCC thesis "Autonomous harvesting via hierarchical reinforcement learning in dynamic environments" | DDPG/PPO agents for goal-reaching and obstacle avoidance; collects fallen fruit; no fruit-order selection. Already listed as unread. |
 
+### Added 2026-10-31: what happens to the fruit between picks (decides whether order is routing)
+
+Search summaries only; read before citing. Question (user, 2026-10-31): do other harvesters return to a container after every pick, or go fruit to fruit?
+
+| Fruit handling | Source | What it says |
+|---|---|---|
+| Vacuum tube carries the fruit away; the arm goes fruit to fruit | Zhang et al., "System Design and Control of an Apple Harvesting Robot", arXiv 2010.11296 (2020); "Algorithm Design and Integration for a Robotic Apple Harvesting System", arXiv 2203.00582 (2022); dual-arm follow-up arXiv 2506.05714 (2025) (Michigan State) | Vacuum end effector; picked apples drop to a conveyor and a bin, so the arm never carries them. About 3.5 s per fruit (press report). The dual-arm coordination cuts harvest time 28% vs one arm. |
+| Gripper with internal storage for several fruit | Xiong et al., "Design and Evaluation of a Novel Cable-Driven Gripper with Perception Capabilities for Strawberry Picking Robots", ICRA 2018, arXiv 1804.09771 | The gripper stores several strawberries "to reduce travel time for the manipulator arm"; 10.6 s per strawberry including all procedures. |
+| Multi-arm kiwifruit, scheduled across arms | Williams et al., Biosystems Eng. 181, 140–156, 2019 (doi 10.1016/j.biosystemseng.2019.03.007); J. Field Robotics 2019 (doi 10.1002/rob.21890) | 4 arms, dynamic fruit scheduling; 5.5 s then 2.78 s per fruit. How fruit leave the gripper not confirmed in the summaries (check the full text). |
+| Each fruit placed in a container (star topology, like ours) | Arad et al. 2020, SWEEPER (see above) | About half of the 24 s cycle is logistics (carrying and placing the fruit). |
+| Picking order as a TSP | Kurtser & Edan 2020 (above); citrus, single arm, IEEE Trans. Robotics and Automation 1991 (joint-space geodesic distances as TSP costs; estimated and exact distances gave nearly the same order; author/title to confirm); apple, Agronomy 15(5) 1230, 2025 (SOM + genetic algorithm for the picking path); multi-arm: arXiv 2505.10028 (2025), dual-arm strawberry MIP arXiv 2507.04240 | These all assume travel between fruit, i.e. the fruit leaves the arm without a trip to a container. |
+
+**Reading for the thesis:** the sequencing literature is routing BECAUSE those robots (vacuum tubes, catching devices, in-gripper storage) go fruit to fruit. A single parallel gripper that must place every fruit (SWEEPER, our UR5e + 2FG7) has a star topology, where travel between fruit disappears and the order only decides which picks fit in the time budget (ledger R38). Human citrus pickers use a picking bag and go fruit to fruit, emptying the bag into a bin only when it is full; they do NOT walk to the bin after each fruit.
+
 ## 2. Standard references (existence verified; read before citing)
 
 | Use in the thesis | Reference | Where verified |
@@ -179,3 +193,9 @@ Added 2026-10-22:
 - https://esploro.umontpellier.fr/esploro/outputs/doctoral/Robots-à-Deux-Bras-pour-la/9992045409311 (Montpellier dual-arm thesis)
 - https://arxiv.org/pdf/2506.14066v1 (occluded strawberry shape completion)
 - https://arxiv.org/abs/1611.09940 (Bello et al. 2016); https://arxiv.org/abs/1803.08475 (Kool et al. 2019); https://arxiv.org/abs/1707.06347 (Schulman et al. 2017)
+- https://arxiv.org/pdf/2010.11296 and https://arxiv.org/pdf/2203.00582 and https://arxiv.org/html/2506.05714v1 (MSU apple, vacuum tube)
+- https://arxiv.org/pdf/1804.09771 (Xiong 2018, strawberry gripper with storage)
+- https://researchcommons.waikato.ac.nz/handle/10289/13355 and https://www.x-mol.com/paper/5773484 (Williams 2019, kiwifruit)
+- https://independent.academia.edu/UPeiper (citrus TSP, IEEE TRA 1991)
+- https://www.mdpi.com/2073-4395/15/5/1230/htm (apple picking path, Agronomy 2025)
+- https://arxiv.org/html/2505.10028v1 (multi-arm Cartesian scheduling) and https://web3.arxiv.org/pdf/2507.04240 (dual-arm strawberry)
