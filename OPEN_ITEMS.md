@@ -6,7 +6,7 @@ dated `CHANGELOG_*.md` files.
 ## ▶ 2026-10-31: anchor test running, fruit-to-fruit condition agreed
 
 - **Running tonight:** `train_v8if_s0` = imitation start WITHOUT the DQfD margin in fine-tuning (`--free-finetune`, full knowledge; ledger R38). Then: `run_hier_eval_only.py --models hier_v8if --snapshots --snapshot-steps 1250` vs the R28 rules + R38-style agreement with nearest-first.
-- **Fruit-to-fruit ("direct") condition:** framework in `docs/FRUIT_TO_FRUIT_PLAN.md` (user approved the comparison). Next: implement D0 (code + checks + smoke), then D1 rules incl. the new `tsp` baseline. Low-level retrain only by the decision rule in §3.
+- **Fruit-to-fruit ("direct") condition:** framework in `docs/FRUIT_TO_FRUIT_PLAN.md` (user approved the comparison). D0 code DONE 2026-10-31 (flag `--direct`; checks green). Next, after `train_v8if_s0` and its eval: smoke `run_hier_eval_only.py --direct --smoke`, then D1 = `supervise.sh rules_v5d python3 ~/agri_ws/src/orange_rl/orange_rl/run_hier_eval_only.py --direct` (8 rules incl. `tsp`, no budget yet -> set `TIME_BUDGET_S_DIRECT` from its 80% point). Low-level retrain only by the decision rule in §3.
 - Still queued: 848 × 480 walkthrough and camera calibration (below).
 
 ## ▶ PICK UP 2026-10-28 (user asked to be reminded)

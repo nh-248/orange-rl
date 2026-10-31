@@ -374,6 +374,8 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
                 break
 
         picked_after = sum(1 for o in self.oranges if o["picked"])
+        if picked_after == picked_before:
+            dt += self._escape_to_park()          # TOPOLOGY "direct" only (else 0)
         # the pick lands at the END of the option -> discount it by the option duration
         reward = self.PICK_REWARD * (picked_after - picked_before) * \
             float(self.SMDP_GAMMA ** (dt / self.SMDP_T0))

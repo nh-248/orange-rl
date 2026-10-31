@@ -68,7 +68,7 @@ from orange_rl.run_hier_experiments import (
     _quickest_first, _easiest_first, _random_order,
     make_env, load_low_level, LOW_LEVEL_CKPT, EVAL_EPISODES, LAMBDA_EVAL, OUT_DIR,
     SEEDS, MODEL_PREFIX, SMOKE, TIME_BUDGET_S, BUDGET_TARGET, PERCEPTION,
-    clearance_at, calibrate_budget,
+    clearance_at, calibrate_budget, DIRECT, _tsp_first,
 )
 # NOTE: run with --smoke to evaluate the smoke model on 3 episodes per arm (the
 # imported run_hier_experiments reads --smoke from sys.argv too).
@@ -103,7 +103,10 @@ def _show(tag, r):
 # --models PREFIX: evaluate the sequencers saved as PREFIX_seed<N>.zip instead of the
 #   default for this mode (e.g. --perception --models hier_v5 = trained with full knowledge,
 #   tested under perception).
-_TAG = ('_perception' if PERCEPTION else '') + ('_smoke' if SMOKE else '')
+_TAG = ('_perception' if PERCEPTION else '') + ('_direct' if DIRECT else '') + ('_smoke' if SMOKE else '')
+# the reachability census does not depend on the topology -> --direct SHARES the basket census
+# cache (same reachable fruit per tree, so basket and direct results are paired by tree)
+_CENSUS_TAG = ('_perception' if PERCEPTION else '') + ('_smoke' if SMOKE else '')
 MODELS = sys.argv[sys.argv.index('--models') + 1] if '--models' in sys.argv else MODEL_PREFIX
 # --snapshots: also evaluate the training snapshots <MODELS>_snap_seed<N>_step<S>.zip of every
 #   finished seed (choose the training length on the validation trees); --snapshot-steps
@@ -145,6 +148,8 @@ N_TREES = EVAL_EPISODES
 if '--trees' in sys.argv and not SMOKE:
     N_TREES = int(sys.argv[sys.argv.index('--trees') + 1])
 META = {'low_level': os.path.basename(LOW_LEVEL_CKPT), 'eval_version': EVAL_VERSION}
+if DIRECT:   # only when direct: basket records (written without the key) stay valid
+    META['topology'] = 'direct'
 if PERCEPTION:                                  # which camera mount these results were made with
     from orange_rl.vision_model import camera_mount as _camera_mount
     META['camera_mount'] = _camera_mount()
@@ -391,7 +396,7 @@ def main():
     # same reachable set and per-pose IK answers for EVERY arm and every later run
     # own census file per variant (_TAG: perception / smoke): a variant with a different scene
     # (e.g. the perception env's fruit clearance) must never overwrite the full-knowledge cache
-    env.unwrapped.CENSUS_CACHE = os.path.join(OUT_DIR, f'census_cache_eval{_V}{_TAG}.json')
+    env.unwrapped.CENSUS_CACHE = os.path.join(OUT_DIR, f'census_cache_eval{_V}{_CENSUS_TAG}.json')
 
     # ---- baselines: SEED-INDEPENDENT (same frozen low level, same trees) -> eval ONCE ----
     print(f'\n===== BASELINES (evaluated once; seed-independent; low level '
@@ -409,6 +414,8 @@ def main():
              for lam in LAMBDA_EVAL]
     arms += [('keystone', lambda e, o, m: _keystone_first(e, m)),
              ('random', lambda e, o, m: _random_order(e, m, rng))]
+    if DIRECT:   # routing baseline: only meaningful when the arm travels fruit to fruit
+        arms += [('tsp', lambda e, o, m: _tsp_first(e, m))]
     for name, chooser in arms:
         base[name] = run_arm(env, name, chooser, have)
         _show(name, base[name])

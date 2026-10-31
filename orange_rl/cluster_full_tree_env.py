@@ -182,6 +182,17 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
                                 dtype=np.float64)
     DEPOSIT_QUAT     = (1.0, 0.0, 0.0, 0.0)
     DEPOSIT_ENABLED  = True
+    # ── TOPOLOGY (2026-10-31, docs/FRUIT_TO_FRUIT_PLAN.md; ledger R38) ──
+    # "basket": every pick is carried to the deposit pose and the next attempt starts there
+    #           (star topology; the order only decides which picks fit in the budget).
+    # "direct": after the validated retreat the fruit is RELEASED in place (catch net / tube
+    #           under the canopy; nothing carried, no payload change) and the next approach
+    #           starts from where the arm is (fruit-to-fruit travel depends on the order).
+    #           After a FAILED option the arm returns to the park (= deposit) pose
+    #           (_escape_to_park, time charged), so failures cannot cascade from folded
+    #           in-canopy postures. The census does not depend on the topology.
+    TOPOLOGY         = "basket"
+    ESCAPE_TOL       = 0.05     # rad; arm counts as parked if every joint is this close
     DEPOSIT_VEL      = 1.0      # SIM-ONLY speed-up of the carry move; the modelled time
                                 # rescales its planned duration to REAL_VEL_SCALE
     REAL_VEL_SCALE   = 0.1      # real picker's max_velocity_scaling_factor
@@ -745,6 +756,13 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
             if not ok_r:
                 r_traj = 0.0
         self._last_standoff = None
+        if self.TOPOLOGY == "direct":
+            # release in place: no carry, no carry recovery; the retreat is charged in
+            # _primitive_dt, the deposit move is not (and T_DEPOSIT_FALLBACK is not added)
+            self._last_deposit = {"ok": True, "plan_s": r_plan, "traj_s": 0.0,
+                                  "vel": self.DEPOSIT_VEL, "retreat_s": r_traj}
+            self._spawn_stat("release_in_place")
+            return
         ok, plan_s, traj_s = self._move_to_joints(self._deposit_joints, vel=self.DEPOSIT_VEL)
         if not ok and self.RECOVERY_DISTS:
             ok, plan_s, traj_s, r_traj = self._recover_carry(plan_s, traj_s, r_traj)
@@ -753,6 +771,28 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         self._spawn_stat("deposit_ok" if ok else "deposit_failed")   # carry counter
         if not ok:
             self._node.get_logger().warn('deposit move failed -> arm stays at pick pose')
+
+    def _at_park(self):
+        """True if the arm is at the park (= deposit) configuration."""
+        q_dep = getattr(self, "_deposit_joints", None)
+        if q_dep is None:
+            return True
+        q = np.asarray(self._joint_positions, dtype=float)
+        return bool(np.max(np.abs(q - np.asarray(q_dep, dtype=float))) <= self.ESCAPE_TOL)
+
+    def _escape_to_park(self):
+        """TOPOLOGY "direct" only: after a FAILED option, move back to the park (= deposit)
+        pose, so the next attempt plans from a clear posture. Returns its modelled real-robot
+        seconds (planning + trajectory rescaled to REAL_VEL_SCALE, as the carry). Counts
+        escape_ok / escape_failed; nothing happens if the arm is already parked."""
+        if self.TOPOLOGY != "direct" or getattr(self, "_deposit_joints", None) is None \
+                or self._at_park():
+            return 0.0
+        ok, plan_s, traj_s = self._move_to_joints(self._deposit_joints, vel=self.DEPOSIT_VEL)
+        self._spawn_stat("escape_ok" if ok else "escape_failed")
+        if not ok:
+            self._node.get_logger().warn('[direct] escape to the park pose failed -> arm stays')
+        return float(plan_s) + float(traj_s) * float(self.DEPOSIT_VEL) / self.REAL_VEL_SCALE
 
     # ── primitive step + SMDP time model ──
     def step(self, action):

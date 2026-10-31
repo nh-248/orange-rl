@@ -1,6 +1,6 @@
 # Fruit-to-fruit condition ("direct" topology): framework
 
-Agreed 2026-10-31 (user: "add fruit-to-fruit as a second experimental condition, not a replacement ... i need the comparison"). Status: **SCOPED, not implemented.** Background: ledger R38 (with a basket return after every pick, the order hardly matters) and LITERATURE_NOTES "Added 2026-10-31" (most sequencing papers go fruit to fruit because a tube, catcher or in-gripper store takes the fruit away).
+Agreed 2026-10-31 (user: "add fruit-to-fruit as a second experimental condition, not a replacement ... i need the comparison"). Status: **D0 code IMPLEMENTED 2026-10-31** (offline checks pass: `check_direct_topology.py` 16/16, all 32 checks green); smoke run and D1 not yet run. Background: ledger R38 (with a basket return after every pick, the order hardly matters) and LITERATURE_NOTES "Added 2026-10-31" (most sequencing papers go fruit to fruit because a tube, catcher or in-gripper store takes the fruit away).
 
 ## 1. The two conditions
 

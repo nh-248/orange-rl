@@ -36,6 +36,8 @@ show("corridor: a neighbour 3 mm outside the old clearance passes at 0, is block
 src = open('/home/eue/agri_ws/src/orange_rl/orange_rl/cluster_orange_approach_env.py').read()
 show("MoveIt fruit spheres get the clearance", 'shape.dimensions = [0.04 + float(getattr(self, "FRUIT_MARGIN", 0.0))]' in src)
 src2 = open('/home/eue/agri_ws/src/orange_rl/orange_rl/run_hier_eval_only.py').read()
-show("own census file per variant (perception never overwrites the full-knowledge cache)",
-     "f'census_cache_eval{_V}{_TAG}.json'" in src2)
+show("own census file per variant (perception never overwrites the full-knowledge cache; the "
+     "topology does not change the census, so --direct shares it, 2026-10-31)",
+     "f'census_cache_eval{_V}{_CENSUS_TAG}.json'" in src2
+     and "('_perception' if PERCEPTION else '')" in src2.split("_CENSUS_TAG = ")[1].split("\n")[0])
 print("\nALL CHECKS PASSED")

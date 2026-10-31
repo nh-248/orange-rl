@@ -13,6 +13,7 @@ def show(msg, cond):
 
 P = lambda *v: np.array(v, dtype=np.float32)
 u = types.SimpleNamespace(
+    TOPOLOGY="basket",                          # the default (quickest measures from the deposit pose)
     DEPOSIT_TOOL0=P(0.45, 0.15, 0.45),
     oranges=[dict(pos=P(0.40, 0.30, 0.50)),     # 0: near the basket, 2 free approaches
              dict(pos=P(-0.30, 0.55, 0.70)),    # 1: far from the basket, near the gripper, 6 free

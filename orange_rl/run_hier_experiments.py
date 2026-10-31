@@ -110,6 +110,11 @@ assert not (PRIOR and IMITATION), "--prior and --imitation are alternatives"
 # nothing holds the policy to nearest-first (DQfD-anchored v8i/v8ip agree 97-99% with it).
 FREE_FINETUNE = '--free-finetune' in sys.argv
 assert IMITATION or not FREE_FINETUNE, "--free-finetune needs --imitation"
+# --direct (2026-10-31, docs/FRUIT_TO_FRUIT_PLAN.md): FRUIT-TO-FRUIT topology. After the validated
+# retreat the fruit is released in place and the next approach starts from there (no carry);
+# after a failed option the arm returns to the park pose. Same trees, census, low level, time
+# model and rules (+ the tsp baseline) as the basket topology, so results are paired by tree.
+DIRECT = '--direct' in sys.argv
 
 # ─────────────────────────── CONFIG ───────────────────────────
 SEEDS            = ([int(v) for v in sys.argv[sys.argv.index('--seeds') + 1].split(',')]
@@ -175,13 +180,15 @@ def make_policy_kwargs(env):
 # v8 = env-v5 (2026-10-23: post-grasp retreat + its corridor). NEW names so nothing trained in
 # env-v4 (hier_v7*, demos_nearest_v7.npz) is resumed, re-used or overwritten.
 _v = ('hier_v8' + ('r' if PRIOR else '') + ('i' if IMITATION else '') + ('f' if FREE_FINETUNE else '')
-      + ('p' if PERCEPTION else ''))
+      + ('d' if DIRECT else '') + ('p' if PERCEPTION else ''))
 MODEL_PREFIX = _v                         # saved models: <prefix>_seed<N>.zip
 CSV_NAME, JSON_NAME = f'results_{_v}.csv', f'results_{_v}.json'
 TB_DIR = os.path.join(OUT_DIR, f'tb_{_v}')
 # collected in env-v5 (--collect-demos); own file under perception (2026-10-27): the full-knowledge
 # file would otherwise be RESUMED (its seeds count as done) and nothing new would be recorded
-DEMO_FILE = os.path.join(OUT_DIR, 'demos_nearest_v8p.npz' if PERCEPTION else 'demos_nearest_v8.npz')
+# --direct: own files too (demos_nearest_v8d.npz / demos_nearest_v8dp.npz)
+DEMO_FILE = os.path.join(OUT_DIR, 'demos_nearest_v8' + ('d' if DIRECT else '')
+                         + ('p' if PERCEPTION else '') + '.npz')
 
 # PER-TREE TIME BUDGET (modelled seconds). None until calibrated: run
 # run_hier_eval_only.py (baselines, no budget) -> it prints the budget at which the
@@ -195,6 +202,12 @@ DEMO_FILE = os.path.join(OUT_DIR, 'demos_nearest_v8p.npz' if PERCEPTION else 'de
 # before any env-v5 training. env-v4 results (R24, R26) stay at 214 s.
 TIME_BUDGET_S = 243.0
 BUDGET_TARGET = 0.80                      # calibration target (user: best heuristic 75-85%)
+# --direct has its OWN budget, set by the same rule (nearest-first's 80% point) from the direct
+# rules run, BEFORE any direct demos or training. None = not calibrated yet: the evaluator then
+# calibrates on the fly, and the trainer refuses to collect demos or train (see main()).
+TIME_BUDGET_S_DIRECT = None
+if DIRECT:
+    TIME_BUDGET_S = TIME_BUDGET_S_DIRECT
 
 
 def clearance_at(curves, T):
@@ -227,7 +240,7 @@ if SMOKE:
     EVAL_EPISODES = 3
     HYPERPARAMS['learning_starts'] = 20   # so gradient updates ACTUALLY fire in smoke
     _p = (('r' if PRIOR else '') + ('i' if IMITATION else '') + ('f' if FREE_FINETUNE else '')
-          + ('p' if PERCEPTION else ''))
+          + ('d' if DIRECT else '') + ('p' if PERCEPTION else ''))
     CSV_NAME = f'results_hier_smoke{_p}.csv'   # isolate smoke -> never poisons the real run's resume
     JSON_NAME = f'results_hier_smoke{_p}.json'
     TB_DIR = os.path.join(OUT_DIR, f'tb_hier_smoke{_p}')
@@ -255,6 +268,7 @@ def make_env(seed, ll_model, perception=None):
     env = Env(
         use_ik_mask=True, with_foliage=True,
         low_level_model=ll_model, reachability=REACHABILITY)
+    env.TOPOLOGY = 'direct' if DIRECT else 'basket'
     env.TIME_BUDGET = TIME_BUDGET_S          # per-tree time budget (None = no limit)
     env = Monitor(env)
     env.reset(seed=seed)
@@ -324,7 +338,9 @@ def _quickest_first(env, mask):
     current gripper position (= the deposit pose after every successful pick). EVAL-ONLY."""
     u = env.unwrapped
     acc = u._access()
-    start = np.asarray(u.DEPOSIT_TOOL0, dtype=np.float32)
+    # the next attempt starts at the deposit pose (basket) or where the arm is (direct)
+    start = (np.asarray(u.DEPOSIT_TOOL0, dtype=np.float32) if u.TOPOLOGY == 'basket'
+             else np.asarray(u._get_tool0_position(), dtype=np.float32))
     legal = np.where(mask)[0]
     return int(min(legal, key=lambda i: (float(np.linalg.norm(u.oranges[i]["pos"] - start)),
                                          -(acc[i]["n_free"] if i in acc else 0))))
@@ -342,6 +358,69 @@ def _easiest_first(env, mask):
     legal = np.where(mask)[0]
     return int(min(legal, key=lambda i: (-(acc[i]["n_free"] if i in acc else 0),
                                          float(np.linalg.norm(u.oranges[i]["pos"] - tool0)))))
+
+
+def _open_tsp_order(start, pts, exact_max=10):
+    """Shortest OPEN path from `start` through every point of `pts` (Cartesian distances), as
+    a list of indices into pts. Exact (Held-Karp dynamic programming) for up to `exact_max`
+    points; nearest-neighbour + 2-opt above that."""
+    from itertools import combinations
+    pts = np.asarray(pts, dtype=float).reshape(-1, 3)
+    n = len(pts)
+    if n <= 1:
+        return list(range(n))
+    d0 = np.linalg.norm(pts - np.asarray(start, dtype=float), axis=1)
+    D = np.linalg.norm(pts[:, None, :] - pts[None, :, :], axis=2)
+    if n <= exact_max:
+        INF = float('inf')
+        cost = {(1 << j, j): (d0[j], -1) for j in range(n)}   # (subset, last) -> (cost, prev)
+        for size in range(2, n + 1):
+            for subset in (sum(1 << k for k in c) for c in combinations(range(n), size)):
+                for j in range(n):
+                    if not subset & (1 << j):
+                        continue
+                    prev_set = subset & ~(1 << j)
+                    best = (INF, -1)
+                    for k in range(n):
+                        if prev_set & (1 << k) and (prev_set, k) in cost:
+                            c = cost[(prev_set, k)][0] + D[k, j]
+                            if c < best[0]:
+                                best = (c, k)
+                    cost[(subset, j)] = best
+        full = (1 << n) - 1
+        j = min(range(n), key=lambda q: cost[(full, q)][0])
+        order, subset = [], full
+        while j != -1:
+            order.append(j)
+            j, subset = cost[(subset, j)][1], subset & ~(1 << j)
+        return order[::-1]
+    order, left, cur = [], set(range(n)), None          # nearest neighbour ...
+    while left:
+        j = min(left, key=lambda q: d0[q] if cur is None else D[cur, q])
+        order.append(j); left.discard(j); cur = j
+    def length(o):
+        return d0[o[0]] + sum(D[o[i], o[i + 1]] for i in range(len(o) - 1))
+    improved = True                                      # ... + 2-opt
+    while improved:
+        improved = False
+        for i in range(len(order) - 1):
+            for k in range(i + 1, len(order)):
+                cand = order[:i] + order[i:k + 1][::-1] + order[k + 1:]
+                if length(cand) < length(order) - 1e-12:
+                    order, improved = cand, True
+    return order
+
+
+def _tsp_first(env, mask):
+    """ROUTING baseline (the literature's method, e.g. Kurtser & Edan 2020): plan the shortest
+    open tour from the CURRENT gripper position through every selectable fruit and take its
+    first fruit; re-planned after every attempt (as the fruit and the arm change). Meaningful
+    under TOPOLOGY 'direct' (with a basket return after every pick it reduces to nearest-first).
+    EVAL-ONLY."""
+    u = env.unwrapped
+    legal = np.where(mask)[0]
+    order = _open_tsp_order(u._get_tool0_position(), [u.oranges[i]["pos"] for i in legal])
+    return int(legal[order[0]])
 
 
 # Called after every evaluated tree with its record (run_hier_eval_only.py sets it for the
@@ -542,6 +621,10 @@ def main():
     critical because the memory-wedge is driven by episode-reset count."""
     if not rclpy.ok():
         rclpy.init()
+    if DIRECT and TIME_BUDGET_S is None:
+        raise SystemExit('[direct] TIME_BUDGET_S_DIRECT is not calibrated yet: run the direct rules '
+                         '(run_hier_eval_only.py --direct) and set it to nearest-first\'s 80% point '
+                         'before collecting demonstrations or training')
     ll_model = load_low_level(LOW_LEVEL_CKPT)
     if COLLECT_DEMOS:
         from orange_rl.imitation import collect_demos

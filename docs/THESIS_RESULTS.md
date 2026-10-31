@@ -1,0 +1,199 @@
+# Thesis results (consolidated, valid runs only)
+
+Compiled 2026-10-31 from `docs/RESULTS_LEDGER.md` (R1–R38), for writing the thesis. Every number below comes from a run whose ledger status is VALID (or CURRENT), unless it is marked otherwise. The ledger stays the master record: it has the full tables, run IDs, file paths, commits and the reasoning behind each entry. **Update this file whenever a new result is logged.**
+
+## 0. How to read this file
+
+**Status labels used here**
+- **QUOTE**: valid in the current environment; can go in the thesis as is.
+- **QUOTE (env-vN)**: valid, but measured in an earlier environment version; quote with that context (e.g. as a methods-development step) or re-measure.
+- **RE-MEASURE**: measured before a simulator bug was fixed; the pattern is informative, the numbers must not be quoted.
+- **PROVISIONAL**: geometry or a model not yet calibrated against the real rig.
+
+**Conventions (state these once in the Methods chapter)**
+- **Trees.** Procedurally generated botanical trees (trunk, scaffolds, laterals, fruit on laterals), rejection-sampled: a layout is rejected if no fruit is within 0.85 m, the home pose collides, or the deposit pose is blocked (R7). Validation trees = reset seeds 9000–9029 (30 trees, 195 reachable fruit). Training trees = seeds 50000+. Test trees 9100–9189 are reserved and have **not** been used yet.
+- **Reachable fruit** = fruit with at least one approach pose that is inside the workspace, IK-feasible and clear of wood (the census). All clearance percentages are per reachable fruit. The census is cached, so every arm of a comparison is scored on exactly the same reachable fruit.
+- **Main metric.** Share of reachable fruit picked within the per-tree time budget, in modelled real-robot seconds (planning time + trajectory time rescaled to the real velocity scaling 0.1 + 4 s grasp/release per pick).
+- **Budget.** Set from the rules only, before any learned result: nearest-first's 80% point. env-v4: 214 s; env-v5: **243 s** (R28). Under perception the same 243 s is kept so the two conditions are compared at one budget (R34).
+- **Statistics.** Paired by tree; 95% percentile bootstrap intervals over trees (20,000 resamples in R24–R34, 10,000 in R37). "Tied" = interval includes 0.
+- **Noise floor.** Re-running the same rule gives a per-tree SD of about 10 points (R28). Two nearly identical networks scored 5.4 points apart (R37). **Differences of about 5 points from one run on 30 trees are not interpretable**; about 90 trees are needed to detect a 5-point effect (R37).
+
+**Environment versions (what changed and why)**
+
+| version | dates | change | why |
+|---|---|---|---|
+| env-v1 | before 2026-10-18 | — | **bug:** laterals in MoveIt at a fixed 0.26 m, in Gazebo 0.15–0.30 m (R20) |
+| env-v3 | 2026-10-18 | laterals at true length; start-rejection retry; health monitor | fixes R20 |
+| env-v4 | 2026-10-19 | + 1 cm clearance around wood in MoveIt | removes most arm–wood contact (R21, R23, R24) |
+| **env-v5** | 2026-10-23 → | + 6 cm post-grasp retreat, executed only if MoveIt validates the whole arm; carry recovery (partial retrace of the approach path, then back-out) | realism (real harvesters back out); first unchecked version failed (R27) |
+| env-v5 + perception | 2026-10-26 → | + global D435i camera model, botanical foliage, contacts with unseen fruit, 0.5 cm fruit clearance; decisions from detected positions only | RQ3 |
+
+Low level throughout: **v3 seed 0, frozen** (`lowlevel_v3_lambda0.0_seed0`).
+
+---
+
+## 1. The simulated task (Methods / Experimental set-up)
+
+| what | result | status | ledger |
+|---|---|---|---|
+| Validation trees | 30 trees, 395 fruit (13.2 per tree), 194–195 reachable (49%), 2–10 reachable per tree (mean 6.5, SD 2.1) | QUOTE | R7 |
+| Reachability by distance from the shoulder (300 trees, geometry) | < 0.60 m: 95% usable; 0.60–0.75: 96%; 0.75–0.90: 94%; 0.90–1.05: 75%; > 1.05: 0% (41% of fruit) | QUOTE | R7 |
+| Layout rejection | 35% of generated layouts rejected (no fruit in reach 131, home collision 39, deposit blocked 17 of 533); 0 fallbacks in 346 trees | QUOTE | R7, R13 |
+| Fruit blocking fruit (300 trees, geometry) | 7.4% of usable fruit fully blocked by other fruit at the start (0.47 per tree; 63% of trees none); 70% partly blocked (35% of their approaches lost) | QUOTE | R12 |
+| Rules are distinct | quickest-first and easiest-first make the same first pick on only 44% of trees; first three picks overlap 63% | QUOTE | R10 |
+| Census repeatability | ±1 fruit on 2 of 30 trees between runs (IK restarts) → census cached from 2026-10-12 | QUOTE | R8 |
+| Cost of a wood clearance margin | 0.5 cm: none measurable; 1 cm: about 1 of 194 fruit and 3% of approach poses | QUOTE (env-v3 census) | R23 |
+
+## 2. Simulator validity (Methods: lessons, threats to validity)
+
+These are diagnostics, not performance claims. They justify the environment versions above and are good material for a "threats to validity" section.
+
+| finding | numbers | ledger |
+|---|---|---|
+| Stale collision objects in MoveIt | plan success 1.00 → 0.63 within 300 steps; fixed by purging the scene; 0.95–0.99 after | R9 |
+| Start-state rejections vary by session (Gazebo settling) | 0.8–19.9% of executions per session; the same model scored 77.6% vs 75.9% across sessions | R20 |
+| **Root cause: lateral length mismatch between MoveIt and Gazebo** | phantom wood / unmodelled wood tips; fixed in env-v3. Every MoveIt result before 2026-10-18 must be re-measured | R20 |
+| Residual arm–tree contact in Gazebo (rigid branches) | forearm against laterals; sustained contact makes the arm shake and cascades rejections on a few trees | R21 |
+| Start states in collision in env-v4 | ~5% of executions in training; mostly gripper vs a neighbouring fruit (72 of 90) | R25 |
+| **An unchecked retreat is unsafe** | first env-v5: 56 vs 72 picks on 12 trees, 3 trees collapse; the wrist (off the tool axis) hit laterals and the basket. Lesson: validate unchecked motions with the full robot geometry | R27 |
+| Stuck arms in env-v5 | self-collisions in folded reaching postures (gripper vs own forearm/upper arm); motivated the partial retrace | R28 |
+
+## 3. RQ1: pose selection (low level)
+
+| result | numbers | status | ledger |
+|---|---|---|---|
+| Learned pose selector vs random feasible pose (nearest-first order, 30 trees) | 97.3% vs 97.8% of reachable fruit; 42.1 vs 43.3 s per pick; paired time per pick −0.84 s (−3.13 to +1.42); **no measurable difference** | **RE-MEASURE** (env-v1) | R1 |
+| Final vs best low-level model | final (step 5,000) not better than best (3,500): picks −0.20 per tree (−0.50 to +0.07) | RE-MEASURE (env-v1) | R2 |
+| Training curve | picks/min flat while exploration fell 0.68 → 0.05 | RE-MEASURE (env-v1) | R3 |
+| Nearest-posture IK goal | plan success 71% → 98%; time per pick 54.4 → 44.5 s (15 trees) | PROVISIONAL (env-v1, pre-purge) | R5 |
+| Planner benchmark | RRTConnect chosen; world frame with fingers horizontal 77% plan success vs 69%; collision-check resolution 0.001 | PROVISIONAL (env-v1) | R11 |
+| **Pose usage in env-v5** (every rule) | robot side (−y) 58–66%, +x 19–25%, −x 13–18%, far side 0–2%; from below 59–67%; pose 11 (robot side, from below) 46–56%. Independent of the order rule | **QUOTE** | R28, R30 |
+| Pose usage under perception | pose 11 25–30% (vs 51%); skip 8–9.5% (vs ~1%) | QUOTE | R34 |
+
+**Gap for the thesis:** RQ1's main comparison (R1) is from env-v1. It needs one re-measurement in env-v5 (learned vs random feasible pose, 30 trees, about 5 h) before it can be quoted.
+
+## 4. RQ2: learned order vs hand-written rules, full knowledge
+
+### 4.1 Rules (the baselines)
+
+**env-v5 (current), R28, 30 validation trees, 195 reachable fruit:**
+
+| rule | within 243 s | vs nearest (95%) | no limit | failed options | s per pick |
+|---|---|---|---|---|---|
+| **nearest-first** | **80.5%** | — | 96.0% | 8.8% | 42.9 |
+| quickest | 79.8% | −0.7 (−3.3 to +2.2) | 97.3% | 8.3% | 44.0 |
+| easiest | 76.9% | −3.6 (−8.4 to +1.0) | 94.5% | 7.1% | 44.8 |
+| lam0.5 | 81.0% | +0.5 (−3.3 to +4.3) | 96.9% | 7.4% | 43.2 |
+| lam1.0 | 78.5% | −1.9 (−7.9 to +2.3) | 93.6% | 11.7% | 44.1 |
+| keystone | 80.2% | −0.2 (−3.6 to +3.2) | 97.4% | 6.4% | 43.6 |
+| random | 73.8% | **−6.7 (−13.3 to −0.6)** | 95.0% | 12.0% | 45.4 |
+
+- Every sensible rule ties nearest-first; only random is significantly worse. Order changes **when** fruit are picked, not how many: with no time limit every rule clears 94–97%.
+- The same ranking held in env-v3 (R22: nearest 80.0%, random −5.9) and env-v4 (R24: nearest 78.8%, easiest −4.3 and random −5.6 significant). **QUOTE** (R28); R22/R24 as robustness across environment versions.
+- **Cost of the retreat** (env-v5 − env-v4 at 214 s, paired): nearest −4.4 (−7.1 to −2.0); about +1.9 s per pick; 0 to −7 fruit of 195 with no limit. Accepted for real-robot realism. **QUOTE** (R28).
+- **Health:** retreat executed on 88% of carries, skipped as unsafe 6%, no straight path 6%; carries 1,294 ok / 7 failed. **QUOTE** (R28).
+
+### 4.2 Learned sequencers
+
+| model | environment | training | vs nearest-first (95%) | status | ledger |
+|---|---|---|---|---|---|
+| v5 best (from scratch) | env-v3 eval (trained env-v1) | 3,000 dec. | −3.9 (−7.4 to −0.5) | QUOTE (env-v3), one seed | R22 |
+| v6r best (residual nearest-first prior) | env-v3 eval | 3,000 dec. | +0.5 (−2.4 to +3.6); **beats v5 best by +4.5 (+1.4 to +7.6)** | QUOTE (env-v3), one seed | R22 |
+| v7i (imitation start), 7 snapshots | env-v4 | 2,500 dec. | −2.1 to +1.8 at every snapshot; end +1.8 (−0.9 to +4.6) | QUOTE (env-v4), one seed | R26 |
+| v7 (from scratch), 6 snapshots | env-v4 | 2,500 dec. | starts below (−6.2 at 1,000), −0.7 at 2,000; end −2.4 (−6.3 to +1.4) | QUOTE (env-v4), one seed | R26 |
+| v7i − v7 (imitation vs scratch) | env-v4 | | end of training **+4.3 (+1.6 to +7.2)**, robust to fault trees | QUOTE (env-v4) | R26 |
+| **v8i best (= snapshot 1,250)** | **env-v5** | 2,500 dec. | **81.1%, +0.6 (−4.0 to +4.8)** | **QUOTE**, one seed | R30 |
+| v8i end of training | env-v5 | | 78.3%, −2.2 (−6.1 to +1.5) | QUOTE, one seed | R30 |
+
+- **v8i training diagnostics** (R29): pretraining agreement with nearest-first 0.25 → 0.99 on 841 demonstrations; training reward 38.8 → 40.9 per tree; failed options 6.0%; 47 failed carries, partial retrace rescued 60%; failed recoveries in 4% of episodes.
+- **Finding for RQ2:** across three environment versions, no learned sequencer beats nearest-first; the imitation start matches it, from scratch catches up. **QUOTE**, one seed per method.
+
+## 5. RQ3: perception (global camera)
+
+### 5.1 Camera placement (geometry, botanical foliage model)
+
+| result | numbers | status | ledger |
+|---|---|---|---|
+| Camera in front of the robot, on its y-axis | 21–42% of reachable fruit detected (the reachable canopy is overhead); worse for a shorter tree (13% at 0.7× height) | PROVISIONAL | R31 |
+| Behind the robot, tilt only | 69–71% (0, −0.5 to −0.9), tilt 25–30° | PROVISIONAL | R31 |
+| **Adopted mount** (−0.57, −0.19, 0.07), tilt 35°, pan −30°, 16:9 | **75.8%** (72.4% for a 15% shorter tree); best position found | PROVISIONAL | R32 |
+| Field of view matters more than distance | with 848 × 480 (69.4°) the camera can come to ~0.6 m and match a 1 m mount | PROVISIONAL | R18 |
+| Arm occlusion | about 1–2 points | PROVISIONAL | R31 |
+
+PROVISIONAL because the foliage density and the detection curve are not yet calibrated against the real rig.
+
+### 5.2 Rules under perception (R34, the RQ3 baselines)
+
+| rule | within 243 s | vs nearest (95%) | full knowledge (R28) | perception − full (95%) | no limit | failed options |
+|---|---|---|---|---|---|---|
+| **nearest-first** | **51.0%** | — | 80.5% | **−29.5 (−38.0 to −21.8)** | 58.7% | 26.0% |
+| quickest | 46.5% | −4.5 (−9.8 to +0.6) | 79.8% | −33.4 | 56.6% | 32.3% |
+| easiest | 49.1% | −1.9 (−7.5 to +3.6) | 76.9% | −27.8 | 59.0% | 22.4% |
+| lam0.5 | 48.3% | −2.7 (−8.6 to +2.7) | 81.0% | −32.7 | 59.6% | 24.2% |
+| lam1.0 | 51.8% | +0.8 (−4.0 to +5.8) | 78.5% | −26.8 | 60.4% | 25.9% |
+| keystone | 53.7% | +2.7 (−1.7 to +7.0) | 80.2% | −26.6 | 60.0% | 27.0% |
+| random | 52.3% | +1.3 (−4.5 to +7.5) | 73.8% | −21.5 | 59.2% | 25.0% |
+
+- **Perception costs 21–33 points** for every rule. 66% of all fruit detected at the first look; 76% of reachable fruit ever detected (24% never); 0 misses. **QUOTE.**
+- **No rule beats nearest-first, and random ties it.** **QUOTE.**
+- Failures: plan_fail 16–23% of options (vs 6–9% with full knowledge), 2.3–3.5 contacts with unseen fruit per tree, low-level skips 8–9% (vs ~1%). **QUOTE.**
+- Removing the truth leak (R33 → R34) changed nothing measurable (nearest +0.3, −4.8 to +5.7). **QUOTE** (as a methods note).
+
+### 5.3 Learned sequencer under perception (v8ip)
+
+| item | numbers | status | ledger |
+|---|---|---|---|
+| Demonstrations | 706 nearest-first decisions on 150 training trees; reward 0.63× full knowledge (lower on 129 of 150 trees, Wilcoxon p = 3e-20), same ratio as on the validation trees (51.0/80.5) | QUOTE (data) | R35 |
+| Training | pretraining agreement 0.35 → 0.99; reward 23.2 → 25.3 → 23.8 per tree (nearest demos 27.0); failed options 23%; failed recoveries 1.4% of episodes | QUOTE (diagnostics) | R36 |
+| **v8ip best (= snapshot 2,500)** | 46.3%, −4.7 (−11.3 to +1.3) | QUOTE, one seed | R37 |
+| **v8ip end of training** | **51.7%, +0.7 (−5.1 to +6.5)** | QUOTE, one seed | R37 |
+| v8ip snapshot 1,250 | 49.5%, −1.4 (−5.5 to +2.5) | QUOTE, one seed | R37 |
+
+- **Finding for RQ3 (one seed):** the learned sequencer ties nearest-first under perception, as every rule (and random) does.
+
+## 6. Why learned = nearest-first (analysis; Discussion chapter)
+
+From R38 (offline, saved models on the demonstration states), R37 and R28:
+
+1. **The imitation start anchors the policy.** After 2,500 RL decisions, the imitation-started sequencers still choose nearest-first's fruit on **97–99%** of its states (v8i 98–99%, v8ip 97–98%), with a large Q gap (median 7–9 reward units) held by the DQfD margin loss. The from-scratch v7 agrees only **67%** and still does not beat nearest-first. **QUOTE.**
+2. **With a basket return after every pick, the order has little room to matter.** Every attempt starts and ends at the basket (star topology), so a fruit's cost hardly depends on when it is picked; the order only decides which picks fit in the budget, where shortest-first (≈ nearest-first) is optimal for independent fruit. Fruit hardly interact (0.07–0.10 fruit per tree become reachable by removing another; 7.4% fully blocked at the start, R12). **QUOTE.**
+3. **Ceiling from the data.** No order can pick more within the budget than with unlimited time. Full knowledge: 80.5% vs 96.0%; observed spread random −6.7, every sensible rule within ±1. Perception: 51.0% vs 58.7% (best arm 61.2%): at most about +8–10 points; observed spread ≈ 0. Under perception the robot runs out of known fruit before it runs out of time. **QUOTE.**
+4. **Noise floor.** v8ip best and end-of-training differ by 0.4% in their weights (relative L2) but score 5.4 points apart (−13.6 to +2.3; per-tree SD 22). Paired-difference SD ≈ 17 points per tree → ~90 trees to detect 5 points, ~250 for 3 points at 80% power. **QUOTE.**
+
+**Consequence (motivates the fruit-to-fruit condition and the wrist camera):** a learner can only gain where fruit interact, where there is travel between fruit, or where actions change what the robot sees.
+
+## 7. In progress / not yet measured
+
+| item | state | where |
+|---|---|---|
+| v8if: imitation start WITHOUT the margin loss (tests finding 6.1) | training since 2026-10-31 18:29; agreement 99.0% → 98.7% at 250 decisions, top-2 Q gap 19.1 → 14.8 | OPEN_ITEMS; ledger R39 when evaluated |
+| Fruit-to-fruit ("direct") condition, rules incl. a TSP baseline, then learned | code implemented 2026-10-31, not yet run | `docs/FRUIT_TO_FRUIT_PLAN.md` |
+| Seeds 1–2 for v8i / v8ip | not run | — |
+| Test trees 9100–9189 (final claims) | not run | — |
+| RQ1 re-measurement in env-v5 | not run | §3 |
+| RQ4 real robot (approach-only first) | rig documented, calibration pending | `docs/RIG_SETUP.md` |
+| Wrist camera | final thesis | — |
+
+## 8. Excluded results (do not quote; listed so they are not picked up by mistake)
+
+| result | reason | ledger |
+|---|---|---|
+| R14 (rules), R17 (v5), R19 (v6r) | measured with the lateral bug; superseded by R22 | R20 |
+| R13 | observation only; cause found (R20) | R13 |
+| R27 | first env-v5 with an unchecked retreat (invalid environment); keep only as the safety lesson | R27 |
+| R33 | perception rules with a truth leak; superseded by R34 | R33 |
+| R15, R16 | camera studies at the old mount / uncalibrated foliage; superseded by R18, R31, R32 | — |
+| Low-level baseline 65.5% (September), hierarchical "null result" ~67% (September), low-level v2 seed 0, every full-tree learning result before 2026-10-11 | stale fruit in MoveIt, workspace box, deposit IK bug, random IK branches | ledger "INVALID" |
+| Smoke runs (high level, perception) | plumbing only | ledger |
+
+## 9. Figures available
+
+| figure | shows | script |
+|---|---|---|
+| `docs/presentations/snapshot_curve.png` | v7i / v7 snapshots vs nearest-first (R26) | `orange_rl/analyze_eval_v4.py` |
+| `docs/presentations/planner_comparison.png` | OMPL planners (R11, PROVISIONAL) | `docs/presentations/make_planner_figure.py` |
+| `docs/presentations/pose_figure.png`, `spaces_figure.png`, `deepsets_figure.png`, `pipeline_diagram.png` | method figures | `docs/presentations/make_*.py` |
+| `docs/contribution_block_diagram.png` | contribution diagram | `docs/make_contribution_diagram.py` |
+| `docs/fig_rule_comparison.png` | rule comparison (check which run it was drawn from before using it) | — |
+
+Results figures still to make for the thesis: rules vs learned within the budget, full knowledge vs perception (R28/R30/R34/R37); clearance-over-time curves; the agreement/anchor plot (R38); basket vs direct once measured.
