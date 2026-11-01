@@ -1,6 +1,6 @@
 # Thesis results (consolidated, valid runs only)
 
-Compiled 2026-10-31 from `docs/RESULTS_LEDGER.md` (R1–R38), for writing the thesis. Every number below comes from a run whose ledger status is VALID (or CURRENT), unless it is marked otherwise. The ledger stays the master record: it has the full tables, run IDs, file paths, commits and the reasoning behind each entry. **Update this file whenever a new result is logged.**
+Compiled 2026-10-31 from `docs/RESULTS_LEDGER.md` (R1–R39), for writing the thesis. Every number below comes from a run whose ledger status is VALID (or CURRENT), unless it is marked otherwise. The ledger stays the master record: it has the full tables, run IDs, file paths, commits and the reasoning behind each entry. **Update this file whenever a new result is logged.**
 
 ## 0. How to read this file
 
@@ -158,7 +158,8 @@ From R38 (offline, saved models on the demonstration states), R37 and R28:
 1. **The imitation start anchors the policy.** After 2,500 RL decisions, the imitation-started sequencers still choose nearest-first's fruit on **97–99%** of its states (v8i 98–99%, v8ip 97–98%), with a large Q gap (median 7–9 reward units) held by the DQfD margin loss. The from-scratch v7 agrees only **67%** and still does not beat nearest-first. **QUOTE.**
 2. **With a basket return after every pick, the order has little room to matter.** Every attempt starts and ends at the basket (star topology), so a fruit's cost hardly depends on when it is picked; the order only decides which picks fit in the budget, where shortest-first (≈ nearest-first) is optimal for independent fruit. Fruit hardly interact (0.07–0.10 fruit per tree become reachable by removing another; 7.4% fully blocked at the start, R12). **QUOTE.**
 3. **Ceiling from the data.** No order can pick more within the budget than with unlimited time. Full knowledge: 80.5% vs 96.0%; observed spread random −6.7, every sensible rule within ±1. Perception: 51.0% vs 58.7% (best arm 61.2%): at most about +8–10 points; observed spread ≈ 0. Under perception the robot runs out of known fruit before it runs out of time. **QUOTE.**
-4. **Noise floor.** v8ip best and end-of-training differ by 0.4% in their weights (relative L2) but score 5.4 points apart (−13.6 to +2.3; per-tree SD 22). Paired-difference SD ≈ 17 points per tree → ~90 trees to detect 5 points, ~250 for 3 points at 80% power. **QUOTE.**
+4. **The anchor is the margin, confirmed (R39).** v8if (same imitation start, fine-tuning WITHOUT the margin) leaves nearest-first steadily: agreement 99.0% → 91.3% at 1,250 decisions → **70.9%** at the end (66.5% on states with more than one choice), median top-2 Q gap 19.1 → **0.75**, close to the from-scratch v7. With the margin (v8i) agreement never fell below 97.6%. Training reward, picks and failed options are the same as v8i throughout (e.g. last 500 decisions 41.5 vs 40.9 reward per tree): the freed learner finds a different order but not a better training score, and its near-flat Q values say it sees many targets as about equally good, as finding 2 predicts. **QUOTE (training + offline, one seed); validation score pending.**
+5. **Noise floor.** v8ip best and end-of-training differ by 0.4% in their weights (relative L2) but score 5.4 points apart (−13.6 to +2.3; per-tree SD 22). Paired-difference SD ≈ 17 points per tree → ~90 trees to detect 5 points, ~250 for 3 points at 80% power. **QUOTE.**
 
 **Consequence (motivates the fruit-to-fruit condition and the wrist camera):** a learner can only gain where fruit interact, where there is travel between fruit, or where actions change what the robot sees.
 
@@ -166,7 +167,7 @@ From R38 (offline, saved models on the demonstration states), R37 and R28:
 
 | item | state | where |
 |---|---|---|
-| v8if: imitation start WITHOUT the margin loss (tests finding 6.1) | training since 2026-10-31 18:29; agreement 99.0% → 98.7% at 250 decisions, top-2 Q gap 19.1 → 14.8 | OPEN_ITEMS; ledger R39 when evaluated |
+| v8if evaluation on the validation trees (best = snapshot 1,250, end of training, snapshot 1,750) | training finished 2026-11-01 05:09; anchor result logged (R39, §6.4); prediction fixed: tie with nearest-first | ledger R39 |
 | Fruit-to-fruit ("direct") condition, rules incl. a TSP baseline, then learned | code implemented 2026-10-31, not yet run | `docs/FRUIT_TO_FRUIT_PLAN.md` |
 | Seeds 1–2 for v8i / v8ip | not run | — |
 | Test trees 9100–9189 (final claims) | not run | — |
@@ -196,4 +197,4 @@ From R38 (offline, saved models on the demonstration states), R37 and R28:
 | `docs/contribution_block_diagram.png` | contribution diagram | `docs/make_contribution_diagram.py` |
 | `docs/fig_rule_comparison.png` | rule comparison (check which run it was drawn from before using it) | — |
 
-Results figures still to make for the thesis: rules vs learned within the budget, full knowledge vs perception (R28/R30/R34/R37); clearance-over-time curves; the agreement/anchor plot (R38); basket vs direct once measured.
+Results figures still to make for the thesis: rules vs learned within the budget, full knowledge vs perception (R28/R30/R34/R37); clearance-over-time curves; the agreement/anchor plot (R38 + R39 curve: v8i vs v8if over training); basket vs direct once measured.

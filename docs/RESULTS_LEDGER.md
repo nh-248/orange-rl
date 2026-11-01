@@ -65,6 +65,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R36 | 2026-10-28 | env-v5 + perception (no truth leak) | VALID (training diagnostics, one seed) | v8ip seed 0 training; `tb_hier_v8ip/`, `supervise/train_v8ip_s0/` |
 | R37 | 2026-10-28 | env-v5 + perception (no truth leak) | VALID (one seed) | v8ip seed 0 on validation trees vs the R34 rules; `experiment_results/eval_v5_perception/`, `supervise/eval_v8ip_s0/` |
 | R38 | 2026-10-31 | offline (saved models + demo states) | VALID (diagnostic) | learned sequencers' agreement with nearest-first; order headroom from R28/R34 |
+| R39 | 2026-11-01 | env-v5, full knowledge (training) + offline | VALID (training + diagnostic, one seed); evaluation PENDING | v8if (imitation start, NO margin in fine-tuning): agreement curve + training metrics vs v8i; `supervise/train_v8if_s0/`, `tb_hier_v8if/` |
 | **R24** | **2026-10-19** | **env-v4 (final)** | **CURRENT: the rules baseline for all v7 comparisons** | `experiment_results/eval_v4/` |
 | R24 | Rules in the FINAL environment (env-v4, 1 cm wood margin): nearest-first 78.8%, still the best rule; only easiest and random clearly worse; contact artefact almost gone except under random | VALID, one run per rule |
 | R25 | Remaining artefact in env-v4: start states in collision, mostly the gripper overlapping a fruit (72 of 90) or the scaffold margin (13), in about 5% of executions during demo top-up + v7i training | VALID (diagnostic, in progress) |
@@ -81,6 +82,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R36 | v8ip seed 0 training under perception (training trees, with exploration): pretraining agreement 0.35 → 0.99 on 706 demos; reward per tree 23.2 → 25.3 (decisions 1,000–1,500) → 23.8 at the end (nearest-first demos on the same trees: 27.0, no exploration); failed options 23% (v8i 6%); 18 failed carries, partial retrace rescued 10, 8 failed recoveries = 1.4% of ~570 episodes (v8i 4.2%), under the 2% rule; low-level skip 10.6% of options (v8i 0.7%) | VALID (training diagnostics) |
 | R37 | v8ip seed 0 (perception) vs nearest-first on validation trees at 243 s: best (= snapshot 2,500) 46.3%, −4.7 (−11.3 to +1.3); end of training 51.7%, +0.7 (−5.1 to +6.5); snapshot 1,250 49.5%, −1.4 (−5.5 to +2.5); all tied, like every rule incl. random (R34). Best and end-of-training weights differ by 0.4% (relative L2) yet score 5.4 points apart (per-tree SD 22): single-run differences of about 5 points are evaluation noise | VALID (one seed) |
 | R38 | Why learned = nearest-first: (1) the imitation-started models ARE nearest-first: they pick nearest-first's target on 97–99% of demo states (v8i 98–99%, v8ip 97–98%, after 2,500 RL decisions; 99% right after pretraining), with large Q gaps (median 7–9) from the DQfD margin; the scratch model v7 agrees only 67% and still does not beat nearest (R26). (2) The order has little room: it only decides which picks land inside the budget. Perception: nearest 51.0% within 243 s vs 58.7% with no limit (best arm 61.2%) → ceiling about +8–10 points; random ties. Full knowledge: 80.5% vs 96.0%; random −6.7, every sensible rule within ±1 | VALID (diagnostic) |
+| R39 | Anchor test (v8if = imitation start, fine-tuning WITHOUT the DQfD margin): agreement with nearest-first falls from 99.0% (after pretraining) to 91.3% at 1,250 decisions and 70.9% at the end (66.5% on states with > 1 choice), median top-2 Q gap 19.1 → 0.75 — close to the from-scratch v7 (67%, 0.41). With the margin (v8i) agreement never fell below 97.6%. Training reward and failed options are the same as v8i (last 500 decisions: 41.5 vs 40.9 reward per tree, 6.1% vs 4.8% failed). So the margin is what held the copy; once freed, the policy drifts to near-flat Q values without a better training score (consistent with R38 finding 2). Validation score PENDING | VALID (one seed); eval PENDING |
 
 **Rule from now on:** every entry states its measurement date, environment version, result folder and code commit. Each evaluation writes to its own folder (`experiment_results/eval_v<N>[_perception|_smoke]/`), never over an older one.
 
@@ -444,6 +446,47 @@ Share of reachable fruit, in %: seen / partly visible / hidden / out of view; th
 - 25 trees, 0 fallbacks; carries 111 ok / 1 failed.
 - All seven rules cleared 100% of reachable fruit with unlimited time.
 - Clearance within the calibrated 158 s ranged 58–81% across rules; on 14 fruit this is not interpretable.
+
+## R39. Anchor test: v8if, imitation start without the margin in fine-tuning (training + offline)
+
+**Status: VALID (training metrics and offline diagnostic, one seed). Validation-tree evaluation PENDING.** Run `train_v8if_s0`, 2026-10-31 18:29 → 2026-11-01 05:09 (302.7 min of training, 2 attempts: one GazeboLinkLost at 00:05, resumed from the 1,250 checkpoint as designed). Command: `run_hier_experiments.py --imitation --free-finetune --seeds 0 --steps 2500`. Same pretraining as v8i (841 nearest-first demos, 6,000 DQfD steps, agreement 0.25 → 0.99); then plain `SequencerDDQN` (Double DQN + SMDP, no margin term), demos kept in replay as ordinary transitions. Everything else as v8i (R30).
+
+**Agreement with nearest-first** (R38 method: masked greedy choice on the 841 states of `demos_nearest_v8.npz`; "> 1" = the 87% of states with more than one legal target; gap = median Q(top-1) − Q(top-2) on those states):
+
+| decisions | v8if agreement | v8if (> 1) | v8if gap | v8i agreement (with margin) | v8i gap |
+|---|---|---|---|---|---|
+| 0 (after pretraining) | 99.0% | 98.9% | 19.1 | 99.0% | 19.1 |
+| 250 | 98.7% | 98.5% | 14.8 | 98.6% | 13.9 |
+| 500 | 96.9% | 96.4% | 10.9 | 98.1% | 13.6 |
+| 750 | 97.7% | 97.4% | 7.4 | 98.6% | 11.0 |
+| 1,000 | 96.7% | 96.2% | 3.9 | 98.8% | 10.3 |
+| 1,250 (= v8if "best") | 91.3% | 90.0% | 2.45 | 99.2% | 8.6 |
+| 1,500 | 82.9% | 80.3% | 1.46 | 97.6% | 8.8 |
+| 1,750 | 77.3% | 73.9% | 1.01 | 98.5% | 8.7 |
+| 2,000 | 85.6% | 83.4% | 1.45 | 98.3% | 8.4 |
+| 2,250 | 85.9% | 83.7% | 1.29 | 98.6% | 8.4 |
+| 2,500 | 76.8% | 73.3% | 0.84 | 98.6% | 7.0 |
+| end of training | 70.9% | 66.5% | 0.75 | 98.3% | 7.3 |
+| (v7, from scratch, env-v4, R38) | 67–68% | 62–63% | 0.41–0.44 | | |
+
+**Training metrics** (TensorBoard, mean of the logged 100-episode rolling values per bin; v8if / v8i):
+
+| decisions | reward per tree | picks per tree | failed options | tree time (s) |
+|---|---|---|---|---|
+| 0–500 | 39.3 / 38.8 | 4.96 / 4.92 | 4.4% / 4.6% | 223 / 223 |
+| 500–1,000 | 40.5 / 39.9 | 5.22 / 5.16 | 5.2% / 5.0% | 224 / 226 |
+| 1,000–1,500 | 42.1 / 42.1 | 5.15 / 5.16 | 4.9% / 4.8% | 221 / 225 |
+| 1,500–2,000 | 40.4 / 41.6 | 5.09 / 5.14 | 4.6% / 11.1% | 221 / 225 |
+| 2,000–2,500 | 41.5 / 40.9 | 5.19 / 5.25 | 6.1% / 4.8% | 229 / 232 |
+
+(The training trees are random draws and ε = 0.05 after 750 decisions, so these are noisy; they are not paired comparisons.)
+
+- **Finding 1 — the margin was the anchor (R38 finding 1 confirmed).** Without the margin the policy leaves nearest-first steadily: agreement 99% → 71%, Q gap 19 → 0.75. With the margin (v8i) agreement stays at 98–99% with a gap of about 7–9 for the whole run. The departure starts once ε has reached its floor (about 750 decisions) and the gap has closed below about 4.
+- **Finding 2 — the freed policy finds no better training score.** Reward, picks and failed options are the same as v8i throughout. The Q values become nearly flat between the top candidates (gap 0.75 reward units, under a tenth of a pick), i.e. the learner judges many targets as about equally good. This is what R38 finding 2 predicts for the basket (star) topology: the order hardly changes the outcome, so RL has no signal to prefer any rule.
+- **Near-ties make the greedy choice unstable.** Snapshot 2,500 and the end-of-training model are a few gradient steps apart, yet agree with nearest-first on 76.8% vs 70.9% of states; 2,000/2,250 rise back to 86%. With gaps below one reward unit, small weight changes flip many choices.
+- **Which models to evaluate.** "Best" (chosen by training reward) is snapshot 1,250 (identical weights; 91% agreement). The evaluation runs best + end of training (71%) automatically; add snapshot 1,750 (77%) as the third model (not 1,250, which would repeat "best").
+- **Prediction, fixed before the evaluation:** a tie with nearest-first on the 30 validation trees (all differences inside the ±5-point noise floor, R37). If v8if is ≥ 5 points better than nearest at 243 s on the mean of its 3 models, that would contradict R38 finding 2 and is followed up; otherwise the result supports "the order has little headroom under the basket topology", and the fruit-to-fruit condition (docs/FRUIT_TO_FRUIT_PLAN.md) is the test of whether headroom appears with travel. Per the D3 rule in that plan, free fine-tuning is used for the direct condition if v8if is at least as good as v8i.
+- Sources: `experiment_results/hier_v8if_*`, `tb_hier_v8if/`, `supervise/train_v8if_s0/`; offline script logic as R38 (`imitation.agreement` + top-2 gap).
 
 ## R38. Why the learned sequencers tie with nearest-first (offline diagnostic)
 
