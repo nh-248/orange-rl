@@ -104,9 +104,11 @@ These are diagnostics, not performance claims. They justify the environment vers
 | v7i − v7 (imitation vs scratch) | env-v4 | | end of training **+4.3 (+1.6 to +7.2)**, robust to fault trees | QUOTE (env-v4) | R26 |
 | **v8i best (= snapshot 1,250)** | **env-v5** | 2,500 dec. | **81.1%, +0.6 (−4.0 to +4.8)** | **QUOTE**, one seed | R30 |
 | v8i end of training | env-v5 | | 78.3%, −2.2 (−6.1 to +1.5) | QUOTE, one seed | R30 |
+| v8if (imitation start, fine-tuning WITHOUT the margin), best / snapshot 1,750 / end | env-v5 | 2,500 dec. | 79.3%, −1.2 (−6.7 to +3.6) / 80.0%, −0.5 (−4.2 to +3.2) / 79.0%, −1.4 (−5.7 to +2.3); **mean of 3 −1.0 (−4.7 to +2.3)** | QUOTE, one seed | R39 |
+| v8if − v8i (no margin vs margin) | env-v5 | | −0.3 (−2.6 to +2.1) | QUOTE, one seed | R39 |
 
 - **v8i training diagnostics** (R29): pretraining agreement with nearest-first 0.25 → 0.99 on 841 demonstrations; training reward 38.8 → 40.9 per tree; failed options 6.0%; 47 failed carries, partial retrace rescued 60%; failed recoveries in 4% of episodes.
-- **Finding for RQ2:** across three environment versions, no learned sequencer beats nearest-first; the imitation start matches it, from scratch catches up. **QUOTE**, one seed per method.
+- **Finding for RQ2:** across three environment versions, no learned sequencer beats nearest-first; the imitation start matches it, from scratch catches up. **QUOTE**, one seed per method. Removing the margin (v8if) changes the policy (71–91% agreement with nearest-first) but not the score (R39).
 
 ## 5. RQ3: perception (global camera)
 
@@ -158,7 +160,7 @@ From R38 (offline, saved models on the demonstration states), R37 and R28:
 1. **The imitation start anchors the policy.** After 2,500 RL decisions, the imitation-started sequencers still choose nearest-first's fruit on **97–99%** of its states (v8i 98–99%, v8ip 97–98%), with a large Q gap (median 7–9 reward units) held by the DQfD margin loss. The from-scratch v7 agrees only **67%** and still does not beat nearest-first. **QUOTE.**
 2. **With a basket return after every pick, the order has little room to matter.** Every attempt starts and ends at the basket (star topology), so a fruit's cost hardly depends on when it is picked; the order only decides which picks fit in the budget, where shortest-first (≈ nearest-first) is optimal for independent fruit. Fruit hardly interact (0.07–0.10 fruit per tree become reachable by removing another; 7.4% fully blocked at the start, R12). **QUOTE.**
 3. **Ceiling from the data.** No order can pick more within the budget than with unlimited time. Full knowledge: 80.5% vs 96.0%; observed spread random −6.7, every sensible rule within ±1. Perception: 51.0% vs 58.7% (best arm 61.2%): at most about +8–10 points; observed spread ≈ 0. Under perception the robot runs out of known fruit before it runs out of time. **QUOTE.**
-4. **The anchor is the margin, confirmed (R39).** v8if (same imitation start, fine-tuning WITHOUT the margin) leaves nearest-first steadily: agreement 99.0% → 91.3% at 1,250 decisions → **70.9%** at the end (66.5% on states with more than one choice), median top-2 Q gap 19.1 → **0.75**, close to the from-scratch v7. With the margin (v8i) agreement never fell below 97.6%. Training reward, picks and failed options are the same as v8i throughout (e.g. last 500 decisions 41.5 vs 40.9 reward per tree): the freed learner finds a different order but not a better training score, and its near-flat Q values say it sees many targets as about equally good, as finding 2 predicts. **QUOTE (training + offline, one seed); validation score pending.**
+4. **The anchor is the margin, confirmed (R39).** v8if (same imitation start, fine-tuning WITHOUT the margin) leaves nearest-first steadily: agreement 99.0% → 91.3% at 1,250 decisions → **70.9%** at the end (66.5% on states with more than one choice), median top-2 Q gap 19.1 → **0.75**, close to the from-scratch v7. With the margin (v8i) agreement never fell below 97.6%. Training reward, picks and failed options are the same as v8i throughout (e.g. last 500 decisions 41.5 vs 40.9 reward per tree): the freed learner finds a different order but not a better training score, and its near-flat Q values say it sees many targets as about equally good, as finding 2 predicts. On the 30 validation trees it **ties** nearest-first (mean of 3 models −1.0, −4.7 to +2.3) and v8i (−0.3, −2.6 to +2.1): **a different policy, the same score.** So the ties are not only an artefact of the anchor; under the basket topology many orders are about equally good (supports point 2). **QUOTE, one seed.**
 5. **Noise floor.** v8ip best and end-of-training differ by 0.4% in their weights (relative L2) but score 5.4 points apart (−13.6 to +2.3; per-tree SD 22). Paired-difference SD ≈ 17 points per tree → ~90 trees to detect 5 points, ~250 for 3 points at 80% power. **QUOTE.**
 
 **Consequence (motivates the fruit-to-fruit condition and the wrist camera):** a learner can only gain where fruit interact, where there is travel between fruit, or where actions change what the robot sees.
@@ -167,7 +169,6 @@ From R38 (offline, saved models on the demonstration states), R37 and R28:
 
 | item | state | where |
 |---|---|---|
-| v8if evaluation on the validation trees (best = snapshot 1,250, end of training, snapshot 1,750) | training finished 2026-11-01 05:09; anchor result logged (R39, §6.4); prediction fixed: tie with nearest-first | ledger R39 |
 | Fruit-to-fruit ("direct") condition, rules incl. a TSP baseline, then learned | code implemented 2026-10-31, not yet run | `docs/FRUIT_TO_FRUIT_PLAN.md` |
 | Seeds 1–2 for v8i / v8ip | not run | — |
 | Test trees 9100–9189 (final claims) | not run | — |
