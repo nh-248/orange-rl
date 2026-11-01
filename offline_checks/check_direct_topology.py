@@ -103,6 +103,42 @@ show("evaluator: own folder/files (_direct), SHARED census cache, topology in ME
      and "if DIRECT:   # only when direct" in ev
      and ev.index("('random', lambda e, o, m: _random_order(e, m, rng))") < ev.index("arms += [('tsp'"))
 
+# ── the two topologies are never mixed (user, 2026-11-01) ──
+import json, tempfile, re as _re
+def _fn(src, name):
+    """Source of one top-level function of the evaluator, exec'd alone (no ROS import)."""
+    return _re.search(r"^def %s\(.*?(?=^\S)" % name, src, _re.S | _re.M).group(0)
+g = {}
+exec(_fn(ev, "_model_topology"), g)
+mt = g["_model_topology"]
+show("model topology from its name: v8if/v8i/v8ip/v7i/v6r/v5ctrl = basket; v8d/v8ifd/v8idp/smoked = direct",
+     all(mt(p) == "basket" for p in ("hier_v8if", "hier_v8i", "hier_v8ip", "hier_v7i", "hier_v6r", "hier_v5ctrl", "hier_smoke"))
+     and all(mt(p) == "direct" for p in ("hier_v8d", "hier_v8ifd", "hier_v8idp", "hier_smoked"))
+     and mt("lowlevel_v3_lambda0.0") is None)
+def refused(args):
+    out = subprocess.run([sys.executable, SRC + "run_hier_eval_only.py"] + args, capture_output=True, text=True,
+                         env={**os.environ, "PYTHONPATH": "/home/eue/agri_ws/src/orange_rl:" + os.environ.get("PYTHONPATH", "")},
+                         timeout=120)
+    return "[topology]" in out.stdout + out.stderr and out.returncode != 0
+# only the REFUSED combinations are run (they stop at import, before any simulator call)
+show("evaluator refuses a basket model under --direct, a direct model under basket, and a cross "
+     "--also, before touching the simulator",
+     refused(["--direct", "--models", "hier_v8if"]) and refused(["--models", "hier_v8ifd"])
+     and refused(["--direct", "--also", "hier_v8i"]))
+show("--cross-topology is the only override, and is opt-in", "'--cross-topology' not in sys.argv" in ev)
+for cond, stored, expect in (("basket", None, True), ("basket", "direct", False),
+                             ("direct", "direct", True), ("direct", None, False)):
+    with tempfile.TemporaryDirectory() as td:
+        meta = {"low_level": "ll.zip", "eval_version": 5}
+        saved = dict(meta, **({"topology": stored} if stored else {}))
+        p = os.path.join(td, "partial.json")
+        json.dump({"meta": saved, "arms": {"nearest": {"curves": [1, 2]}}}, open(p, "w"))
+        cur = dict(meta, **({"topology": "direct"} if cond == "direct" else {}))
+        g = dict(json=json, os=os, sys=types.SimpleNamespace(argv=["x"]), PARTIAL=p, META=cur, CONDITION=cond)
+        exec(_fn(ev, "load_partial"), g)
+        got = g["load_partial"]() != {}
+    show(f"saved records: {cond} run, file topology {stored or 'absent (= basket)'} -> reused {got}", got == expect)
+
 # ── tsp baseline ──
 from orange_rl.run_hier_experiments import _open_tsp_order, _tsp_first, _quickest_first
 rng = np.random.default_rng(0)

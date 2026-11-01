@@ -13,6 +13,7 @@ Every significant result and comparison, with its statistics, for the thesis wri
 - **From 2026-10-14 (user decision after R17):** trees 9000–9029 are VALIDATION trees, used to choose between methods. Final thesis claims use 90 fresh TEST trees (reset seeds 9100–9189), which are run only once the methods are frozen.
 - Intervals are 95% percentile bootstrap intervals over trees (20,000 resamples) unless stated.
 - All simulation results so far use GROUND-TRUTH scene knowledge (perfect sensor).
+- **Two task conditions (user, 2026-11-01: never conflate them; both are in the thesis).** **R1–R39 are all the BASKET condition** (carry to the deposit pose after every pick). From R40, every entry states its condition in its heading and status: **[basket]** or **[direct]** (fruit to fruit, `--direct`, docs/FRUIT_TO_FRUIT_PLAN.md). Direct results live in `eval_v5_direct*/` and `hier_v*d*` models; a basket–direct comparison is its own entry, paired by tree.
 - **2026-10-18: every MoveIt-based result before evaluation v3 used a planning scene with wrong lateral lengths (R20).** Re-measure with v3 before quoting absolute numbers.
 
 Result files are in `~/agri_ws/experiment_results/`.

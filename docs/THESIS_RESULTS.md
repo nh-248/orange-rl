@@ -18,6 +18,15 @@ Compiled 2026-10-31 from `docs/RESULTS_LEDGER.md` (R1–R39), for writing the th
 - **Statistics.** Paired by tree; 95% percentile bootstrap intervals over trees (20,000 resamples in R24–R34, 10,000 in R37). "Tied" = interval includes 0.
 - **Noise floor.** Re-running the same rule gives a per-tree SD of about 10 points (R28). Two nearly identical networks scored 5.4 points apart (R37). **Differences of about 5 points from one run on 30 trees are not interpretable**; about 90 trees are needed to detect a 5-point effect (R37).
 
+**Two task conditions — never mix them (user, 2026-11-01).** Both are thesis conditions; fruit to fruit does not replace the basket, it is compared with it.
+
+| condition | label | what happens after a pick | results | models | demos | budget | eval folder |
+|---|---|---|---|---|---|---|---|
+| **A. Basket** (star) | `[basket]` | retreat → carry to the deposit pose → release | **R1–R39 (every result before 2026-11-01)** | `hier_v*` without `d` (v8i, v8if, v8ip, …) | `demos_nearest_v8.npz`, `…v8p.npz` | 243 s | `eval_v5/`, `eval_v5_perception/` |
+| **B. Fruit to fruit** (direct) | `[direct]` | retreat → release in place (catch net) → next approach from there; after a failed attempt, back to park | from R40 | `hier_v*d*` (v8ifd, v8ifdp, …) | `demos_nearest_v8d.npz`, `…v8dp.npz` | own, from nearest-first's 80% point in D1 | `eval_v5_direct/`, `eval_v5_direct_perception/` |
+
+Shared on purpose, so A and B are paired by tree: trees, reachable-fruit census, low level v3, rules, learner, time model, perception model. Every result row from R40 on carries its condition label; sections 1–6 below are all **[basket]**. Basket–direct comparisons go only in §6b, always as paired differences on the same trees, each at its own condition's budget (and also at no time limit). In code, the evaluator refuses a model of the other condition (`--cross-topology` overrides it on purpose) and never reuses saved records across conditions (`check_direct_topology.py`).
+
 **Environment versions (what changed and why)**
 
 | version | dates | change | why |
@@ -164,6 +173,19 @@ From R38 (offline, saved models on the demonstration states), R37 and R28:
 5. **Noise floor.** v8ip best and end-of-training differ by 0.4% in their weights (relative L2) but score 5.4 points apart (−13.6 to +2.3; per-tree SD 22). Paired-difference SD ≈ 17 points per tree → ~90 trees to detect 5 points, ~250 for 3 points at 80% power. **QUOTE.**
 
 **Consequence (motivates the fruit-to-fruit condition and the wrist camera):** a learner can only gain where fruit interact, where there is travel between fruit, or where actions change what the robot sees.
+
+## 6b. Fruit-to-fruit condition [direct] and the basket–direct comparison
+
+Plan, hypotheses (H1: the order spread is larger under direct; H2: the learned gain over nearest-first is larger under direct) and analysis fixed in advance: `docs/FRUIT_TO_FRUIT_PLAN.md`. Smoke test passed 2026-11-01 (plumbing only, not a result). D1 (8 rules incl. `tsp`, 30 validation trees, no time limit) running since 2026-11-01 15:42 → ledger R40.
+
+| what | [basket] | [direct] | direct − basket | ledger |
+|---|---|---|---|---|
+| nearest-first within its budget | 80.5% at 243 s | pending | — | R28 / R40 |
+| order spread: random − nearest | −6.7 | pending | | R28 / R40 |
+| order spread: best rule − nearest | +0.5 (lam0.5) | pending | | R28 / R40 |
+| routing headroom: tsp − nearest | (reduces to nearest-first) | pending | | R40 |
+| learned − nearest | +0.6 (v8i), −1.0 (v8if, mean of 3) | pending (D3/D4) | | R30, R39 |
+| seconds per pick (nearest) | 42.9 | pending | | R28 / R40 |
 
 ## 7. In progress / not yet measured
 

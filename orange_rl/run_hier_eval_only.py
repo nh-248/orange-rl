@@ -119,6 +119,27 @@ SNAP_STEPS = (set(int(v) for v in sys.argv[sys.argv.index('--snapshot-steps') + 
 ALSO = (sys.argv[sys.argv.index('--also') + 1].split(',') if '--also' in sys.argv else [])
 
 
+# Keep the two topologies apart (user, 2026-11-01: basket and fruit-to-fruit must never be
+# conflated; both are thesis conditions). A sequencer's topology is in its name: the 'd' in
+# the suffix letters (hier_v8ifd, hier_v8idp, ...) = trained fruit to fruit. Evaluating a
+# model under the OTHER topology is refused unless --cross-topology is given on purpose.
+def _model_topology(prefix):
+    """'direct' / 'basket' from a sequencer prefix; None if the name is not of the
+    hier_v<N><letters> / hier_smoke<letters> form."""
+    import re
+    m = re.match(r'^hier_(?:v\d+|smoke)([a-z]*)$', prefix)
+    return None if m is None else ('direct' if 'd' in m.group(1) else 'basket')
+
+
+CONDITION = 'direct' if DIRECT else 'basket'
+for _p in [MODELS] + ALSO:
+    _t = _model_topology(_p)
+    if _t is not None and _t != CONDITION and '--cross-topology' not in sys.argv:
+        raise SystemExit(f'[topology] {_p} was trained under "{_t}" but this evaluation runs '
+                         f'under "{CONDITION}". Refused so the two conditions are not mixed; '
+                         f'add --cross-topology if this cross-condition test is intended.')
+
+
 def finished_seeds(prefix):
     """Seeds whose training COMPLETED (a row in results_<prefix>.csv). A seed still in
     training already has a <prefix>_seed<N>.zip (the best model so far, written during
@@ -172,6 +193,10 @@ def load_partial():
     except Exception:
         return {}
     if any(d.get('meta', {}).get(k) != v for k, v in META.items()):
+        return {}
+    # basket records were written without the key: absent = basket. Never reuse records of
+    # the other topology (they live in different folders; this is the second safeguard).
+    if d.get('meta', {}).get('topology', 'basket') != CONDITION:
         return {}
     return {arm: r['curves'] for arm, r in d.get('arms', {}).items()}
 
