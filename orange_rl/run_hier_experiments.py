@@ -205,7 +205,7 @@ BUDGET_TARGET = 0.80                      # calibration target (user: best heuri
 # --direct has its OWN budget, set by the same rule (nearest-first's 80% point) from the direct
 # rules run, BEFORE any direct demos or training. None = not calibrated yet: the evaluator then
 # calibrates on the fly, and the trainer refuses to collect demos or train (see main()).
-TIME_BUDGET_S_DIRECT = None
+TIME_BUDGET_S_DIRECT = 161.0   # 2026-11-02, ledger R40: nearest-first's 80% point in the direct rules run (rules_v5d)
 if DIRECT:
     TIME_BUDGET_S = TIME_BUDGET_S_DIRECT
 

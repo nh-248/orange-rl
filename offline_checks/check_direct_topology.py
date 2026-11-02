@@ -86,7 +86,7 @@ n0, n1, n2 = names([]), names(['--direct']), names(['--imitation', '--free-finet
 show(f"names: default {n0[0]} / {n0[1]} / budget {n0[2]}; --direct {n1[0]} / {n1[1]} / budget {n1[2]}; "
      f"imitation+free+direct+perception {n2[0]} / {n2[1]}",
      n0 == ['hier_v8', 'demos_nearest_v8.npz', '243.0', 'False']
-     and n1 == ['hier_v8d', 'demos_nearest_v8d.npz', 'None', 'True']
+     and n1 == ['hier_v8d', 'demos_nearest_v8d.npz', '161.0', 'True']
      and n2[:2] == ['hier_v8ifdp', 'demos_nearest_v8dp.npz'])
 tr = open(SRC + 'run_hier_experiments.py').read()
 main = tr.split("def main():")[1]
