@@ -23,7 +23,7 @@ Compiled 2026-10-31 from `docs/RESULTS_LEDGER.md` (R1–R40), for writing the th
 | condition | label | what happens after a pick | results | models | demos | budget | eval folder |
 |---|---|---|---|---|---|---|---|
 | **A. Basket** (star) | `[basket]` | retreat → carry to the deposit pose → release | **R1–R39 (every result before 2026-11-01)** | `hier_v*` without `d` (v8i, v8if, v8ip, …) | `demos_nearest_v8.npz`, `…v8p.npz` | 243 s | `eval_v5/`, `eval_v5_perception/` |
-| **B. Fruit to fruit** (direct) | `[direct]` | retreat → release in place (catch net) → next approach from there; after a failed attempt, back to park | from R40 | `hier_v*d*` (v8ifd, v8ifdp, …) | `demos_nearest_v8d.npz`, `…v8dp.npz` | own, from nearest-first's 80% point in D1 | `eval_v5_direct/`, `eval_v5_direct_perception/` |
+| **B. Fruit to fruit** (direct) | `[direct]` | retreat → release in place (catch net) → next approach from there; after a failed attempt, back to park | from R40 | `hier_v*d*` (v8ifd, v8ifdp, …) | `demos_nearest_v8d.npz`, `…v8dp.npz` | 161 s (nearest-first's 80% point in D1, R40) | `eval_v5_direct/`, `eval_v5_direct_perception/` |
 
 Shared on purpose, so A and B are paired by tree: trees, reachable-fruit census, low level v3, rules, learner, time model, perception model. Every result row from R40 on carries its condition label; sections 1–6 below are all **[basket]**. Basket–direct comparisons go only in §6b, always as paired differences on the same trees, each at its own condition's budget (and also at no time limit). In code, the evaluator refuses a model of the other condition (`--cross-topology` overrides it on purpose) and never reuses saved records across conditions (`check_direct_topology.py`).
 
