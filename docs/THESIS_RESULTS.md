@@ -1,6 +1,6 @@
 # Thesis results (consolidated, valid runs only)
 
-Compiled 2026-10-31 from `docs/RESULTS_LEDGER.md` (R1–R40), for writing the thesis. Every number below comes from a run whose ledger status is VALID (or CURRENT), unless it is marked otherwise. The ledger stays the master record: it has the full tables, run IDs, file paths, commits and the reasoning behind each entry. **Update this file whenever a new result is logged.**
+Compiled 2026-10-31 from `docs/RESULTS_LEDGER.md` (R1–R41), for writing the thesis. Every number below comes from a run whose ledger status is VALID (or CURRENT), unless it is marked otherwise. The ledger stays the master record: it has the full tables, run IDs, file paths, commits and the reasoning behind each entry. **Update this file whenever a new result is logged.**
 
 ## 0. How to read this file
 
@@ -177,7 +177,7 @@ From R38 (offline, saved models on the demonstration states), R37 and R28:
 
 ## 6b. Fruit-to-fruit condition [direct] and the basket–direct comparison
 
-Plan, hypotheses (H1: the order spread is larger under direct; H2: the learned gain over nearest-first is larger under direct) and analysis fixed in advance: `docs/FRUIT_TO_FRUIT_PLAN.md`. Rules: ledger **R40** (D1, 2026-11-01). Learned (D2–D4): pending.
+Plan, hypotheses (H1: the order spread is larger under direct; H2: the learned gain over nearest-first is larger under direct) and analysis fixed in advance: `docs/FRUIT_TO_FRUIT_PLAN.md`. Rules: ledger **R40** (D1, 2026-11-01). Learned: ledger **R41** (D2–D4, 2026-11-03).
 
 **[direct] budget = 161 s** (nearest-first's 80% point; basket 243 s). Under direct, "quickest" chooses exactly as nearest-first (both measure from the arm), so it is a **replicate** of nearest-first; their gap (+5.0, per-tree SD 17.7) measures the noise, about twice basket's. Comparisons below use "pooled nearest" = the mean of the two.
 
@@ -193,9 +193,12 @@ Plan, hypotheses (H1: the order spread is larger under direct; H2: the learned g
 | routing: tsp − pooled nearest | (reduces to nearest-first) | 0.0 (−6.5 to +6.0) | — | QUOTE | R40 |
 | failed options (nearest-first) | 8.8% | 12.7% (replicate 5.9%) | LL rule (+5): keep v3 frozen | QUOTE | R40 |
 | MoveIt start rejections per rule | 0.4–3% | 0–37% | arm left in the canopy | QUOTE | R40 |
-| learned − nearest | +0.6 (v8i), −1.0 (v8if, mean of 3) | pending (D3/D4) | | | R30, R39 |
+| learned − nearest | +0.6 (v8i), −1.0 (v8if, mean of 3) | **+1.0 (−4.2 to +6.3)** (v8ifd, mean of 3; vs pooled −1.5) | **H2 contrast +2.1 (−4.5 to +8.9), p = 0.55: not supported** | QUOTE, one seed | R30, R39 / R41 |
+| learned − best rule | (no rule beats nearest) | **−7.2 (−11.9 to −2.4) vs lam1.0**, p = 0.003; −5.2 (−11.1 to +0.9) without the 10 alert trees | — | QUOTE, one seed; lam1.0 picked after D1 | R41 |
+| learned at own budget (same recipe, v8ifd − v8if) | 79.5% (v8if mean of 3) | 81.5% | +2.0 (−1.9 to +5.9); both at 243 s +14.1 (+8.4 to +20.0) | QUOTE, one seed | R39 / R41 |
+| agreement with nearest-first on demo states, end of training | 70.9% (v8if) | 67.2% (seed 0), 67.7% (seed 1) | same drift, flat Q values (top-2 gap ≈ 1 vs pick reward 10) | QUOTE (diagnostic) | R39 / R41 |
 
-- **Findings so far [direct]:** (1) Dropping the basket trip makes each pick about a third faster (catch net assumed). (2) **The order now matters for the right rule:** the occlusion-aware lam1.0 beats nearest-first (the first rule to do so in either condition), while random is as bad as under basket. H1 holds for lam1.0 (picked after the run, so confirm on the test trees), not for the random floor. (3) Shortest-tour routing gives nothing on trees with 5–7 reachable fruit 0.1–0.3 m apart: pick time is planning, grasping and retreating, not travel. (4) Working inside the canopy doubles the execution noise (stuck postures, start-state rejections), a real cost of this condition.
+- **Findings so far [direct]:** (1) Dropping the basket trip makes each pick about a third faster (catch net assumed). (2) **The order now matters for the right rule:** the occlusion-aware lam1.0 beats nearest-first (the first rule to do so in either condition), while random is as bad as under basket. H1 holds for lam1.0 (picked after the run, so confirm on the test trees), not for the random floor. (3) Shortest-tour routing gives nothing on trees with 5–7 reachable fruit 0.1–0.3 m apart: pick time is planning, grasping and retreating, not travel. (4) Working inside the canopy doubles the execution noise (stuck postures, start-state rejections), a real cost of this condition. (5) **The learned sequencer does not capture that headroom (R41):** imitation start + free fine-tuning ties nearest-first (+1.0) and stays 7 points below lam1.0, in all three saved models; it drifts from nearest-first (agreement 67%) without scoring better, exactly as under basket. **H2 not supported.** In both conditions the throughput gain comes from the cycle (fruit to fruit: +13.5 at a common budget) and from a simple occlusion-aware rule, not from learning the order.
 
 ## 7. In progress / not yet measured
 
