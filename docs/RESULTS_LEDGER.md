@@ -68,6 +68,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R38 | 2026-10-31 | offline (saved models + demo states) | VALID (diagnostic) | learned sequencers' agreement with nearest-first; order headroom from R28/R34 |
 | R39 | 2026-11-01 | env-v5, full knowledge (training) + offline | VALID (one seed) | v8if (imitation start, NO margin in fine-tuning): agreement curve + training metrics vs v8i; `supervise/train_v8if_s0/`, `tb_hier_v8if/` |
 | R40 | 2026-11-02 | **[direct]** env-v5, full knowledge | VALID (one run per rule) | fruit-to-fruit rules (8 incl. tsp) on the validation trees, budget 161 s, basket comparison; `experiment_results/eval_v5_direct/`, `supervise/rules_v5d/` |
+| R41 | 2026-11-03 | **[direct]** env-v5, full knowledge | INTERIM (1 of 3 seed-0 models) | v8ifd (imitation start + free fine-tuning, fruit to fruit) vs the R40 rules; `experiment_results/eval_v5_direct/`, `supervise/train_v8ifd_s0/`, `supervise/eval_v8ifd_s0/` |
 | **R24** | **2026-10-19** | **env-v4 (final)** | **CURRENT: the rules baseline for all v7 comparisons** | `experiment_results/eval_v4/` |
 | R24 | Rules in the FINAL environment (env-v4, 1 cm wood margin): nearest-first 78.8%, still the best rule; only easiest and random clearly worse; contact artefact almost gone except under random | VALID, one run per rule |
 | R25 | Remaining artefact in env-v4: start states in collision, mostly the gripper overlapping a fruit (72 of 90) or the scaffold margin (13), in about 5% of executions during demo top-up + v7i training | VALID (diagnostic, in progress) |
@@ -86,6 +87,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R38 | Why learned = nearest-first: (1) the imitation-started models ARE nearest-first: they pick nearest-first's target on 97–99% of demo states (v8i 98–99%, v8ip 97–98%, after 2,500 RL decisions; 99% right after pretraining), with large Q gaps (median 7–9) from the DQfD margin; the scratch model v7 agrees only 67% and still does not beat nearest (R26). (2) The order has little room: it only decides which picks land inside the budget. Perception: nearest 51.0% within 243 s vs 58.7% with no limit (best arm 61.2%) → ceiling about +8–10 points; random ties. Full knowledge: 80.5% vs 96.0%; random −6.7, every sensible rule within ±1 | VALID (diagnostic) |
 | R39 | Anchor test (v8if = imitation start, fine-tuning WITHOUT the DQfD margin): agreement with nearest-first falls from 99.0% (after pretraining) to 91.3% at 1,250 decisions and 70.9% at the end (66.5% on states with > 1 choice), median top-2 Q gap 19.1 → 0.75 — close to the from-scratch v7 (67%, 0.41). With the margin (v8i) agreement never fell below 97.6%. Training reward and failed options are the same as v8i (last 500 decisions: 41.5 vs 40.9 reward per tree, 6.1% vs 4.8% failed). So the margin is what held the copy; once freed, the policy drifts to near-flat Q values without a better training score. Validation (30 trees, 243 s): best −1.2 (−6.7 to +3.6), snapshot 1,750 −0.5, end −1.4; mean of 3 −1.0 (−4.7 to +2.3); v8if − v8i −0.3 (−2.6 to +2.1): a TIE — a different policy, the same score (supports R38 finding 2). Direct condition will use free fine-tuning | VALID (one seed) |
 | R40 | **[direct]** Fruit-to-fruit rules: budget 161 s (nearest-first's 80% point; basket 243 s); 29.3 s per pick vs 42.9 (−32%); no-limit clearance unchanged (96.0%). **lam1.0 beats nearest-first: 88.7% vs 80.4%, +8.3 (+2.7 to +14.0), Holm-significant among 7 rules; +5.8 (+1.5 to +10.3) vs the mean of nearest-first and its replicate (quickest).** Under basket no rule beat nearest (best +0.5). tsp ≈ nearest (0.0 vs the pooled pair). Random −9.2 vs the pair. Execution noise is about twice basket's (replicate per-tree SD 17.7 vs ≈ 8–10). LL rule: keep v3 (failed options 12.7% vs 8.8%, < +5) | VALID (one run per rule) |
+| R41 | **[direct]** Learned sequencer v8ifd seed 0 (interim, best model only = snapshot 1,250): 80.5% within 161 s; vs nearest-first +0.1 (−6.5 to +6.3); vs pooled nearest+quickest −2.5 (−8.3 to +2.8); **vs lam1.0 −8.2 (−15.3 to −1.5)**. So far: ties nearest-first, below the best rule. Snapshot 2,500 and end model pending | INTERIM |
 
 **Rule from now on:** every entry states its measurement date, environment version, result folder and code commit. Each evaluation writes to its own folder (`experiment_results/eval_v<N>[_perception|_smoke]/`), never over an older one.
 
@@ -449,6 +451,25 @@ Share of reachable fruit, in %: seen / partly visible / hidden / out of view; th
 - 25 trees, 0 fallbacks; carries 111 ok / 1 failed.
 - All seven rules cleared 100% of reachable fruit with unlimited time.
 - Clearance within the calibrated 158 s ranged 58–81% across rules; on 14 fruit this is not interpretable.
+
+## R41. [direct] Learned sequencer v8ifd vs the fruit-to-fruit rules (D3 + D4) — INTERIM
+
+**Training (D3), 2026-11-02 16:25 → 2026-11-03 15:25.** `--direct --imitation --free-finetune`, demos `demos_nearest_v8d.npz` (865). **Recipe deviation:** the command lacked `--seeds 0 --steps 2500` (v8if had both), so it trained the defaults: **3,000 decisions per seed** (v8if: 2,500; exploration therefore decays over 900 decisions instead of 750) and continued into seed 1. User decision: finish seed 1, skip seed 2 (stopped at 15:25 when seed 2 was announced; no seed-2 files).
+- Seed 0: 39,433 s, attempt 1, no restarts; pretraining agreement 0.28 → 0.997; best-by-training-reward = snapshot 1,250 (same step as v8if); training reward 42–49 per tree throughout.
+- Seed 1: 18,383 s of training after two GazeboLinkLost restarts (05:11, 10:16; resumed from checkpoints); best = snapshot 2,000.
+- To match v8if's length, D4 also evaluates snapshot 2,500.
+
+**Evaluation (D4) seed 0, 30 validation trees, 161 s, paired by tree, 20,000 bootstrap resamples.** Rules reused from R40 (same file, META topology = direct).
+
+| v8ifd seed 0 model | within 161 s | no limit | vs nearest-first | vs pooled nearest + quickest | vs lam1.0 |
+|---|---|---|---|---|---|
+| best = snapshot 1,250 | 80.5% | 92.8% | +0.1 (−6.5 to +6.3) | −2.5 (−8.3 to +2.8) | **−8.2 (−15.3 to −1.5)** |
+| snapshot 2,500 | pending | | | | |
+| end of training (3,000) | pending | | | | |
+
+Health (best model): 0 MoveIt start rejections of 341 executions, 50 start states in collision; alerts on trees 9005 and 9022 (both in R40's stuck-tree list). Failed options 11%.
+
+**Interim reading:** the learned model ties nearest-first and is below lam1.0, i.e. under fruit to fruit it does not (yet) capture the order headroom the best rule shows. Final reading after the other two models; H2 judged then.
 
 ## R40. [direct] Fruit-to-fruit rules on the validation trees (D1) and the basket comparison
 
