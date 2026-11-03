@@ -202,6 +202,45 @@ def leaves_block(c, s, fol):
     return ((t > 1e-6) & (t < 1.0 - 1e-6) & ((u * u + v * v) < 1.0)).any(1)
 
 
+def _rpy_from_axes(x, y, z):
+    """SDF roll/pitch/yaw (R = Rz(yaw) Ry(pitch) Rx(roll)) of the rotation with columns x, y, z."""
+    m = np.column_stack([x, y, z])
+    return (float(np.arctan2(m[2, 1], m[2, 2])),
+            float(np.arcsin(np.clip(-m[2, 0], -1.0, 1.0))),
+            float(np.arctan2(m[1, 0], m[0, 0])))
+
+
+def leaf_outline(a, b, n_points=10):
+    """(n, 2) ellipse outline in the leaf's own plane (x = long axis, y = short axis)."""
+    th = np.arange(n_points) * 2 * np.pi / n_points
+    return np.stack([a * np.cos(th), b * np.sin(th)], axis=1)
+
+
+def foliage_sdf(fol, name="foliage", n_points=10, thickness=0.001):
+    """SDF of ONE static Gazebo model that draws every leaf of `fol` (2026-11-03, user request:
+    the leaves should exist in the simulated scene as they will on the real tree). Each leaf is
+    a thin extruded ellipse (polyline) placed with the SAME centre, normal and long axis that
+    the camera model uses, so what Gazebo shows is exactly what blocks the camera's view.
+    VISUAL ONLY: no <collision> element, so leaves never touch the arm and are not in the
+    planning scene. Model frame = world = base_link (as for the fruit). Spawn at the origin."""
+    pts = leaf_outline(fol.a, fol.b, n_points)
+    poly = "".join(f"<point>{x:.5f} {y:.5f}</point>" for x, y in pts)
+    mat = ("<material><ambient>0.13 0.42 0.12 1</ambient>"
+           "<diffuse>0.13 0.42 0.12 1</diffuse></material>")
+    vis = []
+    for k in range(len(fol)):
+        x_ax, z_ax = fol.major[k], fol.normal[k]
+        y_ax = np.cross(z_ax, x_ax)
+        r, p, yw = _rpy_from_axes(x_ax, y_ax, z_ax)
+        c = fol.centre[k] - z_ax * (thickness / 2)      # polyline extrudes 0 -> +z: centre it
+        vis.append(f"<visual name='leaf{k}'><pose>{c[0]:.5f} {c[1]:.5f} {c[2]:.5f} "
+                   f"{r:.5f} {p:.5f} {yw:.5f}</pose><cast_shadows>false</cast_shadows>"
+                   f"<geometry><polyline>{poly}<height>{thickness}</height></polyline>"
+                   f"</geometry>{mat}</visual>")
+    return (f"<sdf version='1.6'><model name='{name}'><static>true</static>"
+            f"<link name='link'>{''.join(vis)}</link></model></sdf>")
+
+
 # ────────────────────────────────── camera ──────────────────────────────────
 # Mount (user decision 2026-10-15, results ledger R18): FIXED relative to the robot base
 # (never moved during operation), on the ground 0.6 m from the base on the LEFT-BEHIND side

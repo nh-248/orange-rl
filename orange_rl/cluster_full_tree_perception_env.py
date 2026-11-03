@@ -83,6 +83,7 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
         self._foliage = vm.generate_foliage(g["laterals"], g["scaffolds"], truth,
                                             self.ORANGE_RADIUS, tree_seed, self.FOLIAGE)
         self._detector = vm.FruitDetector(len(truth), tree_seed)
+        self._show_foliage_in_gazebo()
         if getattr(self, "_camera", None) is None:
             self._camera = vm.GlobalCamera()
         for o in self.oranges:
@@ -247,6 +248,33 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
         if (self._last_exec or {}).get("missed"):
             dt += self.T_GRASP_RELEASE                 # the gripper closed on nothing
         return dt
+
+    # ── Gazebo: the leaves, VISUAL ONLY (2026-11-03, user request) ──
+    # The camera model's leaves (self._foliage) are drawn in Gazebo as one static model, so the
+    # simulated scene contains the leaves the real tree has. No collision: they never touch the
+    # arm and are not in MoveIt's planning scene. Visibility is still computed from the SAME
+    # leaf geometry by vision_model.GlobalCamera.visibility -- drawing them changes no result.
+    SHOW_LEAVES_IN_GAZEBO = True
+    FOLIAGE_MODEL = "foliage"
+
+    def _show_foliage_in_gazebo(self):
+        if not self.SHOW_LEAVES_IN_GAZEBO or getattr(self, "_spawn_client", None) is None \
+                or getattr(self, "_delete_client", None) is None:
+            return                                       # offline checks: no Gazebo
+        self._delete_entity(self.FOLIAGE_MODEL)          # previous tree's leaves (or a leftover)
+        if self._foliage is None or len(self._foliage) == 0:
+            return
+        if not self._spawn_service_ready():
+            self._node.get_logger().error('spawn_entity unavailable (foliage)')
+            return
+        req = SpawnEntity.Request()
+        req.name, req.xml = self.FOLIAGE_MODEL, vm.foliage_sdf(self._foliage, self.FOLIAGE_MODEL)
+        req.initial_pose.orientation.w = 1.0
+        res = self._spawn_reply(self._spawn_client.call_async(req))
+        if res is None or not res.success:
+            self._node.get_logger().warn(
+                f'foliage spawn failed: {None if res is None else res.status_message} '
+                f'(visual only; perception results are unaffected)')
 
     # ── Gazebo: fruit are visual-only here (see module docstring) ──
     def _spawn_orange(self, name, pos):

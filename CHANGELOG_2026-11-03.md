@@ -1,0 +1,6 @@
+# Changelog 2026-11-03
+
+- **Leaves drawn in Gazebo (perception runs only), visual only** (user request: the leaves exist on the real tree, so they should exist in the simulated scene). `vision_model.foliage_sdf()` turns the camera model's leaves into one static Gazebo model `foliage` (thin extruded ellipses, same centre, plane and long axis as the camera model); `ClusterFullTreePerceptionEnv._show_foliage_in_gazebo()` deletes the previous tree's leaves and spawns the new ones at every reset. **No collision element**: leaves never touch the arm and are not in MoveIt's planning scene. Fruit visibility is still computed by `GlobalCamera.visibility` from the same leaf geometry, so **no earlier perception result changes**. Switch: `SHOW_LEAVES_IN_GAZEBO`.
+- New offline check `check_foliage_gazebo.py` (9 checks: one visual per leaf, static, no collision, every drawn outline on the camera-model ellipse within 0.01 mm). `check_vision_model`, `check_perception_env`, `check_perception_no_truth` pass.
+- Camera field-of-view test verified against an independent pinhole projection: 200,000 random points, 100% agreement (THESIS_RESULTS §5.1).
+- Install NOT rebuilt yet (D4 evaluation running); rebuild before the next sim run.
