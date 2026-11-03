@@ -130,6 +130,7 @@ These are diagnostics, not performance claims. They justify the environment vers
 | **Adopted mount** (−0.57, −0.19, 0.07), tilt 35°, pan −30°, 16:9 | **75.8%** (72.4% for a 15% shorter tree); best position found | PROVISIONAL | R32 |
 | Field of view matters more than distance | with 848 × 480 (69.4°) the camera can come to ~0.6 m and match a 1 m mount | PROVISIONAL | R18 |
 | Arm occlusion | about 1–2 points | PROVISIONAL | R31 |
+| Camera field-of-view test verified (2026-11-03) | `GlobalCamera.in_view` vs an independent pinhole projection (848 × 480, 69.4° × 42.5°, depth 0.2–3.0 m along the optical axis, rig.yaml mount): 200,000 random points, 100% agreement; `check_vision_model.py` 13/13 pass. Leaves exist only in this geometric camera model (not in Gazebo, not obstacles for the arm or MoveIt; decision 2026-10-13) | QUOTE (methods check) | — |
 
 PROVISIONAL because the foliage density and the detection curve are not yet calibrated against the real rig.
 
