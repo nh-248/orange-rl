@@ -132,6 +132,7 @@ These are diagnostics, not performance claims. They justify the environment vers
 | Field of view matters more than distance | with 848 × 480 (69.4°) the camera can come to ~0.6 m and match a 1 m mount | PROVISIONAL | R18 |
 | Arm occlusion | about 1–2 points | PROVISIONAL | R31 |
 | Camera field-of-view test verified (2026-11-03) | `GlobalCamera.in_view` vs an independent pinhole projection (848 × 480, 69.4° × 42.5°, depth 0.2–3.0 m along the optical axis, rig.yaml mount): 200,000 random points, 100% agreement; `check_vision_model.py` 13/13 pass. Leaves exist only in this geometric camera model (not in Gazebo, not obstacles for the arm or MoveIt; decision 2026-10-13) | QUOTE (methods check) | — |
+| Camera model vs D435i datasheet; tree coverage (2026-11-04) | Datasheet: colour 69.4° × 42.5° (±3°, 16:9, OmniVision OV2740), depth 87° × 58° (±3°), range ≈ 0.3–3 m. Model: colour 69.4° × 42.5° (the narrower colour stream is the binding limit), depth window 0.2–3.0 m along the optical axis. Coverage (230 trees, geometry): 95.3% of all fruit and **97.9% of fruit within 0.85 m of the arm** are fully inside the view; every fruit in view on 64% of trees; the fruit outside are almost all above or below the frame (122 of 133), none beyond the depth window. Real intrinsics still to be read from the camera | QUOTE (methods check); intrinsics PROVISIONAL | — |
 
 PROVISIONAL because the foliage density and the detection curve are not yet calibrated against the real rig.
 

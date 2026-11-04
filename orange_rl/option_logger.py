@@ -20,7 +20,8 @@ keeps the LAST file per (arm, seed).
 Per option (prefix none): seed, k (decision index), t0 (modelled s at the start), obs, mask,
 action, reward, next_obs, next_mask, terminated, truncated, dt, tau, picked (0/1), outcome,
 pos_true, pos_known (the chosen fruit's true and believed position), escape_dt (fruit to fruit:
-time of the return to the park pose after a failed option, included in dt).
+time of the return to the park pose after a failed option, included in dt), contacts / misses /
+known (perception runs: cumulative counters for the tree after the option; -1 otherwise).
 Per pose decision (prefix ll_): ll_k (its option's k), ll_obs, ll_mask, ll_action, ll_reward,
 ll_dt, ll_discount, ll_next_mask, ll_end (the option ended after this decision). The next low-
 level observation is the following row's ll_obs within the same tree. Time components behind
@@ -95,7 +96,10 @@ class OptionLogWrapper(gym.Wrapper):
                            terminated=bool(term), truncated=bool(trunc), dt=float(info.get('dt', np.nan)),
                            tau=int(info.get('tau', 0)), picked=int(n1 > rec.pop('n_picked0')),
                            outcome=str(info.get('outcome', '')),
-                           escape_dt=float(getattr(u, '_option_escape_dt', 0.0)))
+                           escape_dt=float(getattr(u, '_option_escape_dt', 0.0)),
+                           # perception counters after the option (cumulative per tree; -1 = n/a)
+                           contacts=int(info.get('contacts', -1)), misses=int(info.get('misses', -1)),
+                           known=int(info.get('known', -1)))
                 self._ep['opt'].append(rec)
                 for p in getattr(u, '_option_primitives', None) or []:
                     self._ep['ll'].append(dict(p, ll_k=rec['k']))

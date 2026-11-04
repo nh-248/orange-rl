@@ -6,9 +6,12 @@ Builds ONE tree exactly as a perception run does (tree, census, leaves, camera, 
 adds VISUAL-ONLY markers so the setting can be checked by eye:
   - the camera's field of view as a wireframe pyramid (69.4 x 42.5 deg, out to --cone-depth m),
   - a ring marker around every fruit, coloured by what the camera model concluded:
-        green  = detected                     (in view, enough of it visible)
-        yellow = in view, NOT detected        (hidden by leaves / wood / fruit / arm)
-        red    = outside the field of view or the depth window
+        green   = detected (known to the robot; stays known once detected)
+        yellow  = in view, NOT detected, mostly hidden (visible share < 0.5: leaves / wood /
+                  other fruit / the arm block most of the 9 rays from the camera)
+        magenta = in view, NOT detected although mostly visible (visible share >= 0.5): the
+                  detector's per-fruit draw missed it (detection-probability curve, PROVISIONAL)
+        red     = outside the field of view or the depth window
     plus a small white dot above fruit that are reachable (census).
 Prints the same per-fruit table (in view, visible share, detected, reachable).
 
@@ -39,7 +42,8 @@ ap.add_argument('--pause', type=float, default=8.0, help='seconds to wait after 
 ap.add_argument('--cone-depth', type=float, default=1.6, help='length of the drawn field-of-view pyramid (m)')
 args = ap.parse_args()
 
-COL = {'det': '0.1 0.85 0.2 1', 'hidden': '1 0.85 0 1', 'out': '0.9 0.1 0.1 1', 'reach': '1 1 1 1'}
+COL = {'det': '0.1 0.85 0.2 1', 'hidden': '1 0.85 0 1', 'missed': '0.9 0.1 0.9 1', 'out': '0.9 0.1 0.1 1',
+       'reach': '1 1 1 1'}
 
 
 def _spawn(env, name, sdf, pos=(0.0, 0.0, 0.0)):
@@ -99,12 +103,13 @@ def fruit_state(env):
 def spawn_markers(env):
     truth, alive, inv, frac = fruit_state(env)
     vis = []
-    print(f"\n{'fruit':>5} {'in view':>7} {'visible':>7} {'detected':>8} {'reachable':>9}  marker")
+    print(f"\n{'fruit':>5} {'in view':>7} {'visible':>7} {'detected':>8} {'reachable':>9}  marker"
+          f"   (visible = share of 9 camera rays reaching the fruit unblocked, from geometry)")
     for i, o in enumerate(env.oranges):
         if not alive[i]:
             continue
         det = not o['unknown']
-        key = 'det' if det else ('hidden' if inv[i] else 'out')
+        key = 'det' if det else ('out' if not inv[i] else ('missed' if frac[i] >= 0.5 else 'hidden'))
         c = truth[i]
         # a flat ring (torus approximated by a thin cylinder shell = two discs would hide the fruit;
         # use a thin, slightly larger cylinder band around the fruit's equator)
@@ -119,14 +124,15 @@ def spawn_markers(env):
                        f"<ambient>{COL['reach']}</ambient><diffuse>{COL['reach']}</diffuse>"
                        f"<emissive>{COL['reach']}</emissive></material></visual>")
         print(f"{i:>5} {'yes' if inv[i] else 'no':>7} {frac[i]:>7.2f} {'yes' if det else 'no':>8} "
-              f"{'yes' if reach else 'no':>9}  {dict(det='green', hidden='yellow', out='red')[key]}")
+              f"{'yes' if reach else 'no':>9}  {dict(det='green', hidden='yellow', missed='magenta', out='red')[key]}")
     sdf = (f"<sdf version='1.6'><model name='fruit_markers'><static>true</static>"
            f"<link name='link'>{''.join(vis)}</link></model></sdf>")
     _spawn(env, 'fruit_markers', sdf)
     n_alive = int(alive.sum())
     print(f"alive {n_alive}: detected {sum(1 for i, o in enumerate(env.oranges) if alive[i] and not o['unknown'])}, "
           f"in view but hidden {int(sum(inv[i] and env.oranges[i]['unknown'] for i in range(len(alive)) if alive[i]))}, "
-          f"out of view {int(sum((not inv[i]) for i in range(len(alive)) if alive[i]))}; leaves {len(env._foliage)}")
+          f"out of view {int(sum((not inv[i]) for i in range(len(alive)) if alive[i]))}; leaves {len(env._foliage)}; "
+          f"contacts with undetected fruit so far {env.percept['contacts']}, misses {env.percept['misses']}")
 
 
 def main():
