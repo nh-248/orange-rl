@@ -85,11 +85,15 @@ def names(args):
                          env={**os.environ, "PYTHONPATH": "/home/eue/agri_ws/src/orange_rl:" + os.environ.get("PYTHONPATH", "")}).stdout.split()
     return out[-4:]
 n0, n1, n2 = names([]), names(['--direct']), names(['--imitation', '--free-finetune', '--direct', '--perception'])
+n3 = names(['--imitation', '--free-finetune', '--direct', '--perception', '--old-contact-rule'])
+# perception names carry 't' since the Q17 touch-discovery rule (2026-11-04); the old rule keeps
+# the old names, so old-rule files are never reused by a touch-rule run
 show(f"names: default {n0[0]} / {n0[1]} / budget {n0[2]}; --direct {n1[0]} / {n1[1]} / budget {n1[2]}; "
-     f"imitation+free+direct+perception {n2[0]} / {n2[1]}",
+     f"imitation+free+direct+perception {n2[0]} / {n2[1]}; old contact rule {n3[0]} / {n3[1]}",
      n0 == ['hier_v8', 'demos_nearest_v8.npz', '243.0', 'False']
      and n1 == ['hier_v8d', 'demos_nearest_v8d.npz', '161.0', 'True']
-     and n2[:2] == ['hier_v8ifdp', 'demos_nearest_v8dp.npz'])
+     and n2[:2] == ['hier_v8ifdpt', 'demos_nearest_v8dpt.npz']
+     and n3[:2] == ['hier_v8ifdp', 'demos_nearest_v8dp.npz'])
 tr = open(SRC + 'run_hier_experiments.py').read()
 main = tr.split("def main():")[1]
 show("trainer: --direct refuses demos and training until TIME_BUDGET_S_DIRECT is calibrated; "
@@ -99,7 +103,7 @@ show("trainer: --direct refuses demos and training until TIME_BUDGET_S_DIRECT is
 ev = open(SRC + 'run_hier_eval_only.py').read()
 show("evaluator: own folder/files (_direct), SHARED census cache, topology in META only when direct, "
      "tsp arm only when direct and after random (random's draws unchanged)",
-     "('_direct' if DIRECT else '')" in ev.split("_TAG = ")[1].split("\n")[0]
+     "('_direct' if DIRECT else '')" in " ".join(ev.split("_TAG = ")[1].split("\n")[:2])   # 2 lines since Q17
      and "_direct" not in ev.split("_CENSUS_TAG = ")[1].split("\n")[0]
      and "census_cache_eval{_V}{_CENSUS_TAG}.json" in ev
      and "if DIRECT:   # only when direct" in ev

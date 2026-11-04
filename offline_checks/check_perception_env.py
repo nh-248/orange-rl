@@ -149,6 +149,8 @@ show("after the front fruit is picked, the next look detects the one behind; the
 
 # ── 6. what really happens when the arm moves: contact and miss ──
 m = perception_env(0)
+m.TOUCH_DISCOVERY = False      # this section tests the contact itself (old rule); the Q17 touch
+                               # discovery is tested in check_touch_discovery.py
 m.FOLIAGE = vm.FoliageParams(leaves_per_fruit=0, min_leaves=0, fruit_shoot_leaves=(0, 0))
 m.trunk, m.primary_branches, m.branches = None, [], []
 q_start = np.array(ClusterFullTreeEnv.DEPOSIT_JOINTS, float)

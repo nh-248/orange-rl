@@ -99,9 +99,9 @@ src = {f: open(f'/home/eue/agri_ws/src/orange_rl/orange_rl/{f}').read() for f in
 n_ready = sum(s.count('self._spawn_service_ready()') for s in src.values())
 n_reply = sum(s.count('self._spawn_reply(future)') for s in src.values())
 n_old = sum(s.count('_spawn_client.wait_for_service(timeout_sec=5') for s in src.values())
-show(f"all 7 spawn sites (fruit, branch, basket, camera, trunk, primary, perception fruit) use the "
-     f"guard ({n_ready} waits, {n_reply} replies, {n_old} old 5-s waits left)",
-     n_ready == 7 and n_reply == 7 and n_old == 0)
+show(f"all 8 spawn sites (fruit, branch, basket, camera, trunk, primary, perception fruit, leaves "
+     f"[2026-11-03]) use the guard ({n_ready} waits, {n_reply} replies, {n_old} old 5-s waits left)",
+     n_ready == 8 and n_reply == 8 and n_old == 0)
 
 # 5. nothing between the env and the trainer/evaluator swallows it
 for f in ['run_hier_experiments.py', 'run_hier_eval_only.py', 'run_fulltree_diagnostic.py']:

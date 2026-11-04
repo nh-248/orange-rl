@@ -296,7 +296,7 @@ class GlobalCamera:
     def __init__(self, position=None, tilt_deg=None, pan_deg=None,
                  hfov_deg=None, vfov_deg=None, depth_range=DEPTH_RANGE):
         # arguments left at None come from the CURRENT rig file (camera_mount())
-        if None in (position, tilt_deg, pan_deg, hfov_deg, vfov_deg):
+        if any(v is None for v in (position, tilt_deg, pan_deg, hfov_deg, vfov_deg)):  # arrays allowed
             m = camera_mount()
             position = m['position'] if position is None else position
             tilt_deg = m['tilt_deg'] if tilt_deg is None else tilt_deg

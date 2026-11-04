@@ -67,7 +67,7 @@ from orange_rl.run_hier_experiments import (
     evaluate, aggregate, _masked_greedy, _nearest_first, _lambda_heuristic, _keystone_first,
     _quickest_first, _easiest_first, _random_order,
     make_env, load_low_level, LOW_LEVEL_CKPT, EVAL_EPISODES, LAMBDA_EVAL, OUT_DIR,
-    SEEDS, MODEL_PREFIX, SMOKE, TIME_BUDGET_S, BUDGET_TARGET, PERCEPTION,
+    SEEDS, MODEL_PREFIX, SMOKE, TIME_BUDGET_S, BUDGET_TARGET, PERCEPTION, TOUCH,
     clearance_at, calibrate_budget, DIRECT, _tsp_first,
 )
 # NOTE: run with --smoke to evaluate the smoke model on 3 episodes per arm (the
@@ -103,7 +103,11 @@ def _show(tag, r):
 # --models PREFIX: evaluate the sequencers saved as PREFIX_seed<N>.zip instead of the
 #   default for this mode (e.g. --perception --models hier_v5 = trained with full knowledge,
 #   tested under perception).
-_TAG = ('_perception' if PERCEPTION else '') + ('_direct' if DIRECT else '') + ('_smoke' if SMOKE else '')
+# Q17 (2026-11-04): perception results under the touch-discovery rule get their own folders
+# (eval_v5_perception_touch/, eval_v5_direct_perception_touch/); the old-rule folders are never
+# reused or overwritten (--old-contact-rule writes there, as before)
+_TAG = (('_perception' + ('_touch' if TOUCH else '')) if PERCEPTION else '') \
+    + ('_direct' if DIRECT else '') + ('_smoke' if SMOKE else '')
 # the reachability census does not depend on the topology -> --direct SHARES the basket census
 # cache (same reachable fruit per tree, so basket and direct results are paired by tree)
 _CENSUS_TAG = ('_perception' if PERCEPTION else '') + ('_smoke' if SMOKE else '')
@@ -133,6 +137,15 @@ def _model_topology(prefix):
 
 CONDITION = 'direct' if DIRECT else 'basket'
 for _p in [MODELS] + ALSO:
+    # Q17: a perception model trained under one contact rule is not evaluated under the other
+    import re as _re
+    _m = _re.match(r'^hier_(?:v\d+|smoke)([a-z]*)$', _p)
+    if PERCEPTION and _m and 'p' in _m.group(1) and (('t' in _m.group(1)) != TOUCH) \
+            and '--cross-contact-rule' not in sys.argv:
+        raise SystemExit(f'[contact rule] {_p} was trained under the '
+                         f'{"touch" if "t" in _m.group(1) else "old"} contact rule but this evaluation '
+                         f'uses the {"touch" if TOUCH else "old"} rule. Refused; add --cross-contact-rule '
+                         f'if this cross-rule test is intended.')
     _t = _model_topology(_p)
     if _t is not None and _t != CONDITION and '--cross-topology' not in sys.argv:
         raise SystemExit(f'[topology] {_p} was trained under "{_t}" but this evaluation runs '
@@ -171,6 +184,8 @@ if '--trees' in sys.argv and not SMOKE:
 META = {'low_level': os.path.basename(LOW_LEVEL_CKPT), 'eval_version': EVAL_VERSION}
 if DIRECT:   # only when direct: basket records (written without the key) stay valid
     META['topology'] = 'direct'
+if TOUCH:    # only under the touch rule: old-rule records (written without the key) stay valid
+    META['contact_rule'] = 'touch'
 if PERCEPTION:                                  # which camera mount these results were made with
     from orange_rl.vision_model import camera_mount as _camera_mount
     META['camera_mount'] = _camera_mount()

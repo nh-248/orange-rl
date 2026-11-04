@@ -136,6 +136,8 @@ These are diagnostics, not performance claims. They justify the environment vers
 
 PROVISIONAL because the foliage density and the detection curve are not yet calibrated against the real rig.
 
+**Contact rule (2026-11-04, Q17).** Every perception result in §5.2–5.3 (R34–R37) was made under the OLD contact rule: a contact with an undetected fruit only failed the attempt; the fruit stayed unknown. From 2026-11-04 the rule is: **the contact fails the attempt AND discovers the touched fruit** (known at true position + a PROVISIONAL touch error, avoided by the planner from then on). New-rule results live in `eval_v5_perception_touch*/` and models `hier_v8*pt`; the basket rows below are re-measured under the new rule (run queue Q18, Q19) before basket and fruit to fruit are compared under perception.
+
 ### 5.2 Rules under perception (R34, the RQ3 baselines)
 
 | rule | within 243 s | vs nearest (95%) | full knowledge (R28) | perception − full (95%) | no limit | failed options |

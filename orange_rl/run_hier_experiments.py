@@ -70,6 +70,11 @@ SMOKE = '--smoke' in sys.argv
 # Same observation layout, action space, time budget and held-out trees as full knowledge,
 # so a sequencer trained either way can be evaluated either way.
 PERCEPTION = '--perception' in sys.argv
+# Q17 contact rule (2026-11-04): under perception a contact ALSO discovers the touched fruit.
+# Own names ('t' suffix, '_touch' folders) so nothing made under the OLD rule (R34-R37:
+# hier_v8ip, demos_nearest_v8p.npz, eval_v5_perception/) is resumed, reused or overwritten.
+# --old-contact-rule reproduces the old rule with the old names.
+TOUCH = PERCEPTION and '--old-contact-rule' not in sys.argv
 if PERCEPTION:                                  # the camera mount in use (config/rig.yaml)
     from orange_rl.vision_model import camera_mount as _camera_mount
     _cm = _camera_mount()
@@ -180,7 +185,7 @@ def make_policy_kwargs(env):
 # v8 = env-v5 (2026-10-23: post-grasp retreat + its corridor). NEW names so nothing trained in
 # env-v4 (hier_v7*, demos_nearest_v7.npz) is resumed, re-used or overwritten.
 _v = ('hier_v8' + ('r' if PRIOR else '') + ('i' if IMITATION else '') + ('f' if FREE_FINETUNE else '')
-      + ('d' if DIRECT else '') + ('p' if PERCEPTION else ''))
+      + ('d' if DIRECT else '') + ('p' if PERCEPTION else '') + ('t' if TOUCH else ''))
 MODEL_PREFIX = _v                         # saved models: <prefix>_seed<N>.zip
 CSV_NAME, JSON_NAME = f'results_{_v}.csv', f'results_{_v}.json'
 TB_DIR = os.path.join(OUT_DIR, f'tb_{_v}')
@@ -188,7 +193,7 @@ TB_DIR = os.path.join(OUT_DIR, f'tb_{_v}')
 # file would otherwise be RESUMED (its seeds count as done) and nothing new would be recorded
 # --direct: own files too (demos_nearest_v8d.npz / demos_nearest_v8dp.npz)
 DEMO_FILE = os.path.join(OUT_DIR, 'demos_nearest_v8' + ('d' if DIRECT else '')
-                         + ('p' if PERCEPTION else '') + '.npz')
+                         + ('p' if PERCEPTION else '') + ('t' if TOUCH else '') + '.npz')
 
 # PER-TREE TIME BUDGET (modelled seconds). None until calibrated: run
 # run_hier_eval_only.py (baselines, no budget) -> it prints the budget at which the
@@ -240,7 +245,7 @@ if SMOKE:
     EVAL_EPISODES = 3
     HYPERPARAMS['learning_starts'] = 20   # so gradient updates ACTUALLY fire in smoke
     _p = (('r' if PRIOR else '') + ('i' if IMITATION else '') + ('f' if FREE_FINETUNE else '')
-          + ('d' if DIRECT else '') + ('p' if PERCEPTION else ''))
+          + ('d' if DIRECT else '') + ('p' if PERCEPTION else '') + ('t' if TOUCH else ''))
     CSV_NAME = f'results_hier_smoke{_p}.csv'   # isolate smoke -> never poisons the real run's resume
     JSON_NAME = f'results_hier_smoke{_p}.json'
     TB_DIR = os.path.join(OUT_DIR, f'tb_hier_smoke{_p}')
@@ -270,11 +275,14 @@ def make_env(seed, ll_model, perception=None):
         low_level_model=ll_model, reachability=REACHABILITY)
     env.TOPOLOGY = 'direct' if DIRECT else 'basket'
     env.TIME_BUDGET = TIME_BUDGET_S          # per-tree time budget (None = no limit)
+    if perception:
+        env.TOUCH_DISCOVERY = TOUCH          # Q17 contact rule (see TOUCH above)
     # passive per-option / per-pose-decision log (option_logger.py; ROBUSTNESS_PLAN E2/E7b/E9a).
     # Own folder per condition, never mixed; changes no action, observation or result.
     if os.environ.get('ORANGE_RL_OPTION_LOG', '1') != '0':
         from orange_rl.option_logger import OptionLogWrapper, condition_name
-        env = OptionLogWrapper(env, condition_name(env.TOPOLOGY, perception, SMOKE),
+        env = OptionLogWrapper(env, condition_name(env.TOPOLOGY, perception, SMOKE,
+                                                   touch=bool(perception and TOUCH)),
                                arm='demos' if COLLECT_DEMOS else 'train')
     env = Monitor(env)
     env.reset(seed=seed)

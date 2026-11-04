@@ -11,7 +11,8 @@ rules see: for perception runs, the observation and mask AFTER the post-option l
 Files (one per tree, written when the next tree starts and at exit, so a power cut loses at
 most the current tree):
     <root>/<condition>/<run>/<arm>/ep_<reset seed>_<unix ms>.npz
-condition = basket | direct (+ _perception) (+ _smoke): the conditions are never mixed.
+condition = basket | direct (+ _perception[_touch]) (+ _smoke): the conditions are never mixed
+(_touch = the Q17 contact rule, a contact also discovers the touched fruit).
 run = $SUPERVISE_RUN (set by scripts/supervise.sh) or <script>_<start time>.
 arm = the rule / model being evaluated ("train" and "demos" for training and demonstrations).
 A supervisor restart re-runs unfinished trees, so a tree can appear twice: load_option_logs()
@@ -42,8 +43,9 @@ import numpy as np
 DEFAULT_ROOT = os.path.expanduser('~/agri_ws/experiment_results/option_logs')
 
 
-def condition_name(topology, perception, smoke=False):
-    return (('direct' if topology == 'direct' else 'basket') + ('_perception' if perception else '')
+def condition_name(topology, perception, smoke=False, touch=False):
+    return (('direct' if topology == 'direct' else 'basket')
+            + (('_perception' + ('_touch' if touch else '')) if perception else '')
             + ('_smoke' if smoke else ''))
 
 

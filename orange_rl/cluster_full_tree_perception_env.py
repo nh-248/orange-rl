@@ -33,6 +33,13 @@ OUTCOMES THAT ONLY EXIST HERE
   contact  the executed path came within reach of a fruit the planner did not know about
            -> the attempt ends as a contact (existing penalty and retry cap). A contact on
            the carry to the basket is counted but the pick stands.
+           TOUCH DISCOVERY (2026-11-04, user decision Q17; TOUCH_DISCOVERY): the contact is
+           ALSO felt (the UR5e senses force/torque), so every touched fruit becomes KNOWN at
+           its true position plus a fixed touch-localisation error (TOUCH_POS_SIGMA,
+           PROVISIONAL), joins the planning scene at once (the next attempt avoids it) and
+           becomes selectable. A later camera look that sees it replaces the touch estimate
+           with the camera's. Old rule (contact = failed attempt only, fruit stays unknown)
+           with TOUCH_DISCOVERY = False; R34-R37 were made under the old rule.
   miss     the gripper went to the reported position, but that is further than GRASP_TOL
            from the fruit -> nothing grasped; the fruit is given up (a second try with the
            same estimate would miss again -- refining it is the wrist camera's job).
@@ -71,6 +78,9 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
     CAMERA_IN_SCENE = True              # the camera + bracket is a MoveIt obstacle here
     FRUIT_MARGIN = 0.005                # m clearance around DETECTED fruit in MoveIt (2026-10-25,
                                         # decision rule, results ledger R29; user's value)
+    TOUCH_DISCOVERY = True              # a contact also discovers the touched fruit (Q17, 2026-11-04)
+    TOUCH_POS_SIGMA = 0.015             # m per axis (RMS ~2.6 cm): touch-localisation error of a
+                                        # discovered fruit (PROVISIONAL; user's estimate +-2-3 cm)
     FINAL_LOOK_FROM_PARK = True         # direct only: park + look again before ending (step());
                                         # park, not a retrace: a retrace leaves ~14% hidden (R45)
 
@@ -90,6 +100,9 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
         self._foliage = vm.generate_foliage(g["laterals"], g["scaffolds"], truth,
                                             self.ORANGE_RADIUS, tree_seed, self.FOLIAGE)
         self._detector = vm.FruitDetector(len(truth), tree_seed)
+        # touch-localisation error per fruit, fixed per tree (same tree -> same errors)
+        self._touch_err = (np.random.default_rng(9_000_011 * (tree_seed + 1)).normal(size=(len(truth), 3))
+                           * self.TOUCH_POS_SIGMA).astype(np.float32)
         self._show_foliage_in_gazebo()
         if getattr(self, "_camera", None) is None:
             self._camera = vm.GlobalCamera()
@@ -101,7 +114,7 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
             o["ik_mask"], o["reachable_dec"], o["dec_stale"] = None, False, True
         # public (readable through gym wrappers): per-episode perception counters
         self.percept = dict(looks=0, detected=0, detected_at_start=0, contacts=0,
-                            carry_contacts=0, misses=0, leaves=len(self._foliage))
+                            carry_contacts=0, misses=0, touch_discovered=0, leaves=len(self._foliage))
         self._observe()
         self.percept["detected_at_start"] = self.percept["detected"]
         self._update_planning_scene()                 # drop undetected fruit from the scene
@@ -204,6 +217,7 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
         reach = [o for o in self.oranges if o.get("reachable_from_home", False)]
         info.update(known=self.percept["detected"], contacts=self.percept["contacts"],
                     carry_contacts=self.percept["carry_contacts"], misses=self.percept["misses"],
+                    touch_discovered=self.percept.get("touch_discovered", 0),
                     undetected_reachable=sum(1 for o in reach if o["unknown"] and not o["picked"]))
         return obs, reward, terminated, truncated, info
 
@@ -239,6 +253,36 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
     def _unknown_fruit(self):
         return [(i, o) for i, o in enumerate(self.oranges) if not o["picked"] and o.get("unknown")]
 
+    def _discover_by_touch(self, idxs):
+        """Q17: fruit the arm touched are now known (true position + the fixed touch error),
+        go into the planning scene at once and become selectable. Called from inside the
+        motion (_execute_approach / _after_pick), so it happens BEFORE step()'s post-option
+        look and final look. A later camera detection with any visible share refines the
+        estimate (seen_frac 0). Returns the number of newly known fruit."""
+        if not self.TOUCH_DISCOVERY:
+            return 0
+        new = 0
+        for i in idxs:
+            o = self.oranges[i]
+            if o["picked"] or not o.get("unknown"):
+                continue
+            o["unknown"] = False
+            err = getattr(self, "_touch_err", None)
+            err = err[i] if err is not None and i < len(err) else np.zeros(3, np.float32)
+            o["pos"] = (np.asarray(o["true_pos"], dtype=np.float32) + err).astype(np.float32)
+            o["seen_frac"] = 0.0
+            o["dec_stale"] = True                     # decision-side IK at the touch estimate
+            o["touch_discovered"] = True
+            new += 1
+        if new:
+            self.percept["touch_discovered"] = self.percept.get("touch_discovered", 0) + new
+            self.percept["detected"] = sum(1 for o in self.oranges if not o["unknown"])
+            self._scene_version += 1                  # the planning problem changed
+            self._access_key = None
+            self._mask_config = None
+            self._update_planning_scene()             # the next attempt plans around them
+        return new
+
     def _execute_approach(self, pose):
         ok, collision = super()._execute_approach(pose)
         ex = self._last_exec or {}
@@ -252,6 +296,7 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
                 self.percept["contacts"] += 1
                 self._last_contact = [unk[k][0] for k in hit]
                 ex["exec_s"] = ex.get("traj_s", 0.0)   # the motion happened: charge its time
+                self._discover_by_touch(self._last_contact)   # ...and the contact was felt (Q17)
                 return False, True                     # the attempt ends as a CONTACT
         # 2. the gripper is at the REPORTED position: is the fruit actually there?
         if ok and self.target_idx is not None:
@@ -270,8 +315,11 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
         super()._after_pick()                          # retreat + carry to the basket
         unk = self._unknown_fruit()
         path = (getattr(self, "_last_cart_path", None) or []) + (getattr(self, "_last_move_path", None) or [])
-        if unk and path and vm.path_touches(path, [o["true_pos"] for _, o in unk], self.CONTACT_CLEARANCE):
-            self.percept["carry_contacts"] += 1        # counted; the pick stands
+        if unk and path:
+            hit = vm.path_touches(path, [o["true_pos"] for _, o in unk], self.CONTACT_CLEARANCE)
+            if hit:
+                self.percept["carry_contacts"] += 1    # counted; the pick stands
+                self._discover_by_touch([unk[k][0] for k in hit])   # felt -> known (Q17)
 
     def _primitive_dt(self, picked):
         dt = super()._primitive_dt(picked)
@@ -300,7 +348,8 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
         req = SpawnEntity.Request()
         req.name, req.xml = self.FOLIAGE_MODEL, vm.foliage_sdf(self._foliage, self.FOLIAGE_MODEL)
         req.initial_pose.orientation.w = 1.0
-        res = self._spawn_reply(self._spawn_client.call_async(req))
+        future = self._spawn_client.call_async(req)
+        res = self._spawn_reply(future)                  # counts toward the Gazebo guard
         if res is None or not res.success:
             self._node.get_logger().warn(
                 f'foliage spawn failed: {None if res is None else res.status_message} '
