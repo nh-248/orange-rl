@@ -37,6 +37,28 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
 
 **Parallel instances.** One Gazebo + MoveIt + trainer uses about 1.2 GB; the PC has 7.4 GB and 12 cores, so **two** instances fit and three do not. Before a second instance can run, `supervise.sh` must stop killing every `gzserver` on the machine (it would kill the other run), and each instance needs its own ROS domain and Gazebo port. That work is a prerequisite and gets its own offline check.
 
+## Run queue (every simulator run, in order; update the status column as runs start and finish)
+
+Rebuild before each run after a code change: `cd ~/agri_ws && colcon build --packages-select orange_rl`. Every run below writes the passive option log (`experiment_results/option_logs/`). "Needs code" means a command does not exist yet; it gets written, offline-checked and committed before the run.
+
+| # | run (supervise name) | what it evaluates | condition | exact command | ≈ time | ledger | status |
+|---|---|---|---|---|---|---|---|
+| Q1 | `rules_v5dp` (D1p) | the 8 rules under fruit to fruit + camera: does partial knowledge change whether order matters (O9)? sets the direct + perception budget | [direct] + perception | `~/agri_ws/src/orange_rl/scripts/supervise.sh rules_v5dp python3 ~/agri_ws/src/orange_rl/orange_rl/run_hier_eval_only.py --direct --perception` | 6 h | next free number | **next**: waits for the peer session's final-look fix (a) + rebuild |
+| Q2 | `eval_v8ifd_s1` (E6) | learned v8ifd seed 1 vs the rules: is seed 0's tie with nearest-first repeatable? | [direct] | `~/agri_ws/src/orange_rl/scripts/supervise.sh eval_v8ifd_s1 python3 ~/agri_ws/src/orange_rl/orange_rl/run_hier_eval_only.py --direct --models hier_v8ifd --seeds 1 --snapshots --snapshot-steps 2500` | 2 h | | ready |
+| Q3 | E10 planner benchmark | planning success / time from IN-CANOPY starts (fruit to fruit), 4 s × 3 vs 10 s × 5 attempts (O11) | [direct] | needs code (`planner_benchmark.py` start-pose option) | 3 h | | pinned; needs code |
+| Q4 | E10 rule arms | nearest-first + lam1.0 with the longer planning setting: fewer failed options (≥ 3 points)? | [direct] | needs code (planning-time flag, own result folder) | 2 h | | after Q3 |
+| Q5 | E5 test trees | nearest-first, lam1.0, learned v8ifd on trees 9100–9189; basket nearest-first + v8if for the pairing: is lam1.0's gain real (O4)? | [direct] + [basket] | needs code (the 9100+ test-tree switch; peer review item e) | 10–12 h | | needs code |
+| Q6 | E1 data scaling | v8ifd recipe to 30,000 decisions, snapshots every 1,000; then 3k / 10k / 30k evaluated (O1) | [direct] | `~/agri_ws/src/orange_rl/scripts/supervise.sh train_v8ifd30k_s0 python3 ~/agri_ws/src/orange_rl/orange_rl/run_hier_experiments.py --direct --imitation --free-finetune --seeds 0 --steps 30000` (own prefix needs code, so it cannot overwrite `hier_v8ifd`) | ≈ 4.6 days + evals | | needs code (prefix) |
+| Q7 | E1b exploration arm | same as Q6 to 10,000 decisions with ε 0.3 → 0.1 over 50% (O10) | [direct] | needs code (exploration flags + prefix) | ≈ 1.5 days | | needs code |
+| Q8 | E3 lam1.0 imitation | demos from lam1.0, then imitation with margin and free fine-tuning (O2) | [direct] | needs code (demo rule flag + prefix) | 3 h + 2 × 13 h | | needs code |
+| Q9 | E4 budget-aware learner | clock input (E4a), then clock + budget end + undiscounted reward (E4b) (O3) | [direct] | needs code | 2 × 13 h | | needs code |
+| Q10 | E7 low level under fruit to fruit | pose selector retrained from in-canopy starts; rules + learned re-evaluated (O6) | [direct] | needs code | ≈ 1 day + 6 h | | needs code |
+| Q11 | E7b off-policy low level | pose selector fine-tuned offline from the option logs, then re-evaluated (O12) | [direct] | needs code (CPU training) + eval 6 h | | | after Q1 has produced logs |
+| Q12 | E11 lower → upper feedback | sequencer with vs without the pose selector's value per fruit (O13) | [direct] | needs code | 2 × 13 h | | needs code |
+| Q13 | E8 denser trees | more fruit per tree: rules, demos, learned (O7) | new [dense] condition | needs code | ≈ 2 days | | needs code |
+| Q14 | E2 surrogate / E9 new learners | offline (CPU) first; Gazebo re-tests later | [direct] | needs code (`orange_rl/e9/`) | | | after logs exist |
+| Q15 | D2p–D4p | demos, learned sequencer and its evaluation under fruit to fruit + camera | [direct] + perception | after Q1 | ≈ 2 nights | | after Q1 |
+
 ## Separation rules for new learners (user, 2026-11-04: "we cannot afford to lose the work already carried out with the DDQN")
 
 - **Frozen reference:** git tag `ddqn-reference-2026-11-04` marks the code that produced R1–R44. It can always be checked out.
@@ -51,7 +73,7 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
 |---|---|
 | option + low-level logging (feeds E2, E7b, E9a) | **done** 2026-11-04 (commit 31b3084); active in every run from the next rebuild |
 | per-fruit planner choice (user question) | **answered offline, R44:** no gain (oracle 70% vs 69%) |
-| D1p | next (after the GUI check of the leaves) |
+| D1p | next (Q1 in the run queue) |
 | **E10 planner check from in-canopy starts** | **pinned (user, 2026-11-04): will run** |
 | **E7 + E7b** | **both will run (user, 2026-11-04)** |
 | E11 feedback lower → upper | proposed |
