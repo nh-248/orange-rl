@@ -24,7 +24,8 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
 | O8 | "Maybe DQN is the wrong algorithm." | **E9a. Learned cost model + greedy choice** (supervised: predict each fruit's success chance and duration from logged options, pick the best expected time per pick). **E9b. Masked PPO** (actor–critic, same set network, time-based discount in the advantage, behaviour-cloning start). E9c (optional) look-ahead planner on the surrogate. | Same rule as E1. | ≈ 1 day + runs |
 | O10 | "Not enough exploration: ε falls from 0.2 to 0.05 by decision 900 (≈ 220 random choices in 3,000)." | **E1b. Exploration arm** inside E1: a second 10k run with ε 0.3 → 0.1 over the first 50%. | Same rule as E1; if the heavy-exploration arm gains ≥ +4 over the standard arm (interval above 0), exploration was limiting. | ≈ 1.5 days |
 | O11 | "The noise comes from your motion-planner settings; the planner was benchmarked only from the basket pose." | **E10. Planner check under fruit to fruit:** re-run the planner benchmark with starts inside the canopy, and a planning-time sensitivity (4 s / 3 attempts vs 10 s / 5 attempts) for nearest-first and lam1.0. | If the longer setting cuts failed options by ≥ 3 points, re-run the key fruit-to-fruit comparisons with it and report both. | benchmark ≈ 3 h; two rule arms ≈ 2 h |
-| O12 | "The low level never learns once the sequencer trains." | **E7b. Off-policy low-level updates from logged experience:** every option the sequencer runs is a set of low-level decisions; log them (state, pose, outcome, next state) in every run and fine-tune the low level offline, then re-evaluate. **E7c (optional): alternating training** (sequencer phase, then low-level phase). | As E7. | logging ≈ ½ day (once); updates CPU only |
+| O12 | "The low level never learns once the sequencer trains." | **(E7 and E7b both run; user 2026-11-04.) E7b. Off-policy low-level updates from logged experience:** every option the sequencer runs is a set of low-level decisions; log them (state, pose, outcome, next state) in every run and fine-tune the low level offline, then re-evaluate. **E7c (optional): alternating training**: train the sequencer for N decisions with the pose selector fixed, then the pose selector for M decisions with the sequencer fixed (on the states the sequencer now produces), and repeat; each level always learns against a partner that is standing still. | As E7. | logging ≈ ½ day (once); updates CPU only |
+| O13 | "The two levels never inform each other: the sequencer cannot see how good the pose selector is at each fruit, and joint training is unstable." | **E11. Feedback from the low level to the high level:** give the sequencer, per fruit, the pose selector's own value estimate (its best Q over the legal poses for that fruit, from one forward pass). The sequencer then sees how well the level below expects to do, and the signal follows the pose selector if it is retrained (E7, E7b, E7c), which damps the instability of training both. Arms: sequencer with vs without the feedback feature, frozen low level first; then with E7c alternating training. | If the feedback arm gains ≥ +4 over the same recipe without it (interval above 0), the missing lower→upper information was limiting. | code ½ day; train 11 h + eval 2 h per arm |
 | O9 | "Partial knowledge only under the basket, where order never mattered." | **D1p–D4p** (already planned): fruit to fruit + camera; rules first. | As in FRUIT_TO_FRUIT_PLAN. | rules 6 h; then demos, train, eval |
 
 ## Order (one simulator at a time unless parallel instances are added)
@@ -36,10 +37,22 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
 
 **Parallel instances.** One Gazebo + MoveIt + trainer uses about 1.2 GB; the PC has 7.4 GB and 12 cores, so **two** instances fit and three do not. Before a second instance can run, `supervise.sh` must stop killing every `gzserver` on the machine (it would kill the other run), and each instance needs its own ROS domain and Gazebo port. That work is a prerequisite and gets its own offline check.
 
+## Separation rules for new learners (user, 2026-11-04: "we cannot afford to lose the work already carried out with the DDQN")
+
+- **Frozen reference:** git tag `ddqn-reference-2026-11-04` marks the code that produced R1–R44. It can always be checked out.
+- **New learners (E9a cost model, E9b PPO) live in their own sub-package `orange_rl/e9/`** and import the env and the rule choosers read-only. They never edit `masked_dqn.py`, `set_policy.py`, `imitation.py`, `run_hier_experiments.py` or the DDQN models.
+- **Own outputs:** `experiment_results/e9/` (models, results, logs, TensorBoard), own model prefixes (`e9ppo_*`, `e9cost_*`), own supervise run names (`e9_*`). Results get `[E9]` plus their condition label in the ledger.
+- Every DDQN model and result file stays where it is. Nothing new writes into `eval_v5*/` or overwrites a `hier_v*` file.
+- **Backups (open, user decision needed):** there is no git remote and no off-machine copy of `experiment_results/` (peer review item f).
+
 ## Status
 
 | exp | status |
 |---|---|
+| option + low-level logging (feeds E2, E7b, E9a) | **done** 2026-11-04 (commit 31b3084); active in every run from the next rebuild |
+| per-fruit planner choice (user question) | **answered offline, R44:** no gain (oracle 70% vs 69%) |
 | D1p | next (after the GUI check of the leaves) |
-| E1–E10 | planned |
-| option + low-level logging (feeds E2, E7b, E9a) | proposed 2026-11-04 |
+| **E10 planner check from in-canopy starts** | **pinned (user, 2026-11-04): will run** |
+| **E7 + E7b** | **both will run (user, 2026-11-04)** |
+| E11 feedback lower → upper | proposed |
+| E1–E9 | planned |
