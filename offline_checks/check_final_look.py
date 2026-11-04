@@ -101,7 +101,7 @@ try:
     show("direct, a fruit still selectable: no move", not info["final_look"] and not e.moves)
 
     # 6. the move pushes the episode past the time budget -> truncated
-    e = env("direct", budget=125.0)
+    e = env("direct", budget=120.0 + move_s / 2)       # the option ends at 120 s, the move after
     obs, r, term, trunc, info = e.step(0)
     show("the move crosses the time budget -> truncated", info["final_look"] and trunc)
     e = env("direct", budget=1000.0)

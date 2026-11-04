@@ -196,10 +196,16 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
     # demos, census caches and option logs of different versions are never mixed (names carry it).
     ENV_VERSION      = 6
     ESCAPE_TOL       = 0.05     # rad; arm counts as parked if every joint is this close
-    DEPOSIT_VEL      = 1.0      # SIM-ONLY speed-up of the carry move; the modelled time
-                                # rescales its planned duration to REAL_VEL_SCALE
-    REAL_VEL_SCALE   = 0.1      # real picker's max_velocity_scaling_factor
-    APPROACH_VEL     = 0.5      # sim velocity/acceleration scaling of approach + retreat
+    # ── ARM SPEED (env-v6, 2026-11-04; user: 10% too slow -> 60%) ──
+    # The real picker runs MoveIt with velocity AND acceleration scaling REAL_VEL_SCALE. The sim
+    # plans (and Gazebo executes) every motion at that same scaling, so MoveIt's own time
+    # parameterisation gives the real duration and REAL_TRAJ_SCALE = 1 (no rescaling). env-v5
+    # planned at 0.5 (approach) / 1.0 (carry) and rescaled linearly to 0.1 (x5 / x10), which
+    # misstates acceleration-limited moves. The real picker node must use the same 0.6 (RQ4).
+    REAL_VEL_SCALE   = 0.6      # real picker's max_velocity_ and max_acceleration_scaling_factor
+    APPROACH_VEL     = REAL_VEL_SCALE   # approach, retreat, retrace / back-out recoveries
+    DEPOSIT_VEL      = REAL_VEL_SCALE   # carry to the basket, escape / final look to park
+                                        # (env-v5: 1.0 as a sim-only speed-up, rescaled)
 
     # ── APPROACH DIRECTION FRAME (2026-10-05) ──
     # 'world'  : the 4 approach azimuths fixed in the robot frame (+x, +y, -x, -y) for every
@@ -271,8 +277,8 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
     SMDP_T0         = 10.0  # seconds
     T_DECISION      = 0.5   # per low-level decision: feasibility sweep / compute
                             # (measured masking overhead ~0.42 s)
-    REAL_TRAJ_SCALE = 5.0   # sim plans at velocity scaling 0.5, real picker runs at 0.1
-                            # -> real trajectories ~5x longer (velocity-limited approx.)
+    REAL_TRAJ_SCALE = APPROACH_VEL / REAL_VEL_SCALE   # = 1: the sim plans at the real speed
+                            # (env-v5: 0.5 / 0.1 = 5, a velocity-limited approximation)
     T_GRASP_RELEASE = 4.0   # gripper close + open around a pick (real picker's sleeps alone
                             # = 3.5 s). CALIBRATE on the real rig.
     T_DEPOSIT_FALLBACK = 4.0  # carry-to-basket time if no deposit move was recorded

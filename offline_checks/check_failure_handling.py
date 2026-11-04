@@ -12,6 +12,10 @@ from orange_rl.run_hier_experiments import (_keystone_first, _nearest_first, cle
                                             time_to_frac, calibrate_budget)
 
 e = object.__new__(ClusterFullTreeHierEnv)          # skip ROS/MoveIt/Gazebo __init__
+# time-model constants PINNED to the values the arithmetic below was written for (env-v5:
+# approach x5, carry at sim vel 1.0 rescaled to 0.1), so this check tests the logic, not the
+# arm speed (env-v6 plans at the real 0.6 with REAL_TRAJ_SCALE 1; 2026-11-04)
+e.REAL_TRAJ_SCALE, e.REAL_VEL_SCALE, e.DEPOSIT_VEL = 5.0, 0.1, 1.0
 P = lambda *v: np.array(v, dtype=np.float32)
 A, B, C, D, E = range(5)
 # A: easy after one plan failure.  B: no wood-clear approach (permanently unreachable).

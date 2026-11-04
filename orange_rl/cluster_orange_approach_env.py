@@ -837,8 +837,9 @@ class ClusterOrangeApproachEnv(gym.Env):
         goal.request.planner_id = self.PLANNER_ID
         goal.request.num_planning_attempts = self.PLANNING_ATTEMPTS
         goal.request.allowed_planning_time = self.PLANNING_TIME
-        goal.request.max_velocity_scaling_factor = 0.5
-        goal.request.max_acceleration_scaling_factor = 0.5
+        # full-tree envs: APPROACH_VEL (= the real picker's scaling, env-v6); older envs: 0.5
+        goal.request.max_velocity_scaling_factor = float(getattr(self, "APPROACH_VEL", 0.5))
+        goal.request.max_acceleration_scaling_factor = float(getattr(self, "APPROACH_VEL", 0.5))
 
         jc_set = Constraints()
         for name, q in zip(self.JOINT_NAMES, joint_solution):

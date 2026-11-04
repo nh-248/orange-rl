@@ -7,8 +7,8 @@ demonstrations (demos_nearest_v8d.npz, HL obs global block = joints at 283:289) 
 each approach started. Fruit: 25 offline-sampled trees (sample_tree_distribution.make_env).
 Hidden = fruit > 50% visible without the arm and <= 50% with it (vision_model.GlobalCamera,
 arm = vision_model.ur5e_skeleton, radius 0.07). Paths are straight lines in joint space
-(an approximation of the planned paths). Caveat: ur5e_skeleton puts the upper arm 13.8 cm
-off the real tube (review 2026-11-04, item b), so the numbers are approximate."""
+(an approximation of the planned paths). First run (R45) used the old skeleton with the upper
+arm 13.8 cm off; since the fix (review item b) the skeleton follows the real tubes (R49)."""
 import sys
 sys.path.insert(0, '/home/eue/agri_ws/src/orange_rl')
 sys.path.insert(0, '/home/eue/agri_ws/src/orange_rl/offline_checks')

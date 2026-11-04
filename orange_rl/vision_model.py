@@ -421,23 +421,39 @@ def tree_geometry(env):
 GRIPPER_LEN = 0.144
 
 
+# UR5e tube offsets along the joint axes of shoulder lift / elbow / wrist 1 (ur_description
+# config/ur5e/physical_parameters.yaml): the upper-arm tube runs 0.138 m off the DH line, the
+# forearm tube 0.007 m; the wrist-1 joint is at d4 = 0.1333 m (= 0.138 - 0.131 + 0.1263).
+SHOULDER_OFFSET, ELBOW_OFFSET = 0.138, 0.007
+
+
 def ur5e_skeleton(q):
-    """(8, 3) polyline through the UR5e joint-frame origins in base_link (DH parameters;
-    base_link = DH base turned 180 deg about z) plus the gripper tip. An approximate
-    centre-line of the arm: used as capsules for 'is the arm in the camera's way' and
-    'did the arm touch a fruit it did not know about'."""
+    """(10, 3) centre-line polyline of the UR5e + gripper in base_link, through the real link
+    tubes (2026-11-04, review item b; before, the line ran through the DH joint origins, which
+    put the upper arm 13.8 cm off the real tube):
+      base -> shoulder -> shoulder knuckle -> upper-arm tube -> elbow knuckle -> forearm tube
+      -> wrist-1 knuckle -> wrist 2 -> wrist 3 (tool0) -> gripper tip (GRIPPER_LEN along tool z).
+    DH parameters; base_link = DH base turned 180 deg about z. Used as capsules for 'is the
+    arm in the camera's way' and 'did the arm touch a fruit it did not know about'. The last
+    point is the gripper tip, as before."""
     d = [0.1625, 0, 0, 0.1333, 0.0997, 0.0996]
     a = [0, -0.425, -0.3922, 0, 0, 0]
     al = [np.pi / 2, 0, 0, np.pi / 2, -np.pi / 2, 0]
     t = np.diag([-1.0, -1.0, 1.0, 1.0])
-    pts = [np.zeros(3)]
+    frames = [t]
     for i in range(6):
         ct, st, ca, sa = np.cos(q[i]), np.sin(q[i]), np.cos(al[i]), np.sin(al[i])
         t = t @ np.array([[ct, -st * ca, st * sa, a[i] * ct], [st, ct * ca, -ct * sa, a[i] * st],
                           [0, sa, ca, d[i]], [0, 0, 0, 1]])
-        pts.append(t[:3, 3].copy())
-    pts.append(pts[-1] + t[:3, 2] * GRIPPER_LEN)
-    return np.array(pts)
+        frames.append(t)
+    o = [f[:3, 3] for f in frames]                 # DH origins 0..6
+    z = frames[1][:3, 2]                           # shoulder-lift axis (= elbow, wrist-1 axes)
+    pts = [o[0], o[1],
+           o[1] + z * SHOULDER_OFFSET, o[2] + z * SHOULDER_OFFSET,     # upper-arm tube
+           o[2] + z * ELBOW_OFFSET, o[3] + z * ELBOW_OFFSET,           # forearm tube
+           o[4], o[5], o[6],                                           # wrist 1, 2, 3 (tool0)
+           o[6] + frames[6][:3, 2] * GRIPPER_LEN]                      # gripper tip
+    return np.array(pts, dtype=float)
 
 
 def path_min_dist(path, points, max_step=0.05):
