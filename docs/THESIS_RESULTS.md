@@ -1,6 +1,6 @@
 # Thesis results (consolidated, valid runs only)
 
-Compiled 2026-10-31 from `docs/RESULTS_LEDGER.md` (R1–R41), for writing the thesis. Every number below comes from a run whose ledger status is VALID (or CURRENT), unless it is marked otherwise. The ledger stays the master record: it has the full tables, run IDs, file paths, commits and the reasoning behind each entry. **Update this file whenever a new result is logged.**
+Compiled 2026-10-31 from `docs/RESULTS_LEDGER.md` (R1–R42), for writing the thesis. Every number below comes from a run whose ledger status is VALID (or CURRENT), unless it is marked otherwise. The ledger stays the master record: it has the full tables, run IDs, file paths, commits and the reasoning behind each entry. **Update this file whenever a new result is logged.**
 
 ## 0. How to read this file
 
@@ -174,6 +174,8 @@ From R38 (offline, saved models on the demonstration states), R37 and R28:
 5. **Noise floor.** v8ip best and end-of-training differ by 0.4% in their weights (relative L2) but score 5.4 points apart (−13.6 to +2.3; per-tree SD 22). Paired-difference SD ≈ 17 points per tree → ~90 trees to detect 5 points, ~250 for 3 points at 80% power. **QUOTE.**
 
 **Consequence (motivates the fruit-to-fruit condition and the wrist camera):** a learner can only gain where fruit interact, where there is travel between fruit, or where actions change what the robot sees.
+
+**Reward alignment and signal size (R42).** The training objective (time-discounted picks) ranks all arms like the evaluation metric (Spearman 0.87 direct, 0.95 basket): the reward is not mis-specified. In objective units the best rule's advantage is +1.5 discounted picks per tree (≈ 4%), equal to the gap between two runs of the same rule (quickest = nearest under direct, +1.47). The headroom is therefore the size of the execution noise, and the learner's flat Q values reflect that. QUOTE (offline re-analysis).
 
 ## 6b. Fruit-to-fruit condition [direct] and the basket–direct comparison
 

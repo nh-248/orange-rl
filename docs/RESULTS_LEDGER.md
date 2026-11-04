@@ -69,6 +69,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R39 | 2026-11-01 | env-v5, full knowledge (training) + offline | VALID (one seed) | v8if (imitation start, NO margin in fine-tuning): agreement curve + training metrics vs v8i; `supervise/train_v8if_s0/`, `tb_hier_v8if/` |
 | R40 | 2026-11-02 | **[direct]** env-v5, full knowledge | VALID (one run per rule) | fruit-to-fruit rules (8 incl. tsp) on the validation trees, budget 161 s, basket comparison; `experiment_results/eval_v5_direct/`, `supervise/rules_v5d/` |
 | R41 | 2026-11-03 | **[direct]** env-v5, full knowledge | VALID (one seed) | v8ifd (imitation start + free fine-tuning, fruit to fruit) vs the R40 rules; `experiment_results/eval_v5_direct/`, `supervise/train_v8ifd_s0/`, `supervise/eval_v8ifd_s0/` |
+| R42 | 2026-11-04 | [basket] + [direct] env-v5, full knowledge, offline re-analysis | VALID | training objective (time-discounted picks) vs evaluation metric (clearance within budget) per arm, from logged pick times of R28/R39/R40/R41 |
 | **R24** | **2026-10-19** | **env-v4 (final)** | **CURRENT: the rules baseline for all v7 comparisons** | `experiment_results/eval_v4/` |
 | R24 | Rules in the FINAL environment (env-v4, 1 cm wood margin): nearest-first 78.8%, still the best rule; only easiest and random clearly worse; contact artefact almost gone except under random | VALID, one run per rule |
 | R25 | Remaining artefact in env-v4: start states in collision, mostly the gripper overlapping a fruit (72 of 90) or the scaffold margin (13), in about 5% of executions during demo top-up + v7i training | VALID (diagnostic, in progress) |
@@ -88,6 +89,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R39 | Anchor test (v8if = imitation start, fine-tuning WITHOUT the DQfD margin): agreement with nearest-first falls from 99.0% (after pretraining) to 91.3% at 1,250 decisions and 70.9% at the end (66.5% on states with > 1 choice), median top-2 Q gap 19.1 → 0.75 — close to the from-scratch v7 (67%, 0.41). With the margin (v8i) agreement never fell below 97.6%. Training reward and failed options are the same as v8i (last 500 decisions: 41.5 vs 40.9 reward per tree, 6.1% vs 4.8% failed). So the margin is what held the copy; once freed, the policy drifts to near-flat Q values without a better training score. Validation (30 trees, 243 s): best −1.2 (−6.7 to +3.6), snapshot 1,750 −0.5, end −1.4; mean of 3 −1.0 (−4.7 to +2.3); v8if − v8i −0.3 (−2.6 to +2.1): a TIE — a different policy, the same score (supports R38 finding 2). Direct condition will use free fine-tuning | VALID (one seed) |
 | R40 | **[direct]** Fruit-to-fruit rules: budget 161 s (nearest-first's 80% point; basket 243 s); 29.3 s per pick vs 42.9 (−32%); no-limit clearance unchanged (96.0%). **lam1.0 beats nearest-first: 88.7% vs 80.4%, +8.3 (+2.7 to +14.0), Holm-significant among 7 rules; +5.8 (+1.5 to +10.3) vs the mean of nearest-first and its replicate (quickest).** Under basket no rule beat nearest (best +0.5). tsp ≈ nearest (0.0 vs the pooled pair). Random −9.2 vs the pair. Execution noise is about twice basket's (replicate per-tree SD 17.7 vs ≈ 8–10). LL rule: keep v3 (failed options 12.7% vs 8.8%, < +5) | VALID (one run per rule) |
 | R41 | **[direct]** Learned sequencer v8ifd (imitation start + free fine-tuning, seed 0, 3 models) on the validation trees at 161 s: mean of 3 = 81.5%; **vs nearest-first +1.0 (−4.2 to +6.3); vs pooled nearest+quickest −1.5 (−5.9 to +2.9); vs lam1.0 −7.2 (−11.9 to −2.4), p = 0.003** (each model −5.7 to −8.2). **H2 not supported:** (learned − nearest) direct minus basket = +2.1 (−4.5 to +8.9), p = 0.55. Agreement with nearest-first drifts 99.7% → 67% with flat Q values (gap ≈ 1), as v8if. Recipe deviation: 3,000 decisions (v8if 2,500); snapshot 2,500 evaluated: +2.6 vs nearest, −5.7 vs lam1.0 | VALID (one seed) |
+| R42 | **Objective alignment and signal size.** The training objective ranks the arms like the evaluation metric (Spearman 0.87 direct, 0.95 basket), so the reward is not mis-specified. But in training-objective units the best rule's advantage is tiny: lam1.0 − nearest = +1.54 (−0.07 to +3.14) discounted reward per tree (≈ 4% of 38.7), the SAME as quickest − nearest (+1.47), and quickest is a replicate of nearest-first under direct. The learner's flat Q values (top-2 gap ≈ 1) therefore match a flat value landscape; the clearance gap (+8.3) is partly the budget threshold amplifying small time differences | VALID |
 
 **Rule from now on:** every entry states its measurement date, environment version, result folder and code commit. Each evaluation writes to its own folder (`experiment_results/eval_v<N>[_perception|_smoke]/`), never over an older one.
 
@@ -451,6 +453,23 @@ Share of reachable fruit, in %: seen / partly visible / hidden / out of view; th
 - 25 trees, 0 fallbacks; carries 111 ok / 1 failed.
 - All seven rules cleared 100% of reachable fruit with unlimited time.
 - Clearance within the calibrated 158 s ranged 58–81% across rules; on 14 fruit this is not interpretable.
+
+## R42. Training objective vs evaluation metric: alignment and signal size (offline, 2026-11-04)
+
+Question (user, 2026-11-04): is the break-even of learned and rule-based ordering a symptom of the reward or the approach? Check: score every evaluated arm with the TRAINING objective, the time-discounted pick count sum_k 10 * 0.95^(t_k / 10 s) over the logged completion times of reachable picks, and compare with the evaluation metric. Same 30 trees, paired, 20,000 resamples. Script: scratchpad `objective_check.py`.
+
+| [direct], 161 s | clearance − nearest | discounted picks − nearest (nearest = 38.71 per tree) |
+|---|---|---|
+| quickest (= replicate of nearest-first) | +5.0 (−1.2 to +11.3) | +1.47 (−0.06 to +3.17) |
+| lam1.0 | +8.3 (+2.7 to +14.2) | +1.54 (−0.07 to +3.14) |
+| lam0.5 | +4.1 | +0.29 |
+| tsp | +2.5 | +0.68 |
+| random | −6.7 (−14.6 to +0.8) | −3.02 (−6.73 to +0.01) |
+| v8ifd best / 2,500 / end | +0.1 / +2.6 / +0.4 | −0.94 / +0.34 / +0.33 |
+
+[basket], 243 s (nearest = 30.33): every rule and learned model within ±1.0 discounted picks of nearest except easiest −2.19 and random −2.62. Rank correlation of the two measures across arms: 0.87 [direct], 0.95 [basket].
+
+**Reading.** (1) The reward is aligned with the metric: arms the metric ranks higher, the objective ranks higher. (2) The headroom the learner would have to discover is about 1.5 discounted picks per tree (≈ 0.25 per decision, against a pick reward of 10), no larger than the difference between two runs of the same rule. A Q-network trained on ~3,000 decisions cannot resolve that, and its flat Q values (top-2 gap ≈ 1) are a correct description of the landscape, not a failure to learn. (3) The +8.3 clearance gap of lam1.0 comes from small time savings that move picks across the 161 s threshold; the metric amplifies what the objective sees as noise-sized. Not checked: Q calibration against realised returns (the trainer deletes its replay memory when a seed finishes).
 
 ## R41. [direct] Learned sequencer v8ifd vs the fruit-to-fruit rules (D3 + D4)
 
