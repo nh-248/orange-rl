@@ -70,6 +70,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R40 | 2026-11-02 | **[direct]** env-v5, full knowledge | VALID (one run per rule) | fruit-to-fruit rules (8 incl. tsp) on the validation trees, budget 161 s, basket comparison; `experiment_results/eval_v5_direct/`, `supervise/rules_v5d/` |
 | R41 | 2026-11-03 | **[direct]** env-v5, full knowledge | VALID (one seed) | v8ifd (imitation start + free fine-tuning, fruit to fruit) vs the R40 rules; `experiment_results/eval_v5_direct/`, `supervise/train_v8ifd_s0/`, `supervise/eval_v8ifd_s0/` |
 | R42 | 2026-11-04 | [basket] + [direct] env-v5, full knowledge, offline re-analysis | VALID | training objective (time-discounted picks) vs evaluation metric (clearance within budget) per arm, from logged pick times of R28/R39/R40/R41 |
+| R43 | 2026-11-04 | [basket] + [direct] env-v5, full knowledge, offline re-analysis | VALID | budget sensitivity + area under the clearance curve; lam1.0's direct advantage is specific to the 161 s budget (threshold-free +1.6, tied) |
 | **R24** | **2026-10-19** | **env-v4 (final)** | **CURRENT: the rules baseline for all v7 comparisons** | `experiment_results/eval_v4/` |
 | R24 | Rules in the FINAL environment (env-v4, 1 cm wood margin): nearest-first 78.8%, still the best rule; only easiest and random clearly worse; contact artefact almost gone except under random | VALID, one run per rule |
 | R25 | Remaining artefact in env-v4: start states in collision, mostly the gripper overlapping a fruit (72 of 90) or the scaffold margin (13), in about 5% of executions during demo top-up + v7i training | VALID (diagnostic, in progress) |
@@ -90,6 +91,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R40 | **[direct]** Fruit-to-fruit rules: budget 161 s (nearest-first's 80% point; basket 243 s); 29.3 s per pick vs 42.9 (−32%); no-limit clearance unchanged (96.0%). **lam1.0 beats nearest-first: 88.7% vs 80.4%, +8.3 (+2.7 to +14.0), Holm-significant among 7 rules; +5.8 (+1.5 to +10.3) vs the mean of nearest-first and its replicate (quickest).** Under basket no rule beat nearest (best +0.5). tsp ≈ nearest (0.0 vs the pooled pair). Random −9.2 vs the pair. Execution noise is about twice basket's (replicate per-tree SD 17.7 vs ≈ 8–10). LL rule: keep v3 (failed options 12.7% vs 8.8%, < +5) | VALID (one run per rule) |
 | R41 | **[direct]** Learned sequencer v8ifd (imitation start + free fine-tuning, seed 0, 3 models) on the validation trees at 161 s: mean of 3 = 81.5%; **vs nearest-first +1.0 (−4.2 to +6.3); vs pooled nearest+quickest −1.5 (−5.9 to +2.9); vs lam1.0 −7.2 (−11.9 to −2.4), p = 0.003** (each model −5.7 to −8.2). **H2 not supported:** (learned − nearest) direct minus basket = +2.1 (−4.5 to +8.9), p = 0.55. Agreement with nearest-first drifts 99.7% → 67% with flat Q values (gap ≈ 1), as v8if. Recipe deviation: 3,000 decisions (v8if 2,500); snapshot 2,500 evaluated: +2.6 vs nearest, −5.7 vs lam1.0 | VALID (one seed) |
 | R42 | **Objective alignment and signal size.** The training objective ranks the arms like the evaluation metric (Spearman 0.87 direct, 0.95 basket), so the reward is not mis-specified. But in training-objective units the best rule's advantage is tiny: lam1.0 − nearest = +1.54 (−0.07 to +3.14) discounted reward per tree (≈ 4% of 38.7), the SAME as quickest − nearest (+1.47), and quickest is a replicate of nearest-first under direct. The learner's flat Q values (top-2 gap ≈ 1) therefore match a flat value landscape; the clearance gap (+8.3) is partly the budget threshold amplifying small time differences | VALID |
+| R43 | **Budget sensitivity [direct] + [basket].** lam1.0 − nearest-first peaks at the chosen 161 s (+8.3) and fades with the budget (243 s +1.5, n.s.); vs nearest-first's replicate (quickest) +3.3 (−1.5 to +8.4) at 161 s. Area under the clearance curve (0–300 s): lam1.0 +1.6 (−0.9 to +4.0) vs pooled nearest, lam1.0 − learned +2.3 (−0.7 to +5.1): ties. Random worse in both conditions (−5.5 / −5.3); basket ties unchanged. "lam1.0 beats nearest-first under direct" is threshold-specific, not general | VALID (offline) |
 
 **Rule from now on:** every entry states its measurement date, environment version, result folder and code commit. Each evaluation writes to its own folder (`experiment_results/eval_v<N>[_perception|_smoke]/`), never over an older one.
 
@@ -453,6 +455,27 @@ Share of reachable fruit, in %: seen / partly visible / hidden / out of view; th
 - 25 trees, 0 fallbacks; carries 111 ok / 1 failed.
 - All seven rules cleared 100% of reachable fruit with unlimited time.
 - Clearance within the calibrated 158 s ranged 58–81% across rules; on 14 fruit this is not interpretable.
+
+## R43. [direct] + [basket] Budget sensitivity: the lam1.0 advantage is specific to the 161 s threshold (offline, 2026-11-04)
+
+**Status: VALID (offline re-analysis of R28/R30/R39/R40/R41 records; no new runs).** It qualifies R40 finding 2 and the "−7.2 vs lam1.0" in R41; it does not change any number in them. Script: `offline_checks/budget_sensitivity.py`. Source: `eval_v5_direct/eval_baselines_partial_v5_direct.json`, `eval_v5/eval_baselines_partial_v5.json` (logged completion times of reachable picks). Paired by tree, 30 validation trees, 20,000 resamples. Code at commit 7085645 (analysis only).
+
+**[direct] lam1.0 − nearest-first by budget** (quickest = replicate of nearest-first under direct):
+
+| budget | vs nearest | vs quickest (replicate) |
+|---|---|---|
+| 120 s | +6.8 (+1.5 to +12.2) | +6.5 (+1.3 to +11.7) |
+| 140 s | +6.6 (+1.2 to +12.2) | +2.4 (−2.6 to +7.5) |
+| **161 s (set)** | **+8.3 (+2.8 to +14.1)** | **+3.3 (−1.5 to +8.4)** |
+| 180 s | +5.2 (−0.1 to +11.5) | +0.9 (−3.8 to +5.8) |
+| 200 s | +3.8 (−0.6 to +8.9) | +2.1 (−2.2 to +6.5) |
+| 243 s | +1.5 (−2.0 to +5.0) | −1.3 (−3.9 to +0.7) |
+
+**Threshold-free: area under the clearance-over-time curve** (mean clearance over T = 0, 5, …, 300 s), points:
+- [direct] vs pooled nearest+quickest: lam1.0 +1.6 (−0.9 to +4.0); lam0.5 +0.1; easiest −0.6; tsp −0.4; keystone −3.1 (−8.4 to +0.7); **random −5.5 (−10.8 to −1.2)**; v8ifd best / 2,500 / end −1.6 / +0.4 / −0.7 (all intervals include 0). **lam1.0 − learned (mean of 3) +2.3 (−0.7 to +5.1).**
+- [basket] vs nearest: every rule and learned model within (−2.0, +0.9) and tied, except **easiest −4.5 (−7.2 to −1.9)** and **random −5.3 (−8.7 to −2.0)**. Same picture as R28/R30/R39.
+
+**Reading.** (1) The direct-condition lam1.0 effect peaks at the calibrated budget and is significant against nearest-first's replicate only at 120 s; without a threshold it is +1.6 and tied. With R42 (the same gap in training-objective units equals the replicate gap), the claim "lam1.0 beats nearest-first under direct" is NOT supported as a general result; at most "at budgets near 120–160 s, one run". (2) Likewise "learned is 7.2 points below lam1.0" holds at 161 s only; threshold-free it is a tie. (3) The robust findings are unchanged: random is worse than nearest-first in both conditions, and the basket ties hold with or without a threshold. (4) For the test trees: pre-register the AUC (or the full curve) as a co-primary metric next to clearance at the budget, and repeat nearest-first (two runs) so a replicate gap is available.
 
 ## R42. Training objective vs evaluation metric: alignment and signal size (offline, 2026-11-04)
 
