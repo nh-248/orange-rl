@@ -185,7 +185,7 @@ META = {'low_level': os.path.basename(LOW_LEVEL_CKPT), 'eval_version': EVAL_VERS
 if DIRECT:   # only when direct: basket records (written without the key) stay valid
     META['topology'] = 'direct'
 if TOUCH:    # only under the touch rule: old-rule records (written without the key) stay valid
-    META['contact_rule'] = 'touch'
+    META['contact_rule'] = 'severity'   # Q17: brush vs firm contact, firm contacts discover
 if PERCEPTION:                                  # which camera mount these results were made with
     from orange_rl.vision_model import camera_mount as _camera_mount
     META['camera_mount'] = _camera_mount()

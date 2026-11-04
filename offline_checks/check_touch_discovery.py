@@ -6,6 +6,7 @@ import sys
 sys.path.insert(0, '/home/eue/agri_ws/src/orange_rl')
 sys.path.insert(0, '/home/eue/agri_ws/src/orange_rl/offline_checks')
 import types
+import inspect
 import numpy as np
 from moveit_msgs.msg import CollisionObject
 from orange_rl import vision_model as vm
@@ -59,8 +60,8 @@ def perception_env(seed):
     return e
 
 
-show("the touch rule is ON by default (Q17), with a PROVISIONAL touch error",
-     PEnv.TOUCH_DISCOVERY is True and 0.005 <= PEnv.TOUCH_POS_SIGMA <= 0.03)
+show("the severity rule is ON by default (Q17), touch discovery on, a PROVISIONAL touch error",
+     PEnv.CONTACT_RULE == "severity" and PEnv.TOUCH_DISCOVERY is True and 0.005 <= PEnv.TOUCH_POS_SIGMA <= 0.03)
 
 # ── a sampled tree: fixed touch errors per tree ──
 e = perception_env(3); e._init_perception()
@@ -159,10 +160,60 @@ ClusterFullTreeEnv._after_pick = real_after
 show("a fruit touched on the carry is counted, the pick stands, and the fruit is discovered",
      m.percept["carry_contacts"] == 1 and not m.oranges[2]["unknown"] and m.percept["touch_discovered"] == n0 + 1)
 
+# ── severity: brush (depth <= stem) vs firm (depth > stem) ──
+ClusterFullTreeEnv._execute_approach = fake_exec
+path = [q_start.tolist(), q_goal.tolist()]
+d_mid = vm.path_min_dist(path, [tip_mid])[0]
+side = np.cross(tip_end - vm.ur5e_skeleton(q_start)[-1], [0, 0, 1.0]); side /= np.linalg.norm(side)
+def fruit_at_depth(depth, stem):
+    """a hidden fruit whose closest distance to the arm gives this contact depth"""
+    target_d = m.CONTACT_CLEARANCE - depth
+    for s_ in np.linspace(0.0, 0.2, 2001):
+        p = tip_mid + side * s_
+        if vm.path_min_dist(path, [p])[0] >= target_d:
+            o = mk("orange_x", p.astype(np.float32)); o["true_pos"] = o["pos"].copy()
+            o.update(unknown=True, seen_frac=0.0, missed=False, stem=stem, brushes=0, brush_max=0.0)
+            return o, float(m.CONTACT_CLEARANCE - vm.path_min_dist(path, [p])[0])
+    raise RuntimeError("no point found")
+def reset_m(o):
+    m.oranges = [m.oranges[0], o]
+    m.percept.update(contacts=0, brushes=0, brush_depths=[], touch_discovered=0, detected=1)
+    m.target_idx = 0
+ob, dep = fruit_at_depth(0.01, stem=0.03); reset_m(ob)
+ok, coll = m._execute_approach(None)
+show(f"a BRUSH (depth {100*dep:.1f} cm <= stem 3 cm): the attempt goes on (no contact), the fruit stays "
+     f"unknown, and the brush is counted with its depth",
+     (ok, coll) == (True, False) and m.percept["contacts"] == 0 and ob["unknown"]
+     and m.percept["brushes"] == 1 and ob["brushes"] == 1 and abs(ob["brush_max"] - dep) < 1e-6
+     and abs(m.percept["brush_depths"][0] - dep) < 1e-6 and m.percept["touch_discovered"] == 0)
+of, dep2 = fruit_at_depth(0.04, stem=0.02); reset_m(of)
+ok, coll = m._execute_approach(None)
+show(f"a FIRM contact (depth {100*dep2:.1f} cm > stem 2 cm): failed attempt + the fruit is discovered, "
+     f"no brush counted", (ok, coll) == (False, True) and m.percept["contacts"] == 1 and not of["unknown"]
+     and m.percept["brushes"] == 0 and m.percept["touch_discovered"] == 1)
+of2, _ = fruit_at_depth(0.04, stem=0.02); reset_m(of2); m.CONTACT_RULE = "old"
+ok, coll = m._execute_approach(None)
+show("CONTACT_RULE 'old': the same firm contact fails the attempt, nothing is discovered",
+     (ok, coll) == (False, True) and of2["unknown"] and m.percept["touch_discovered"] == 0)
+ob2, _ = fruit_at_depth(0.01, stem=0.03); reset_m(ob2); m.CONTACT_RULE = "felt"
+ok, coll = m._execute_approach(None)
+show("CONTACT_RULE 'felt': even a shallow touch is a firm contact (fails + discovers)",
+     (ok, coll) == (False, True) and not ob2["unknown"])
+m.CONTACT_RULE = "severity"
+ClusterFullTreeEnv._execute_approach = real_exec
+src_tree = inspect.getsource(ClusterFullTreeEnv) if 'inspect' in dir() else open(
+    '/home/eue/agri_ws/src/orange_rl/orange_rl/cluster_full_tree_env.py').read()
+show("every fruit stores its stem length (the brush/firm threshold)", '"stem": stem' in src_tree)
+e3 = perception_env(3)
+show(f"real sampled tree: stems stored, 1-5 cm ({min(o['stem'] for o in e3.oranges)*100:.1f}-"
+     f"{max(o['stem'] for o in e3.oranges)*100:.1f} cm)",
+     all(0.01 <= o["stem"] <= 0.05 for o in e3.oranges))
+
 # ── the step tail reports the counter ──
 import inspect
 src = inspect.getsource(PEnv.step)
-show("step() reports touch_discovered in info", "touch_discovered=" in src)
+show("step() reports touch_discovered, brushes, brushed fruit and brushed-then-picked in info",
+     all(k in src for k in ("touch_discovered=", "brushes=", "brushed_fruit=", "brushed_then_picked=")))
 show("discovery happens inside the motion, before step()'s post-option look and final look",
      "_discover_by_touch" in inspect.getsource(PEnv._execute_approach)
      and "_discover_by_touch" in inspect.getsource(PEnv._after_pick)

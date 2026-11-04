@@ -440,6 +440,26 @@ def ur5e_skeleton(q):
     return np.array(pts)
 
 
+def path_min_dist(path, points, max_step=0.05):
+    """(K,) smallest distance from each of `points` to the arm's centre-line anywhere along a
+    joint path (list of 6-vectors), re-sampled so no joint moves more than max_step rad between
+    checks. inf where there is no path or no points."""
+    points = np.asarray(points, dtype=float).reshape(-1, 3)
+    best = np.full(len(points), np.inf)
+    if len(points) == 0 or not path:
+        return best
+    path = [np.asarray(q, dtype=float) for q in path]
+    for q0, q1 in zip(path[:-1], path[1:]) if len(path) > 1 else [(path[0], path[0])]:
+        n = max(1, int(np.ceil(np.max(np.abs(q1 - q0)) / max_step)))
+        for k in range(n + 1):
+            sk = ur5e_skeleton(q0 + (q1 - q0) * k / n)
+            for p0, p1 in zip(sk[:-1], sk[1:]):
+                ab = p1 - p0
+                t = np.clip(((points - p0) @ ab) / max(ab @ ab, 1e-12), 0.0, 1.0)
+                best = np.minimum(best, np.linalg.norm(points - (p0 + t[:, None] * ab), axis=1))
+    return best
+
+
 def path_touches(path, points, clearance, max_step=0.05):
     """Indices of `points` (K, 3) that come closer than `clearance` to the arm's
     centre-line anywhere along a joint path (list of 6-vectors). The path is re-sampled

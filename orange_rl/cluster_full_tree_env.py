@@ -1958,8 +1958,8 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
             u = 1.0 if attempts == 1 else float(self.np_random.uniform(*self.FRUIT_ALONG_RANGE))
             hang = base + (np.asarray(feeder["tip"], dtype=np.float32) - base) * u
             sway = self.np_random.uniform(-self.FRUIT_JITTER_XY, self.FRUIT_JITTER_XY, size=2)
-            drop = self.FEEDER_RADIUS + self.ORANGE_RADIUS + \
-                float(self.np_random.uniform(*self.FRUIT_PEDICEL_RANGE))
+            stem = float(self.np_random.uniform(*self.FRUIT_PEDICEL_RANGE))   # same draw as before
+            drop = self.FEEDER_RADIUS + self.ORANGE_RADIUS + stem
             pos = (hang + np.array([sway[0], sway[1], -drop], dtype=np.float32)).astype(np.float32)
 
             if len(self.oranges) >= self.MAX_TOTAL_FRUIT:
@@ -2003,7 +2003,10 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
                                       "last_true_feasibility": -1.0,  # low->high feedback (-1 = never tried)
                                       "reachable_from_home": False,
                                       "parent_primary": feeder.get("primary_name"),
-                                      "parent_feeder": feeder.get("name")})
+                                      "parent_feeder": feeder.get("name"),
+                                      # stem length (m): how far the hanging fruit can swing
+                                      # away when brushed (perception contact rule, Q17)
+                                      "stem": stem})
                 placed += 1
 
         if placed < n_fruit:

@@ -33,13 +33,23 @@ OUTCOMES THAT ONLY EXIST HERE
   contact  the executed path came within reach of a fruit the planner did not know about
            -> the attempt ends as a contact (existing penalty and retry cap). A contact on
            the carry to the basket is counted but the pick stands.
-           TOUCH DISCOVERY (2026-11-04, user decision Q17; TOUCH_DISCOVERY): the contact is
-           ALSO felt (the UR5e senses force/torque), so every touched fruit becomes KNOWN at
-           its true position plus a fixed touch-localisation error (TOUCH_POS_SIGMA,
-           PROVISIONAL), joins the planning scene at once (the next attempt avoids it) and
-           becomes selectable. A later camera look that sees it replaces the touch estimate
-           with the camera's. Old rule (contact = failed attempt only, fruit stays unknown)
-           with TOUCH_DISCOVERY = False; R34-R37 were made under the old rule.
+           SEVERITY RULE (2026-11-04, user decisions Q17): how deep the arm's path cuts into
+           the fruit decides what a contact is. depth = CONTACT_CLEARANCE - (closest distance
+           arm centre-line -> fruit centre). A hanging fruit swings away up to about its STEM
+           length, so:
+             depth <= stem  -> BRUSH: the fruit is pushed aside, the force stays below what the
+                               UR5e's flange sensor resolves (+-3.5 N precision, +-4 N accuracy),
+                               so nothing stops and nothing is learned: the attempt goes on, the
+                               fruit stays unknown. Counted per fruit with its depth (bruising
+                               risk): percept brushes / brushed fruit, o["brushes"], o["brush_max"].
+             depth >  stem  -> FIRM contact: the fruit is pinned, the force spikes, the robot
+                               stops. The attempt fails (motion time charged) AND the contact is
+                               felt: the fruit becomes KNOWN at its true position plus a fixed
+                               touch error (TOUCH_POS_SIGMA), joins the planning scene at once and
+                               becomes selectable; a later camera look refines it.
+           The stem-length threshold is PROVISIONAL until the real-rig contact test (run queue
+           Q21). CONTACT_RULE: "severity" (default) | "felt" (every contact is firm) | "old" (a
+           contact fails the attempt, the fruit stays unknown; R34-R37 were made with "old").
   miss     the gripper went to the reported position, but that is further than GRASP_TOL
            from the fruit -> nothing grasped; the fruit is given up (a second try with the
            same estimate would miss again -- refining it is the wrist camera's job).
@@ -78,7 +88,9 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
     CAMERA_IN_SCENE = True              # the camera + bracket is a MoveIt obstacle here
     FRUIT_MARGIN = 0.005                # m clearance around DETECTED fruit in MoveIt (2026-10-25,
                                         # decision rule, results ledger R29; user's value)
-    TOUCH_DISCOVERY = True              # a contact also discovers the touched fruit (Q17, 2026-11-04)
+    CONTACT_RULE = "severity"           # Q17 (2026-11-04): brush vs firm contact, see the docstring
+    TOUCH_DISCOVERY = True              # a FIRM contact also discovers the touched fruit
+    FIRM_DEPTH_DEFAULT = 0.02           # m; firm-contact depth when a fruit has no stored stem length
     TOUCH_POS_SIGMA = 0.015             # m per axis (RMS ~2.6 cm): touch-localisation error of a
                                         # discovered fruit (PROVISIONAL; user's estimate +-2-3 cm)
     FINAL_LOOK_FROM_PARK = True         # direct only: park + look again before ending (step());
@@ -114,7 +126,10 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
             o["ik_mask"], o["reachable_dec"], o["dec_stale"] = None, False, True
         # public (readable through gym wrappers): per-episode perception counters
         self.percept = dict(looks=0, detected=0, detected_at_start=0, contacts=0,
-                            carry_contacts=0, misses=0, touch_discovered=0, leaves=len(self._foliage))
+                            carry_contacts=0, misses=0, touch_discovered=0, brushes=0,
+                            brush_depths=[], leaves=len(self._foliage))
+        for o in self.oranges:
+            o["brushes"], o["brush_max"] = 0, 0.0
         self._observe()
         self.percept["detected_at_start"] = self.percept["detected"]
         self._update_planning_scene()                 # drop undetected fruit from the scene
@@ -218,6 +233,10 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
         info.update(known=self.percept["detected"], contacts=self.percept["contacts"],
                     carry_contacts=self.percept["carry_contacts"], misses=self.percept["misses"],
                     touch_discovered=self.percept.get("touch_discovered", 0),
+                    brushes=self.percept.get("brushes", 0),
+                    brushed_fruit=sum(1 for o in self.oranges if o.get("brushes", 0) > 0),
+                    brushed_then_picked=sum(1 for o in self.oranges
+                                            if o.get("brushes", 0) > 0 and o["picked"]),
                     undetected_reachable=sum(1 for o in reach if o["unknown"] and not o["picked"]))
         return obs, reward, terminated, truncated, info
 
@@ -253,13 +272,36 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
     def _unknown_fruit(self):
         return [(i, o) for i, o in enumerate(self.oranges) if not o["picked"] and o.get("unknown")]
 
+    def _classify_contacts(self, path, unk):
+        """Q17 severity rule. unk = [(index, orange)] of undetected fruit; path = executed joint
+        path. Returns (firm, brush): indices of firm contacts and of brushes. Brushes are
+        counted here (bruising risk); firm contacts are left to the caller."""
+        if not unk or not path:
+            return [], []
+        d = vm.path_min_dist(path, [o["true_pos"] for _, o in unk])
+        firm, brush = [], []
+        for (i, o), di in zip(unk, d):
+            if not di < self.CONTACT_CLEARANCE:
+                continue
+            depth = float(self.CONTACT_CLEARANCE - di)
+            stem = float(o.get("stem", self.FIRM_DEPTH_DEFAULT))
+            if self.CONTACT_RULE != "severity" or depth > stem:
+                firm.append(i)
+            else:
+                brush.append(i)
+                o["brushes"] = o.get("brushes", 0) + 1
+                o["brush_max"] = max(float(o.get("brush_max", 0.0)), depth)
+                self.percept["brushes"] = self.percept.get("brushes", 0) + 1
+                self.percept.setdefault("brush_depths", []).append(depth)
+        return firm, brush
+
     def _discover_by_touch(self, idxs):
         """Q17: fruit the arm touched are now known (true position + the fixed touch error),
         go into the planning scene at once and become selectable. Called from inside the
         motion (_execute_approach / _after_pick), so it happens BEFORE step()'s post-option
         look and final look. A later camera detection with any visible share refines the
         estimate (seen_frac 0). Returns the number of newly known fruit."""
-        if not self.TOUCH_DISCOVERY:
+        if not self.TOUCH_DISCOVERY or self.CONTACT_RULE == "old":
             return 0
         new = 0
         for i in idxs:
@@ -291,12 +333,12 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
         # 1. did the executed path touch a fruit the planner did not know about?
         unk = self._unknown_fruit()
         if unk and ex.get("path"):
-            hit = vm.path_touches(ex["path"], [o["true_pos"] for _, o in unk], self.CONTACT_CLEARANCE)
-            if hit:
+            firm, _brush = self._classify_contacts(ex["path"], unk)   # brushes: counted, no effect
+            if firm:
                 self.percept["contacts"] += 1
-                self._last_contact = [unk[k][0] for k in hit]
+                self._last_contact = firm
                 ex["exec_s"] = ex.get("traj_s", 0.0)   # the motion happened: charge its time
-                self._discover_by_touch(self._last_contact)   # ...and the contact was felt (Q17)
+                self._discover_by_touch(firm)          # ...and the contact was felt (Q17)
                 return False, True                     # the attempt ends as a CONTACT
         # 2. the gripper is at the REPORTED position: is the fruit actually there?
         if ok and self.target_idx is not None:
@@ -316,10 +358,10 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
         unk = self._unknown_fruit()
         path = (getattr(self, "_last_cart_path", None) or []) + (getattr(self, "_last_move_path", None) or [])
         if unk and path:
-            hit = vm.path_touches(path, [o["true_pos"] for _, o in unk], self.CONTACT_CLEARANCE)
-            if hit:
+            firm, _brush = self._classify_contacts(path, unk)       # brushes: counted, no effect
+            if firm:
                 self.percept["carry_contacts"] += 1    # counted; the pick stands
-                self._discover_by_touch([unk[k][0] for k in hit])   # felt -> known (Q17)
+                self._discover_by_touch(firm)          # felt -> known (Q17)
 
     def _primitive_dt(self, picked):
         dt = super()._primitive_dt(picked)

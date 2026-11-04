@@ -70,7 +70,9 @@ SMOKE = '--smoke' in sys.argv
 # Same observation layout, action space, time budget and held-out trees as full knowledge,
 # so a sequencer trained either way can be evaluated either way.
 PERCEPTION = '--perception' in sys.argv
-# Q17 contact rule (2026-11-04): under perception a contact ALSO discovers the touched fruit.
+# Q17 contact rule (2026-11-04): under perception a FIRM contact fails the attempt AND discovers
+# the touched fruit; a shallow BRUSH (depth <= the fruit's stem length) has no effect but is
+# counted (bruising risk). See ClusterFullTreePerceptionEnv.CONTACT_RULE.
 # Own names ('t' suffix, '_touch' folders) so nothing made under the OLD rule (R34-R37:
 # hier_v8ip, demos_nearest_v8p.npz, eval_v5_perception/) is resumed, reused or overwritten.
 # --old-contact-rule reproduces the old rule with the old names.
@@ -275,8 +277,9 @@ def make_env(seed, ll_model, perception=None):
         low_level_model=ll_model, reachability=REACHABILITY)
     env.TOPOLOGY = 'direct' if DIRECT else 'basket'
     env.TIME_BUDGET = TIME_BUDGET_S          # per-tree time budget (None = no limit)
-    if perception:
-        env.TOUCH_DISCOVERY = TOUCH          # Q17 contact rule (see TOUCH above)
+    if perception:                           # Q17 contact rule (see TOUCH above)
+        env.CONTACT_RULE = 'severity' if TOUCH else 'old'
+        env.TOUCH_DISCOVERY = TOUCH
     # passive per-option / per-pose-decision log (option_logger.py; ROBUSTNESS_PLAN E2/E7b/E9a).
     # Own folder per condition, never mixed; changes no action, observation or result.
     if os.environ.get('ORANGE_RL_OPTION_LOG', '1') != '0':
