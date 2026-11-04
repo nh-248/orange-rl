@@ -21,7 +21,10 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
 | O5 | "One seed." | **E6. More seeds:** v8ifd seed 1 (trained) evaluated now; seed 2 trained + evaluated; basket v8if seeds 1–2 for the pairing. | Report mean ± SD over seeds; the conclusion stands if every seed is inside the same interval. | 2 h (seed 1); 13 h per extra seed |
 | O6 | "The pose selector was trained with the basket and is used off-distribution fruit to fruit." | **E7. Low level retrained under fruit to fruit** (starting postures inside the canopy), then nearest-first, lam1.0 and the learned sequencer re-evaluated. | If failed options drop ≥ 3 points or any arm moves ≥ 4 points, report both low levels; otherwise keep v3 and quote this as a robustness check. | LL training ≈ 1 day + evals ≈ 6 h |
 | O7 | "Trees with 5–7 reachable fruit give no room for ordering. The literature uses 25–50 targets." | **E8. Denser trees:** more fruit per tree (more legal choices per decision), rules first, then the learned sequencer. Directly tests whether learning gains appear when the combinatorics grow. | Budget recalibrated on nearest-first as before. The learned gain is judged as in E1. | env change + rules 6 h + demos 3 h + train 11 h + eval 2 h |
-| O8 | "Maybe DQN is the wrong algorithm." | **E9 (optional). A second learner** (masked PPO), or a one-step look-ahead planner on the surrogate, as an algorithm check. | Same rule as E1. | ≈ 1 day + runs |
+| O8 | "Maybe DQN is the wrong algorithm." | **E9a. Learned cost model + greedy choice** (supervised: predict each fruit's success chance and duration from logged options, pick the best expected time per pick). **E9b. Masked PPO** (actor–critic, same set network, time-based discount in the advantage, behaviour-cloning start). E9c (optional) look-ahead planner on the surrogate. | Same rule as E1. | ≈ 1 day + runs |
+| O10 | "Not enough exploration: ε falls from 0.2 to 0.05 by decision 900 (≈ 220 random choices in 3,000)." | **E1b. Exploration arm** inside E1: a second 10k run with ε 0.3 → 0.1 over the first 50%. | Same rule as E1; if the heavy-exploration arm gains ≥ +4 over the standard arm (interval above 0), exploration was limiting. | ≈ 1.5 days |
+| O11 | "The noise comes from your motion-planner settings; the planner was benchmarked only from the basket pose." | **E10. Planner check under fruit to fruit:** re-run the planner benchmark with starts inside the canopy, and a planning-time sensitivity (4 s / 3 attempts vs 10 s / 5 attempts) for nearest-first and lam1.0. | If the longer setting cuts failed options by ≥ 3 points, re-run the key fruit-to-fruit comparisons with it and report both. | benchmark ≈ 3 h; two rule arms ≈ 2 h |
+| O12 | "The low level never learns once the sequencer trains." | **E7b. Off-policy low-level updates from logged experience:** every option the sequencer runs is a set of low-level decisions; log them (state, pose, outcome, next state) in every run and fine-tune the low level offline, then re-evaluate. **E7c (optional): alternating training** (sequencer phase, then low-level phase). | As E7. | logging ≈ ½ day (once); updates CPU only |
 | O9 | "Partial knowledge only under the basket, where order never mattered." | **D1p–D4p** (already planned): fruit to fruit + camera; rules first. | As in FRUIT_TO_FRUIT_PLAN. | rules 6 h; then demos, train, eval |
 
 ## Order (one simulator at a time unless parallel instances are added)
@@ -38,4 +41,5 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
 | exp | status |
 |---|---|
 | D1p | next (after the GUI check of the leaves) |
-| E1–E9 | planned |
+| E1–E10 | planned |
+| option + low-level logging (feeds E2, E7b, E9a) | proposed 2026-11-04 |
