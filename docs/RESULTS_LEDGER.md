@@ -71,6 +71,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R41 | 2026-11-03 | **[direct]** env-v5, full knowledge | VALID (one seed) | v8ifd (imitation start + free fine-tuning, fruit to fruit) vs the R40 rules; `experiment_results/eval_v5_direct/`, `supervise/train_v8ifd_s0/`, `supervise/eval_v8ifd_s0/` |
 | R42 | 2026-11-04 | [basket] + [direct] env-v5, full knowledge, offline re-analysis | VALID | training objective (time-discounted picks) vs evaluation metric (clearance within budget) per arm, from logged pick times of R28/R39/R40/R41 |
 | R43 | 2026-11-04 | [basket] + [direct] env-v5, full knowledge, offline re-analysis | VALID | budget sensitivity + area under the clearance curve; lam1.0's direct advantage is specific to the 161 s budget (threshold-free +1.6, tied) |
+| R44 | 2026-11-04 | env-v1 planner benchmark (2026-10-05), offline re-analysis | VALID (env-v1 geometry; the planner question does not depend on it) | per-problem planner choice and repeat consistency; `planner_benchmark_20261005_1643_direct.csv` |
 | **R24** | **2026-10-19** | **env-v4 (final)** | **CURRENT: the rules baseline for all v7 comparisons** | `experiment_results/eval_v4/` |
 | R24 | Rules in the FINAL environment (env-v4, 1 cm wood margin): nearest-first 78.8%, still the best rule; only easiest and random clearly worse; contact artefact almost gone except under random | VALID, one run per rule |
 | R25 | Remaining artefact in env-v4: start states in collision, mostly the gripper overlapping a fruit (72 of 90) or the scaffold margin (13), in about 5% of executions during demo top-up + v7i training | VALID (diagnostic, in progress) |
@@ -92,6 +93,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R41 | **[direct]** Learned sequencer v8ifd (imitation start + free fine-tuning, seed 0, 3 models) on the validation trees at 161 s: mean of 3 = 81.5%; **vs nearest-first +1.0 (−4.2 to +6.3); vs pooled nearest+quickest −1.5 (−5.9 to +2.9); vs lam1.0 −7.2 (−11.9 to −2.4), p = 0.003** (each model −5.7 to −8.2). **H2 not supported:** (learned − nearest) direct minus basket = +2.1 (−4.5 to +8.9), p = 0.55. Agreement with nearest-first drifts 99.7% → 67% with flat Q values (gap ≈ 1), as v8if. Recipe deviation: 3,000 decisions (v8if 2,500); snapshot 2,500 evaluated: +2.6 vs nearest, −5.7 vs lam1.0 | VALID (one seed) |
 | R42 | **Objective alignment and signal size.** The training objective ranks the arms like the evaluation metric (Spearman 0.87 direct, 0.95 basket), so the reward is not mis-specified. But in training-objective units the best rule's advantage is tiny: lam1.0 − nearest = +1.54 (−0.07 to +3.14) discounted reward per tree (≈ 4% of 38.7), the SAME as quickest − nearest (+1.47), and quickest is a replicate of nearest-first under direct. The learner's flat Q values (top-2 gap ≈ 1) therefore match a flat value landscape; the clearance gap (+8.3) is partly the budget threshold amplifying small time differences | VALID |
 | R43 | **Budget sensitivity [direct] + [basket].** lam1.0 − nearest-first peaks at the chosen 161 s (+8.3) and fades with the budget (243 s +1.5, n.s.); vs nearest-first's replicate (quickest) +3.3 (−1.5 to +8.4) at 161 s. Area under the clearance curve (0–300 s): lam1.0 +1.6 (−0.9 to +4.0) vs pooled nearest, lam1.0 − learned +2.3 (−0.7 to +5.1): ties. Random worse in both conditions (−5.5 / −5.3); basket ties unchanged. "lam1.0 beats nearest-first under direct" is threshold-specific, not general | VALID (offline) |
+| R44 | **Choosing the planner per fruit gains nothing; on a fixed problem RRTConnect is nearly deterministic.** 142 approach problems × RRTConnect/EST × 2 repeats: best planner per problem (oracle) 70% vs RRTConnect alone 69%; no planner solved a problem RRTConnect never solved (43 unsolved by all, 98 solved every time by all). RRTConnect repeats agree on 141/142; motion time between repeat solutions differs by a median 1% (90th pct 4.4 s of 18.9 s). Episode-level noise therefore comes from the problem changing between runs (IK goal, start posture, execution), not from the planner on a given problem; amplified by the budget threshold (R42, R43) | VALID |
 
 **Rule from now on:** every entry states its measurement date, environment version, result folder and code commit. Each evaluation writes to its own folder (`experiment_results/eval_v<N>[_perception|_smoke]/`), never over an older one.
 
@@ -455,6 +457,21 @@ Share of reachable fruit, in %: seen / partly visible / hidden / out of view; th
 - 25 trees, 0 fallbacks; carries 111 ok / 1 failed.
 - All seven rules cleared 100% of reachable fruit with unlimited time.
 - Clearance within the calibrated 158 s ranged 58–81% across rules; on 14 fruit this is not interpretable.
+
+## R44. Per-fruit planner choice and planner repeatability (offline, 2026-11-04)
+
+Question (user, 2026-11-04): could the planner be chosen per fruit, e.g. RRTConnect for one orange and EST for another? Data: the 15-tree benchmark of 2026-10-05 (`planner_benchmark_20261005_1643_direct.csv`; 142 approach problems from the deposit pose, RRTConnect and EST, 2 repeats each, 4 s, env-v1 geometry), plus the two 22-problem runs with BKPIECE / EST / RRTConnect / RRT*.
+
+| | 142 problems (RRTConnect, EST) | 22 problems, 4 planners (10-05) | 22 problems, 4 planners (10-04) |
+|---|---|---|---|
+| RRTConnect alone | 69% | 77% | 36% |
+| best planner per problem (oracle) | 70% | 77% | 36% |
+| problems solved by another planner but never by RRTConnect | 0 | 0 | 0 |
+| unsolved by every planner / solved every time by all / mixed | 43 / 98 / 1 | 5 / 16 / 1 | 14 / 6 / 2 |
+
+RRTConnect repeatability (142 problems): the two repeats agree on success in 141/142; on the 98 problems solved twice, motion time at real speed 18.9 s on average, difference between the two solutions median 0.1 s (1%), 90th percentile 4.4 s.
+
+**Reading.** (1) The outcome is set by the problem, not the planner: a per-fruit planner portfolio could add at most about 1 point and is not worth building. (2) On a FIXED problem the planner is nearly deterministic in success and mostly in time, so the large execution noise between runs of the same rule (per-tree SD ≈ 18 points under fruit to fruit, R40) is not planner randomness on a given problem. Its likely sources are the problem itself changing between runs (IK goal choice, the arm's start posture after previous moves, Gazebo settling), small time differences moved across the budget threshold (R42, R43). Caveats: env-v1 geometry, starts from the deposit pose only (fruit-to-fruit starts inside the canopy are untested; ROBUSTNESS_PLAN E10), 2 repeats.
 
 ## R43. [direct] + [basket] Budget sensitivity: the lam1.0 advantage is specific to the 161 s threshold (offline, 2026-11-04)
 

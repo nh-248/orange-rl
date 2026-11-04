@@ -76,6 +76,7 @@ These are diagnostics, not performance claims. They justify the environment vers
 | Training curve | picks/min flat while exploration fell 0.68 → 0.05 | RE-MEASURE (env-v1) | R3 |
 | Nearest-posture IK goal | plan success 71% → 98%; time per pick 54.4 → 44.5 s (15 trees) | PROVISIONAL (env-v1, pre-purge) | R5 |
 | Planner benchmark | RRTConnect chosen; world frame with fingers horizontal 77% plan success vs 69%; collision-check resolution 0.001 | PROVISIONAL (env-v1) | R11 |
+| Per-fruit planner choice (R44) | oracle best planner per problem 70% vs RRTConnect 69% (142 problems); no problem solved by another planner but not by RRTConnect; RRTConnect repeats agree on 141/142, motion time median difference 1% | QUOTE (planner question; env-v1 geometry, deposit starts) | R44 |
 | **Pose usage in env-v5** (every rule) | robot side (−y) 58–66%, +x 19–25%, −x 13–18%, far side 0–2%; from below 59–67%; pose 11 (robot side, from below) 46–56%. Independent of the order rule | **QUOTE** | R28, R30 |
 | Pose usage under perception | pose 11 25–30% (vs 51%); skip 8–9.5% (vs ~1%) | QUOTE | R34 |
 
