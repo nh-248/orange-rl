@@ -780,18 +780,19 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         q = np.asarray(self._joint_positions, dtype=float)
         return bool(np.max(np.abs(q - np.asarray(q_dep, dtype=float))) <= self.ESCAPE_TOL)
 
-    def _escape_to_park(self):
+    def _escape_to_park(self, stat="escape"):
         """TOPOLOGY "direct" only: after a FAILED option, move back to the park (= deposit)
         pose, so the next attempt plans from a clear posture. Returns its modelled real-robot
         seconds (planning + trajectory rescaled to REAL_VEL_SCALE, as the carry). Counts
-        escape_ok / escape_failed; nothing happens if the arm is already parked."""
+        <stat>_ok / <stat>_failed (escape_* by default; the perception env's final look from
+        park uses final_look_*); nothing happens if the arm is already parked."""
         if self.TOPOLOGY != "direct" or getattr(self, "_deposit_joints", None) is None \
                 or self._at_park():
             return 0.0
         ok, plan_s, traj_s = self._move_to_joints(self._deposit_joints, vel=self.DEPOSIT_VEL)
-        self._spawn_stat("escape_ok" if ok else "escape_failed")
+        self._spawn_stat(f"{stat}_ok" if ok else f"{stat}_failed")
         if not ok:
-            self._node.get_logger().warn('[direct] escape to the park pose failed -> arm stays')
+            self._node.get_logger().warn(f'[direct] {stat}: move to the park pose failed -> arm stays')
         return float(plan_s) + float(traj_s) * float(self.DEPOSIT_VEL) / self.REAL_VEL_SCALE
 
     # ── primitive step + SMDP time model ──

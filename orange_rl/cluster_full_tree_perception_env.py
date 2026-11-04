@@ -23,6 +23,11 @@ SEQUENCE
   step:  one option as in the hierarchical env -> another look (after a pick the arm is
          parked at the basket, out of the camera's way) -> newly detected fruit join the
          fruit map and the planning scene; the mask and observation are refreshed.
+         FRUIT TO FRUIT (TOPOLOGY "direct"): after a pick the arm stays in the canopy, so that
+         look is partly blocked by the arm. If nothing is selectable after it, the arm moves
+         to the park pose (time charged, as the escape after a failed attempt) and looks once
+         more before the episode can end -- what a real robot would do before giving up on a
+         tree (FINAL_LOOK_FROM_PARK, 2026-11-04 review). Basket is unchanged.
 
 OUTCOMES THAT ONLY EXIST HERE
   contact  the executed path came within reach of a fruit the planner did not know about
@@ -66,6 +71,8 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
     CAMERA_IN_SCENE = True              # the camera + bracket is a MoveIt obstacle here
     FRUIT_MARGIN = 0.005                # m clearance around DETECTED fruit in MoveIt (2026-10-25,
                                         # decision rule, results ledger R29; user's value)
+    FINAL_LOOK_FROM_PARK = True         # direct only: park + look again before ending (step());
+                                        # park, not a retrace: a retrace leaves ~14% hidden (R45)
 
     # ── lifecycle ────────────────────────────────────────────────
     def reset(self, seed=None, options=None):
@@ -187,6 +194,9 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
             self.oranges[idx]["resolved"] = True       # given up: estimate not good enough
         if self._observe():
             self._update_planning_scene()
+        info["final_look"] = self._final_look_from_park(info)
+        if info["final_look"] and self.TIME_BUDGET is not None and self._ep_time >= self.TIME_BUDGET:
+            truncated = True                           # the park move used up the budget
         # the fruit map may have grown: refresh what the sequencer sees and may choose
         obs = self._get_observation()
         info["action_mask"] = self.action_masks().copy()
@@ -196,6 +206,26 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
                     carry_contacts=self.percept["carry_contacts"], misses=self.percept["misses"],
                     undetected_reachable=sum(1 for o in reach if o["unknown"] and not o["picked"]))
         return obs, reward, terminated, truncated, info
+
+    def _final_look_from_park(self, info):
+        """Fruit to fruit only: if nothing is selectable while the arm is still in the canopy
+        (where it blocks part of the camera's view), move to the park pose and look again.
+        The move's time is added to this transition (dt, ep_time, discount) and to the
+        option log's escape time; the pick times already logged are unchanged. Returns True
+        if the move was made. Basket: never (the arm is parked at the basket after a pick)."""
+        if not self.FINAL_LOOK_FROM_PARK or self.TOPOLOGY != "direct" or self._at_park() \
+                or self.action_masks().any():
+            return False
+        extra = float(self._escape_to_park(stat="final_look"))
+        self._ep_time += extra
+        dt = float(info.get("dt", 0.0)) + extra
+        info.update(dt=dt, ep_time=self._ep_time,
+                    discount=float(self.SMDP_GAMMA ** (dt / self.SMDP_T0)))
+        self._option_escape_dt = float(getattr(self, "_option_escape_dt", 0.0)) + extra
+        if self._observe():
+            self._update_planning_scene()
+            self._spawn_stat("final_look_new_fruit")
+        return True
 
     # ── low level: a fruit that was missed is not tried again ────
     def _pose_masks(self, apply_failed=True):
