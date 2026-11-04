@@ -13,6 +13,8 @@
 #   job.log (the job's output, all attempts appended), gazebo_<n>.log, moveit_<n>.log,
 #   supervisor.log (what the supervisor did and when).
 # Env overrides: MAX_RESTARTS (default 6), STALL_MIN (default 30), READY_TIMEOUT_S (180),
+#   SUPERVISE_GUI=1 (Gazebo window) and SUPERVISE_RVIZ=1 (MoveIt's RViz) to WATCH a run: both are
+#   started with the simulator and restarted with it (default off: headless, lighter on RAM),
 #   SUPERVISE_DRY=1 (offline test mode: fake simulator, see offline_checks/check_supervise.sh).
 
 set -u
@@ -26,6 +28,8 @@ STALL_S="${STALL_S:-$((STALL_MIN * 60))}"   # seconds of silence = stall
 POLL_S="${POLL_S:-30}"
 export PYTHONUNBUFFERED=1                    # the job's prints reach job.log at once
 DRY="${SUPERVISE_DRY:-0}"
+GUI=$([ "${SUPERVISE_GUI:-0}" = "1" ] && echo true || echo false)    # watch in the Gazebo window
+RVIZ=$([ "${SUPERVISE_RVIZ:-0}" = "1" ] && echo true || echo false)  # watch in MoveIt's RViz
 LOGDIR="${SUPERVISE_LOGDIR:-$HOME/agri_ws/experiment_results/supervise/$NAME}"
 mkdir -p "$LOGDIR"
 SUP="$LOGDIR/supervisor.log"; JOB="$LOGDIR/job.log"
@@ -54,7 +58,7 @@ kill_sim() {
 start_sim() {   # $1 = attempt number; returns 0 when Gazebo and MoveIt are both ready
   local n="$1" t
   if [ "$DRY" = "1" ]; then log "[dry] simulator started (attempt $n)"; return 0; fi
-  ros2 launch orange_rl ur5e_gazebo.launch.py gui:=false > "$LOGDIR/gazebo_$n.log" 2>&1 &
+  ros2 launch orange_rl ur5e_gazebo.launch.py gui:=$GUI > "$LOGDIR/gazebo_$n.log" 2>&1 &
   t=0
   until ros2 control list_controllers 2>/dev/null | grep -q "joint_trajectory_controller.*active" \
         && ros2 service list 2>/dev/null | grep -q spawn_entity; do
@@ -63,7 +67,7 @@ start_sim() {   # $1 = attempt number; returns 0 when Gazebo and MoveIt are both
   done
   log "Gazebo ready (${t}s)"
   ros2 launch ur_moveit_config ur_moveit.launch.py ur_type:=ur5e use_sim_time:=true \
-       launch_servo:=false launch_rviz:=false > "$LOGDIR/moveit_$n.log" 2>&1 &
+       launch_servo:=false launch_rviz:=$RVIZ > "$LOGDIR/moveit_$n.log" 2>&1 &
   t=0
   until grep -q "You can start planning now" "$LOGDIR/moveit_$n.log" 2>/dev/null; do
     sleep 5; t=$((t + 5))
@@ -92,7 +96,7 @@ run_job() {     # runs the job; returns its exit code, or 124 if it went silent 
 }
 
 trap 'log "supervisor interrupted"; kill_sim; exit 130' INT TERM
-log "=== supervise '$NAME': $* (max restarts $MAX_RESTARTS, stall after ${STALL_MIN} min) ==="
+log "=== supervise '$NAME': $* (max restarts $MAX_RESTARTS, stall after ${STALL_MIN} min, gui $GUI, rviz $RVIZ) ==="
 attempt=0
 while :; do
   attempt=$((attempt + 1))
