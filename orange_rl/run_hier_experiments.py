@@ -270,6 +270,12 @@ def make_env(seed, ll_model, perception=None):
         low_level_model=ll_model, reachability=REACHABILITY)
     env.TOPOLOGY = 'direct' if DIRECT else 'basket'
     env.TIME_BUDGET = TIME_BUDGET_S          # per-tree time budget (None = no limit)
+    # passive per-option / per-pose-decision log (option_logger.py; ROBUSTNESS_PLAN E2/E7b/E9a).
+    # Own folder per condition, never mixed; changes no action, observation or result.
+    if os.environ.get('ORANGE_RL_OPTION_LOG', '1') != '0':
+        from orange_rl.option_logger import OptionLogWrapper, condition_name
+        env = OptionLogWrapper(env, condition_name(env.TOPOLOGY, perception, SMOKE),
+                               arm='demos' if COLLECT_DEMOS else 'train')
     env = Monitor(env)
     env.reset(seed=seed)
     return env

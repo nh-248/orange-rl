@@ -391,6 +391,8 @@ def run_arm(env, name, chooser, have):
             print(f'  [{name}: reusing trees 0-{done - 1}, running {done}-{N_TREES - 1}]')
         if HEALTH is not None:
             HEALTH.start_arm(name)
+        from orange_rl.option_logger import set_log_arm
+        set_log_arm(env, name)                          # option log folder for this arm (passive)
         new = evaluate(env, N_TREES - done, chooser, first=done)['curves']
         if HEALTH is not None:
             HEALTH.end_arm()

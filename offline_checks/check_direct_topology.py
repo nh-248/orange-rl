@@ -68,10 +68,12 @@ show("a failed escape is counted and charged its planning time",
 
 hier = open(SRC + 'cluster_full_tree_hier_env.py').read()
 step = hier.split("    def step(self, action):")[1]
-i_esc = step.index("dt += self._escape_to_park()")
+# (2026-11-04: the escape time is kept in escape_dt for the option log, then added to dt)
+i_esc = step.index("dt += escape_dt")
 show("hierarchical step: escape only after an option WITHOUT a pick, before the reward, the "
      "truncation test and the SMDP info (so its time is in the option's dt)",
-     "if picked_after == picked_before:\n            dt += self._escape_to_park()" in step
+     "if picked_after == picked_before:\n            escape_dt = self._escape_to_park()" in step
+     and step.index("escape_dt = self._escape_to_park()") < i_esc
      and i_esc < step.index("reward = self.PICK_REWARD") < step.index("self._out_of_time(dt)")
      < step.index("**self._smdp_info(dt, tau)"))
 

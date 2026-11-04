@@ -340,6 +340,7 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
     def step(self, action):
         self._hl_steps += 1
         idx = int(action)
+        self._option_primitives, self._option_escape_dt = [], 0.0   # option log (see below)
 
         # Guard: illegal (masked) / empty slot -> no-op option, small penalty, continue.
         if idx >= len(self.oranges) or not self.action_masks()[idx]:
@@ -362,6 +363,9 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
         # tau = option DURATION in low-level steps (for the gamma^tau SMDP correction).
         tau = 0
         dt = 0.0                                                 # option duration (s)
+        # the low-level decisions of this option, for the passive option log
+        # (option_logger.py; read after step(), never used by the env itself)
+        self._option_primitives = []
         for _ in range(self.OPTION_BUDGET):
             ll_obs = ClusterFullTreeEnv._get_observation(self)   # 28-dim low-level obs
             ll_mask = self._pose_masks()                         # 13-dim low-level mask
@@ -370,12 +374,31 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
             _o, _r, _t, _tr, p_info = ClusterFullTreeSeqBiasEnv.step(self, pose_action)
             dt += p_info["dt"]
             tau += 1
+            # time components behind ll_dt (raw, before the real-speed rescaling), so the
+            # time model can be re-scored offline: see _primitive_dt
+            ex = getattr(self, "_last_exec", None) or {}
+            dep = getattr(self, "_last_deposit", None) or {}
+            self._option_primitives.append(dict(
+                ll_obs=np.asarray(ll_obs, np.float32), ll_mask=np.asarray(ll_mask, bool),
+                ll_action=int(pose_action), ll_reward=float(_r), ll_dt=float(p_info["dt"]),
+                ll_discount=float(p_info.get("discount", np.nan)),
+                ll_next_mask=np.asarray(p_info.get("action_mask", np.ones(len(ll_mask), bool)), bool),
+                ll_end=self.target_idx is None,
+                ll_planned=bool(ex.get("planned", False)),
+                ll_plan_s=float(ex.get("plan_s", 0.0)),
+                ll_exec_s=float(ex.get("exec_s", np.nan)), ll_traj_s=float(ex.get("traj_s", np.nan)),
+                ll_dep_plan_s=float(dep.get("plan_s", np.nan)), ll_dep_traj_s=float(dep.get("traj_s", np.nan)),
+                ll_dep_vel=float(dep.get("vel", np.nan)), ll_retreat_s=float(dep.get("retreat_s", np.nan)),
+                ll_deposit=bool(dep)))
             if self.target_idx is None:                          # fruit resolved or skipped
                 break
 
         picked_after = sum(1 for o in self.oranges if o["picked"])
+        escape_dt = 0.0
         if picked_after == picked_before:
-            dt += self._escape_to_park()          # TOPOLOGY "direct" only (else 0)
+            escape_dt = self._escape_to_park()    # TOPOLOGY "direct" only (else 0)
+            dt += escape_dt
+        self._option_escape_dt = float(escape_dt)  # for the option log
         # the pick lands at the END of the option -> discount it by the option duration
         reward = self.PICK_REWARD * (picked_after - picked_before) * \
             float(self.SMDP_GAMMA ** (dt / self.SMDP_T0))

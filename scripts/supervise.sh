@@ -17,6 +17,7 @@
 
 set -u
 NAME="${1:?run name}"; shift
+export SUPERVISE_RUN="$NAME"                # run name for the option log folder (option_logger.py)
 [ $# -ge 1 ] || { echo "usage: $0 <run-name> <command ...>"; exit 2; }
 MAX_RESTARTS="${MAX_RESTARTS:-6}"
 STALL_MIN="${STALL_MIN:-30}"
