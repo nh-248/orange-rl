@@ -1,0 +1,41 @@
+# Robustness plan: closing the openings in the "learned ≈ rules" finding
+
+Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an obvious opening for an examiner"; "if I want a fully comprehensive empirical study I need to look at all possibilities"). The draft deadline does not constrain this plan.
+
+**The finding being stress-tested.** In every condition run so far the learned sequencer ties nearest-first: basket (R38, R39), basket + perception (R37), and fruit to fruit (R41). Under fruit to fruit one rule, lam1.0, beats both (R40, R41). The reward is aligned with the metric (R42).
+
+**Rules for every experiment below.**
+- Each experiment states its decision rule BEFORE it runs, and the rule is applied as written ([[avoid fix spirals]]).
+- Basket and fruit to fruit stay separate conditions with their own files and labels.
+- Results go to RESULTS_LEDGER.md and THESIS_RESULTS.md in the same session as the analysis.
+- **Comparison flags are copied from the run being compared with** (`--seeds`, `--steps`, …).
+
+## The openings and the experiment that closes each
+
+| # | Examiner's question | Experiment | Decision rule (fixed now) | Simulator time |
+|---|---|---|---|---|
+| O1 | "Your learner saw only 3,000 decisions. DQN needs far more." | **E1. Data-scaling run in Gazebo:** fruit to fruit, imitation start + free fine-tuning, ONE seed to **30,000 decisions (10×)**, snapshots every 1,000. Evaluate 3k / 10k / 30k on the validation trees, then the best on the test trees. **E2. Fast surrogate simulator** (offline, calibrated on logged options) for 100× to 1,000×, with the surrogate-trained policy re-tested in Gazebo. | E1: if learned − nearest-first at 30k ≥ +4 with the 95% interval above 0 (test trees), data WAS limiting; report the scaling curve. Otherwise, "no gain up to 10× data". E2 accepted as evidence only if the surrogate reproduces the Gazebo ranking of nearest / lam1.0 / random within its intervals. | E1 ≈ 4.6 days + evaluation; E2 ≈ 2–3 days to build, CPU only |
+| O2 | "You imitated nearest-first, so of course it stays at nearest-first." | **E3. Imitation from lam1.0** (fruit to fruit; the best rule as demonstrator), both with the margin kept (v8i-style) and free fine-tuning. | If it reproduces lam1.0 within 3 points, the pipeline can carry a better policy (the gap is about discovery). If it falls back toward nearest-first, investigate why. | demos 3 h + train 11 h + eval 2 h per variant |
+| O3 | "You trained for discounted throughput but scored clearance within a budget the agent cannot see." | **E4. Budget-aware learner:** remaining time added to the arm features; the budget becomes a true end of the episode in training; reward 10 per pick inside the budget with no time discount. Its objective is then exactly the evaluation metric. | Compared with v8ifd (same flags otherwise). A gain ≥ +4 over nearest-first (interval above 0) means the objective mismatch hid the gain. | code ≈ ½ day; train 11 h + eval 2 h |
+| O4 | "lam1.0 was picked as the best of seven rules after the run; 30 trees are noisy." | **E5. Test trees 9100–9189** (90 trees, never used): nearest-first, lam1.0, learned (fruit to fruit), and nearest-first + learned (basket) for the paired basket comparison. | lam1.0's gain counts as real only if lam1.0 − nearest-first ≥ +4 with the interval above 0 on the test trees. | ≈ 2 h per arm per 90 trees; ≈ 10–12 h |
+| O5 | "One seed." | **E6. More seeds:** v8ifd seed 1 (trained) evaluated now; seed 2 trained + evaluated; basket v8if seeds 1–2 for the pairing. | Report mean ± SD over seeds; the conclusion stands if every seed is inside the same interval. | 2 h (seed 1); 13 h per extra seed |
+| O6 | "The pose selector was trained with the basket and is used off-distribution fruit to fruit." | **E7. Low level retrained under fruit to fruit** (starting postures inside the canopy), then nearest-first, lam1.0 and the learned sequencer re-evaluated. | If failed options drop ≥ 3 points or any arm moves ≥ 4 points, report both low levels; otherwise keep v3 and quote this as a robustness check. | LL training ≈ 1 day + evals ≈ 6 h |
+| O7 | "Trees with 5–7 reachable fruit give no room for ordering. The literature uses 25–50 targets." | **E8. Denser trees:** more fruit per tree (more legal choices per decision), rules first, then the learned sequencer. Directly tests whether learning gains appear when the combinatorics grow. | Budget recalibrated on nearest-first as before. The learned gain is judged as in E1. | env change + rules 6 h + demos 3 h + train 11 h + eval 2 h |
+| O8 | "Maybe DQN is the wrong algorithm." | **E9 (optional). A second learner** (masked PPO), or a one-step look-ahead planner on the surrogate, as an algorithm check. | Same rule as E1. | ≈ 1 day + runs |
+| O9 | "Partial knowledge only under the basket, where order never mattered." | **D1p–D4p** (already planned): fruit to fruit + camera; rules first. | As in FRUIT_TO_FRUIT_PLAN. | rules 6 h; then demos, train, eval |
+
+## Order (one simulator at a time unless parallel instances are added)
+
+1. D1p, the fruit-to-fruit + perception rules (tonight; user request).
+2. E6, seed-1 evaluation (2 h), and E5, test trees (≈ 12 h).
+3. E1, 30k decisions (≈ 5 days), with E3 / E4 / E7 in the gaps or on a second instance. E2 (surrogate) is built offline in parallel.
+4. E8, then E9 if still needed.
+
+**Parallel instances.** One Gazebo + MoveIt + trainer uses about 1.2 GB; the PC has 7.4 GB and 12 cores, so **two** instances fit and three do not. Before a second instance can run, `supervise.sh` must stop killing every `gzserver` on the machine (it would kill the other run), and each instance needs its own ROS domain and Gazebo port. That work is a prerequisite and gets its own offline check.
+
+## Status
+
+| exp | status |
+|---|---|
+| D1p | next (after the GUI check of the leaves) |
+| E1–E9 | planned |
