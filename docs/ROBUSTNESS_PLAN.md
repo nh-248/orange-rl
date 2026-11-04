@@ -37,6 +37,28 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
 
 **Parallel instances.** One Gazebo + MoveIt + trainer uses about 1.2 GB; the PC has 7.4 GB and 12 cores, so **two** instances fit and three do not. Before a second instance can run, `supervise.sh` must stop killing every `gzserver` on the machine (it would kill the other run), and each instance needs its own ROS domain and Gazebo port. That work is a prerequisite and gets its own offline check.
 
+## env-v6 re-baseline (user, 2026-11-04: 65 mm fruit; runs BEFORE everything below)
+
+env-v6 = 65 mm fruit (ORANGE_RADIUS 0.0325; the OnRobot 2FG7 grips at most 73 mm externally with the supplied fingers). Everything at 80 mm is env-v5 (R1–R45, `eval_v5*/`, `hier_v8*`, `demos_nearest_v8*`); it stays as the record and is never mixed with env-v6 (`eval_v6*/`, `hier_v9*`, `demos_nearest_v9*`, `option_logs/v6/`, census `census_cache_eval_v6*.json`). The evaluator refuses a v5 model in env-v6 (`--cross-version` overrides). Every queue item below Q-numbers runs in env-v6.
+
+**Pre-set rules for env-v6.**
+- **Budgets:** basket and fruit to fruit each get nearest-first's 80% point from their env-v6 rules run (V1, V2), set in code before any env-v6 demos or training. The trainer refuses to collect demos or train until both are set.
+- **Low level:** keep the frozen v3 (trained at 80 mm) unless nearest-first's failed-option share in env-v6 exceeds env-v5's by more than 5 points (basket 8.8% → limit 13.8%; fruit to fruit 12.7% → limit 17.7%). If exceeded, the low-level retrain (E7) comes first.
+- **Recipe for learned models:** `--imitation --free-finetune --seeds 0 --steps 2500` in every condition (the same recipe everywhere; v8ifd's 3,000 was a mistake).
+
+| # | run (supervise name) | what it evaluates | condition | exact command | ≈ time | status |
+|---|---|---|---|---|---|---|
+| V1 | `rules_v6` | 7 basket rules at 65 mm; calibrates the basket budget; LL rule | [basket] | `~/agri_ws/src/orange_rl/scripts/supervise.sh rules_v6 python3 ~/agri_ws/src/orange_rl/orange_rl/run_hier_eval_only.py` | 6 h | **next** |
+| V2 | `rules_v6d` | 8 fruit-to-fruit rules (incl. tsp); calibrates the direct budget; LL rule | [direct] | `~/agri_ws/src/orange_rl/scripts/supervise.sh rules_v6d python3 ~/agri_ws/src/orange_rl/orange_rl/run_hier_eval_only.py --direct` | 6 h | after V1 |
+| — | set budgets | `TIME_BUDGET_S`, `TIME_BUDGET_S_DIRECT` in `run_hier_experiments.py` from V1/V2 (nearest-first's 80% point), commit, rebuild | | edit | — | after V2 |
+| V3 | `rules_v6dpt` (= D1p) | fruit-to-fruit rules under the camera, severity contact rule | [direct] + perception | `~/agri_ws/src/orange_rl/scripts/supervise.sh rules_v6dpt python3 ~/agri_ws/src/orange_rl/orange_rl/run_hier_eval_only.py --direct --perception` | 6 h | after budgets |
+| V4 | `rules_v6pt` | basket rules under the camera, severity contact rule (pairs with V3) | [basket] + perception | `~/agri_ws/src/orange_rl/scripts/supervise.sh rules_v6pt python3 ~/agri_ws/src/orange_rl/orange_rl/run_hier_eval_only.py --perception` | 6 h | after budgets |
+| V5 | `demos_v9`, `demos_v9d` | nearest-first demonstrations, 150 training trees each | [basket], [direct] | `~/agri_ws/src/orange_rl/scripts/supervise.sh demos_v9 python3 ~/agri_ws/src/orange_rl/orange_rl/run_hier_experiments.py --collect-demos 150`; `~/agri_ws/src/orange_rl/scripts/supervise.sh demos_v9d python3 ~/agri_ws/src/orange_rl/orange_rl/run_hier_experiments.py --direct --collect-demos 150` | 2 × 3 h | after budgets |
+| V6 | `train_v9if_s0`, `train_v9ifd_s0` | learned sequencer, same recipe in both conditions | [basket], [direct] | `~/agri_ws/src/orange_rl/scripts/supervise.sh train_v9if_s0 python3 ~/agri_ws/src/orange_rl/orange_rl/run_hier_experiments.py --imitation --free-finetune --seeds 0 --steps 2500`; `~/agri_ws/src/orange_rl/scripts/supervise.sh train_v9ifd_s0 python3 ~/agri_ws/src/orange_rl/orange_rl/run_hier_experiments.py --direct --imitation --free-finetune --seeds 0 --steps 2500` | 2 × 11 h | after V5 |
+| V7 | `eval_v9if_s0`, `eval_v9ifd_s0` | learned vs the rules (best, a mid snapshot, end) | [basket], [direct] | `~/agri_ws/src/orange_rl/scripts/supervise.sh eval_v9if_s0 python3 ~/agri_ws/src/orange_rl/orange_rl/run_hier_eval_only.py --models hier_v9if --seeds 0 --snapshots --snapshot-steps 1250`; `~/agri_ws/src/orange_rl/scripts/supervise.sh eval_v9ifd_s0 python3 ~/agri_ws/src/orange_rl/orange_rl/run_hier_eval_only.py --direct --models hier_v9ifd --seeds 0 --snapshots --snapshot-steps 1250` | 2 × 2 h | after V6 |
+
+About 4 machine-days in total. The queue items below (Q1…) that name env-v5 files (`hier_v8*`, `eval_v5*`) are superseded by their env-v6 equivalents; they can still be reproduced at 80 mm from the git tag `ddqn-reference-2026-11-04`.
+
 ## Run queue (every simulator run, in order; update the status column as runs start and finish)
 
 Rebuild before each run after a code change: `cd ~/agri_ws && colcon build --packages-select orange_rl`. Every run below writes the passive option log (`experiment_results/option_logs/`). "Needs code" means a command does not exist yet; it gets written, offline-checked and committed before the run.
@@ -80,7 +102,7 @@ Rebuild before each run after a code change: `cd ~/agri_ws && colcon build --pac
 |---|---|
 | option + low-level logging (feeds E2, E7b, E9a) | **done** 2026-11-04 (commit 31b3084); active in every run from the next rebuild |
 | per-fruit planner choice (user question) | **answered offline, R44:** no gain (oracle 70% vs 69%) |
-| D1p | next (Q1 in the run queue) |
+| D1p | now V3 in the env-v6 re-baseline |
 | **E10 planner check from in-canopy starts** | **pinned (user, 2026-11-04): will run** |
 | **E7 + E7b** | **both will run (user, 2026-11-04)** |
 | E11 feedback lower → upper | proposed |

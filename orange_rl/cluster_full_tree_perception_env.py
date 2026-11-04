@@ -82,8 +82,9 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
     FOLIAGE = vm.FoliageParams()        # leaf size / density (PROVISIONAL; see vision_model)
     GRASP_TOL = 0.025                   # m; reported vs true position beyond this = miss
                                         # (PROVISIONAL: measure on the real gripper)
-    CONTACT_CLEARANCE = 0.09            # m; arm centre-line to fruit centre (arm ~0.05 +
-                                        # fruit 0.04; same as the corridor's clearance)
+    CONTACT_CLEARANCE = 0.05 + ClusterFullTreeHierEnv.ORANGE_RADIUS   # m; arm centre-line to
+                                        # fruit centre: arm ~0.05 + fruit radius (env-v6: 0.0825;
+                                        # env-v5: 0.09); same as the corridor's clearance
     ARM_VIEW_RADIUS = 0.07              # arm thickness when it blocks the camera's view
     CAMERA_IN_SCENE = True              # the camera + bracket is a MoveIt obstacle here
     FRUIT_MARGIN = 0.005                # m clearance around DETECTED fruit in MoveIt (2026-10-25,
@@ -400,9 +401,9 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
     # ── Gazebo: fruit are visual-only here (see module docstring) ──
     def _spawn_orange(self, name, pos):
         sdf = ("<sdf version='1.6'><model name='%s'><static>true</static><link name='link'>"
-               "<visual name='visual'><geometry><sphere><radius>0.04</radius></sphere></geometry>"
+               "<visual name='visual'><geometry><sphere><radius>%.4f</radius></sphere></geometry>"
                "<material><ambient>1 0.5 0 1</ambient><diffuse>1 0.5 0 1</diffuse></material>"
-               "</visual></link></model></sdf>" % name)
+               "</visual></link></model></sdf>" % (name, float(self.ORANGE_RADIUS)))
         if not self._spawn_service_ready():
             self._node.get_logger().error('spawn_entity service unavailable')
             return False

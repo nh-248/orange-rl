@@ -48,7 +48,10 @@ class ClusterFoliageEnv(ClusterOrangeApproachEnv):
     TILT_MIN_DEG   = 20.0
     TILT_MAX_DEG   = 45.0
     N_BRANCHES     = 2
-    ORANGE_RADIUS  = 0.04
+    # env-v6 (2026-11-04, user): small sweet oranges, 65 mm (50-60 mm on the user's species,
+    # 65 mm to be safe); the OnRobot 2FG7 grips at most 73 mm externally with the supplied
+    # fingers (datasheet v2.0). env-v1..v5 used 0.04 (80 mm); never mix the two.
+    ORANGE_RADIUS  = 0.0325
     OVERLAP_MARGIN = 0.01
 
     def __init__(self, n_oranges=5, cluster_radius=0.12, use_ik_mask=True,

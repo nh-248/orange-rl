@@ -97,6 +97,12 @@ def _show(tag, r):
               f"end, {100 * pc['reach_never_detected_frac']:.0f}% never | per tree: contacts "
               f"{pc['contacts_per_tree']:.2f} (+{pc['carry_contacts_per_tree']:.2f} on the carry), "
               f"misses {pc['misses_per_tree']:.2f}, leaves {pc['leaves_per_tree']:.0f}")
+        if pc.get('brushes_per_tree') is not None and pc['brushes_per_tree'] == pc['brushes_per_tree']:
+            print(f"  {'':>10}  bruising risk: brushes {pc['brushes_per_tree']:.2f} per tree, "
+                  f"{100 * pc['brushed_fruit_frac']:.0f}% of fruit brushed at least once, "
+                  f"{100 * pc['brushed_then_picked_frac']:.0f}% of PICKED fruit brushed before the pick, "
+                  f"median depth {100 * pc['brush_depth_median_m']:.1f} cm | firm contacts that "
+                  f"discovered a fruit {pc['touch_discovered_per_tree']:.2f} per tree")
 
 
 # --perception: everything below runs under partial knowledge (separate result files).
@@ -172,8 +178,23 @@ def finished_seeds(prefix):
 # results ledger R23). v3 files stay as they are.
 # EVAL_VERSION 5 (2026-10-23): post-grasp retreat 6 cm, and the corridor check covers it
 # (RETREAT_DIST) -- the final environment. v4 files (R24, R26) stay as they are.
-EVAL_VERSION = 5
+# EVAL_VERSION 6 (2026-11-04): env-v6, 65 mm fruit (ORANGE_RADIUS 0.0325; env-v5 and earlier 80 mm).
+# New census, budgets, demos and models; nothing from v5 is reused (folders, META, names).
+EVAL_VERSION = 6
 _V = f'_v{EVAL_VERSION}'
+from orange_rl.cluster_full_tree_env import ClusterFullTreeEnv as _CFTE
+assert _CFTE.ENV_VERSION == EVAL_VERSION, \
+    f'env version {_CFTE.ENV_VERSION} != EVAL_VERSION {EVAL_VERSION}: bump both together'
+# model prefix generation -> environment version it was trained in (hier_v8* = env-v5, 80 mm;
+# hier_v9* = env-v6, 65 mm). A model of another version is refused (--cross-version overrides).
+_MODEL_ENV = {8: 5, 9: 6}
+for _p in [MODELS] + ALSO:
+    _mv = __import__('re').match(r'^hier_v(\d+)', _p)
+    if _mv and _MODEL_ENV.get(int(_mv.group(1))) not in (None, EVAL_VERSION) \
+            and '--cross-version' not in sys.argv:
+        raise SystemExit(f'[env version] {_p} was trained in env-v{_MODEL_ENV[int(_mv.group(1))]} but this '
+                         f'evaluation runs env-v{EVAL_VERSION}. Refused so the environments are not mixed; '
+                         f'add --cross-version if this cross-version test is intended.')
 # Everything one evaluation writes goes to its OWN folder (2026-10-18): per-tree results,
 # curves, the per-tree health log, MoveIt-log counts per arm, alerts and a TensorBoard log.
 RUN_DIR = os.path.join(OUT_DIR, f"eval{_V}{_TAG}")

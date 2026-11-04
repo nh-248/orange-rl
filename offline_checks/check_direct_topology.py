@@ -90,15 +90,15 @@ n3 = names(['--imitation', '--free-finetune', '--direct', '--perception', '--old
 # the old names, so old-rule files are never reused by a touch-rule run
 show(f"names: default {n0[0]} / {n0[1]} / budget {n0[2]}; --direct {n1[0]} / {n1[1]} / budget {n1[2]}; "
      f"imitation+free+direct+perception {n2[0]} / {n2[1]}; old contact rule {n3[0]} / {n3[1]}",
-     n0 == ['hier_v8', 'demos_nearest_v8.npz', '243.0', 'False']
-     and n1 == ['hier_v8d', 'demos_nearest_v8d.npz', '161.0', 'True']
-     and n2[:2] == ['hier_v8ifdpt', 'demos_nearest_v8dpt.npz']
-     and n3[:2] == ['hier_v8ifdp', 'demos_nearest_v8dp.npz'])
+     n0 == ['hier_v9', 'demos_nearest_v9.npz', 'None', 'False']   # env-v6: budgets not calibrated yet
+     and n1 == ['hier_v9d', 'demos_nearest_v9d.npz', 'None', 'True']
+     and n2[:2] == ['hier_v9ifdpt', 'demos_nearest_v9dpt.npz']
+     and n3[:2] == ['hier_v9ifdp', 'demos_nearest_v9dp.npz'])
 tr = open(SRC + 'run_hier_experiments.py').read()
 main = tr.split("def main():")[1]
-show("trainer: --direct refuses demos and training until TIME_BUDGET_S_DIRECT is calibrated; "
-     "make_env sets the topology",
-     main.index("if DIRECT and TIME_BUDGET_S is None:") < main.index("if COLLECT_DEMOS:")
+show("trainer: refuses demos and training until the budget is calibrated (both topologies since "
+     "env-v6); make_env sets the topology",
+     main.index("if TIME_BUDGET_S is None:") < main.index("if COLLECT_DEMOS:")
      and "env.TOPOLOGY = 'direct' if DIRECT else 'basket'" in tr)
 ev = open(SRC + 'run_hier_eval_only.py').read()
 show("evaluator: own folder/files (_direct), SHARED census cache, topology in META only when direct, "

@@ -59,6 +59,7 @@ def rec(seed, health, plan_fail=0, options=5, n_reach=4, times=(50.0, 120.0, 300
     return dict(seed=seed, n_reach=n_reach, reach_times=list(times), all_times=list(times),
                 options=options, outcomes={"picked": options - plan_fail, "plan_fail": plan_fail, "contact": 0},
                 health=dict(health, wall_s=60.0))
+ev.TIME_BUDGET_S = 243.0   # env-v6 has no calibrated budget yet (column = nan then); test the column with a set budget
 H.start_arm("nearest")
 H.tree(rec(9000, {"deposit_ok": 3}))
 H.tree(rec(9001, {"plan_fail_code_-4": 2, "plan_fail_code_-2": 1, "exec_start_rejected": 3}, plan_fail=1))

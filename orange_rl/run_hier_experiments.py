@@ -186,7 +186,9 @@ def make_policy_kwargs(env):
 # with --models / --also. Suffixes: 'r' residual prior, 'i' imitation, 'p' under perception.
 # v8 = env-v5 (2026-10-23: post-grasp retreat + its corridor). NEW names so nothing trained in
 # env-v4 (hier_v7*, demos_nearest_v7.npz) is resumed, re-used or overwritten.
-_v = ('hier_v8' + ('r' if PRIOR else '') + ('i' if IMITATION else '') + ('f' if FREE_FINETUNE else '')
+# v9 = env-v6 (2026-11-04: 65 mm fruit). NEW names so nothing made at 80 mm (env-v5: hier_v8*,
+# demos_nearest_v8*.npz) is resumed, re-used or overwritten.
+_v = ('hier_v9' + ('r' if PRIOR else '') + ('i' if IMITATION else '') + ('f' if FREE_FINETUNE else '')
       + ('d' if DIRECT else '') + ('p' if PERCEPTION else '') + ('t' if TOUCH else ''))
 MODEL_PREFIX = _v                         # saved models: <prefix>_seed<N>.zip
 CSV_NAME, JSON_NAME = f'results_{_v}.csv', f'results_{_v}.json'
@@ -194,7 +196,7 @@ TB_DIR = os.path.join(OUT_DIR, f'tb_{_v}')
 # collected in env-v5 (--collect-demos); own file under perception (2026-10-27): the full-knowledge
 # file would otherwise be RESUMED (its seeds count as done) and nothing new would be recorded
 # --direct: own files too (demos_nearest_v8d.npz / demos_nearest_v8dp.npz)
-DEMO_FILE = os.path.join(OUT_DIR, 'demos_nearest_v8' + ('d' if DIRECT else '')
+DEMO_FILE = os.path.join(OUT_DIR, 'demos_nearest_v9' + ('d' if DIRECT else '')
                          + ('p' if PERCEPTION else '') + ('t' if TOUCH else '') + '.npz')
 
 # PER-TREE TIME BUDGET (modelled seconds). None until calibrated: run
@@ -207,12 +209,15 @@ DEMO_FILE = os.path.join(OUT_DIR, 'demos_nearest_v8' + ('d' if DIRECT else '')
 # retreat adds ~1.9 s per pick, so nearest-first reaches 75 / 80 / 85% at 217 / 243 / 265 s
 # (env-v4: 196 / 217 / 235 s). Same rule (nearest-first's 80% point), set from the rules only,
 # before any env-v5 training. env-v4 results (R24, R26) stay at 214 s.
-TIME_BUDGET_S = 243.0
+# env-v6 (2026-11-04): 65 mm fruit change reachability, corridors and contacts, so the env-v5
+# budgets (basket 243 s, R28; direct 161 s, R40) do not carry over. None until nearest-first's
+# 80% point is read from the env-v6 rules runs (same rule as before, set from the rules only).
+TIME_BUDGET_S = None                      # env-v5: 243.0
 BUDGET_TARGET = 0.80                      # calibration target (user: best heuristic 75-85%)
 # --direct has its OWN budget, set by the same rule (nearest-first's 80% point) from the direct
 # rules run, BEFORE any direct demos or training. None = not calibrated yet: the evaluator then
 # calibrates on the fly, and the trainer refuses to collect demos or train (see main()).
-TIME_BUDGET_S_DIRECT = 161.0   # 2026-11-02, ledger R40: nearest-first's 80% point in the direct rules run (rules_v5d)
+TIME_BUDGET_S_DIRECT = None    # env-v5: 161.0 (2026-11-02, ledger R40, rules_v5d)
 if DIRECT:
     TIME_BUDGET_S = TIME_BUDGET_S_DIRECT
 
@@ -284,7 +289,7 @@ def make_env(seed, ll_model, perception=None):
     # Own folder per condition, never mixed; changes no action, observation or result.
     if os.environ.get('ORANGE_RL_OPTION_LOG', '1') != '0':
         from orange_rl.option_logger import OptionLogWrapper, condition_name
-        env = OptionLogWrapper(env, condition_name(env.TOPOLOGY, perception, SMOKE,
+        env = OptionLogWrapper(env, f'v{env.ENV_VERSION}/' + condition_name(env.TOPOLOGY, perception, SMOKE,
                                                    touch=bool(perception and TOUCH)),
                                arm='demos' if COLLECT_DEMOS else 'train')
     env = Monitor(env)
@@ -520,7 +525,13 @@ def evaluate(env, n_episodes, chooser, first=0):
             curves[-1]["percept"] = dict(
                 pc, n_fruit=n_spawn,
                 reach_detected=sum(1 for o in reach if not o.get("unknown")),
-                reach_never_detected=sum(1 for o in reach if o.get("unknown")))
+                reach_never_detected=sum(1 for o in reach if o.get("unknown")),
+                # bruising risk (Q17 severity rule): fruit brushed at least once, and of those
+                # the ones that were then harvested (the bruised fruit that reach the bin)
+                n_picked=sum(1 for o in u.oranges if o["picked"]),
+                brushed_fruit=sum(1 for o in u.oranges if o.get("brushes", 0) > 0),
+                brushed_then_picked=sum(1 for o in u.oranges
+                                        if o.get("brushes", 0) > 0 and o["picked"]))
     return aggregate(curves)
 
 
@@ -600,7 +611,25 @@ def _percept_summary(curves):
         contacts_per_tree=float(np.mean([p["contacts"] for p in pc])),
         carry_contacts_per_tree=float(np.mean([p["carry_contacts"] for p in pc])),
         misses_per_tree=float(np.mean([p["misses"] for p in pc])),
+        # Q17 severity rule (records from before 2026-11-04 lack these -> NaN)
+        brushes_per_tree=_mean_key(pc, "brushes"),
+        brushed_fruit_frac=_ratio_key(pc, "brushed_fruit", "n_fruit"),
+        brushed_then_picked_frac=_ratio_key(pc, "brushed_then_picked", "n_picked"),
+        brush_depth_median_m=(float(np.median(sum((p.get("brush_depths") or [] for p in pc), [])))
+                              if any(p.get("brush_depths") for p in pc) else float("nan")),
+        touch_discovered_per_tree=_mean_key(pc, "touch_discovered"),
     )
+
+
+def _mean_key(pc, k):
+    v = [p[k] for p in pc if k in p]
+    return float(np.mean(v)) if v else float("nan")
+
+
+def _ratio_key(pc, num, den):
+    have = [p for p in pc if num in p and den in p]
+    return (float(np.sum([p[num] for p in have]) / max(np.sum([p[den] for p in have]), 1))
+            if have else float("nan"))
 
 
 def load_completed():
@@ -638,10 +667,11 @@ def main():
     critical because the memory-wedge is driven by episode-reset count."""
     if not rclpy.ok():
         rclpy.init()
-    if DIRECT and TIME_BUDGET_S is None:
-        raise SystemExit('[direct] TIME_BUDGET_S_DIRECT is not calibrated yet: run the direct rules '
-                         '(run_hier_eval_only.py --direct) and set it to nearest-first\'s 80% point '
-                         'before collecting demonstrations or training')
+    if TIME_BUDGET_S is None:   # both topologies since env-v6 (2026-11-04)
+        raise SystemExit(f'[{"direct" if DIRECT else "basket"}] the env-v6 time budget is not '
+                         f'calibrated yet: run the rules (run_hier_eval_only.py{" --direct" if DIRECT else ""}) '
+                         f'and set {"TIME_BUDGET_S_DIRECT" if DIRECT else "TIME_BUDGET_S"} to '
+                         f'nearest-first\'s 80% point before collecting demonstrations or training')
     ll_model = load_low_level(LOW_LEVEL_CKPT)
     if COLLECT_DEMOS:
         from orange_rl.imitation import collect_demos

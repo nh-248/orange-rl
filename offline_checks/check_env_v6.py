@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""check_env_v6.py -- env-v6 (2026-11-04, user): 65 mm fruit. Every fruit-size use follows
+ORANGE_RADIUS, the version is carried by every name, and env-v5 files are never picked up."""
+import io
+import contextlib
+import os
+import re
+import subprocess
+import sys
+
+import numpy as np
+
+SRC = '/home/eue/agri_ws/src/orange_rl/orange_rl/'
+sys.path.insert(0, '/home/eue/agri_ws/src/orange_rl')
+sys.path.insert(0, '/home/eue/agri_ws/src/orange_rl/offline_checks')
+from orange_rl.cluster_full_tree_env import ClusterFullTreeEnv as CFE  # noqa: E402
+from orange_rl.cluster_full_tree_perception_env import ClusterFullTreePerceptionEnv as PE  # noqa: E402
+
+ok = True
+
+
+def show(msg, cond):
+    global ok
+    print(('PASS  ' if cond else 'FAIL  ') + msg)
+    ok &= bool(cond)
+
+
+R = CFE.ORANGE_RADIUS
+show(f"fruit radius {R} m = 65 mm diameter", abs(2 * R - 0.065) < 1e-9)
+show(f"fruit spacing = diameter + 1 cm ({CFE.FRUIT_MIN_SEP:.3f} m)", abs(CFE.FRUIT_MIN_SEP - (2 * R + 0.01)) < 1e-9)
+show(f"perception contact clearance = arm 5 cm + fruit radius ({PE.CONTACT_CLEARANCE:.4f} m)",
+     abs(PE.CONTACT_CLEARANCE - (0.05 + R)) < 1e-9)
+show("environment version 6", CFE.ENV_VERSION == 6)
+srcs = {f: open(SRC + f).read() for f in ('cluster_orange_approach_env.py', 'cluster_full_tree_env.py',
+                                            'cluster_full_tree_perception_env.py', 'cluster_foliage_env.py')}
+left = [(f, m.group(0)) for f, s in srcs.items()
+        for m in re.finditer(r'<radius>0\.04</radius>|dimensions = \[0\.04|< 0\.08 for o in', s)]
+show(f"no hard-coded 80 mm fruit size left in the tree code ({left or 'none'})", not left)
+show("Gazebo fruit spheres and MoveIt fruit spheres take ORANGE_RADIUS",
+     'sdf.replace("RADIUS", f"{float(self.ORANGE_RADIUS):.4f}")' in srcs['cluster_orange_approach_env.py']
+     and 'float(self.ORANGE_RADIUS) + float(getattr(self, "FRUIT_MARGIN"' in srcs['cluster_orange_approach_env.py']
+     and '% (name, float(self.ORANGE_RADIUS))' in srcs['cluster_full_tree_perception_env.py'])
+x = object.__new__(CFE)
+for k, v in dict(APPROACH_FRAME='world', APPROACH_ROLL='fingers_horizontal', GRIPPER_LEN=0.144,
+                 GRASP_INSET=0.02, N_POSES=12, TWO_STAGE=False, WOOD_MARGIN=0.01, FRUIT_MARGIN=0.0).items():
+    setattr(x, k, v)
+show(f"census cache key carries the radius, so no env-v5 mask is reused ({x._census_signature()})",
+     '|r0.0325' in x._census_signature())
+
+
+def run(code):
+    return subprocess.run([sys.executable, '-c', code], capture_output=True, text=True,
+                          env={**os.environ, 'PYTHONPATH': '/home/eue/agri_ws/src/orange_rl:' +
+                               os.environ.get('PYTHONPATH', '')})
+
+
+ev = ("import sys; sys.argv=['run_hier_eval_only.py']+%r\n"
+      "try:\n import orange_rl.run_hier_eval_only as e; print('OK', e.RUN_DIR.split('/')[-1], e.META['eval_version'], e.TIME_BUDGET_S)\n"
+      "except SystemExit as x: print('REFUSED', x)")
+r0 = run(ev % ([],)).stdout.strip().splitlines()[-1]
+show(f"evaluator: folder eval_v6, META version 6, no budget yet ({r0})", r0 == 'OK eval_v6 6 None')
+r1 = run(ev % (['--direct', '--models', 'hier_v8ifd'],)).stdout.strip().splitlines()[-1]
+show("evaluator refuses an env-v5 model (hier_v8ifd) in env-v6", r1.startswith('REFUSED [env version]'))
+r2 = run(ev % (['--direct', '--models', 'hier_v8ifd', '--cross-version'],)).stdout.strip().splitlines()[-1]
+show("... unless --cross-version is given on purpose", r2.startswith('OK'))
+tr = ("import sys; sys.argv=['x']+%r; import orange_rl.run_hier_experiments as r; "
+      "print(r.MODEL_PREFIX, r.DEMO_FILE.split('/')[-1], r.TIME_BUDGET_S)")
+t0 = run(tr % (['--direct', '--imitation', '--free-finetune'],)).stdout.split()[-3:]
+show(f"trainer names carry v9 (= env-v6) and the budget is not set yet ({t0})",
+     t0 == ['hier_v9ifd', 'demos_nearest_v9d.npz', 'None'])
+main = open(SRC + 'run_hier_experiments.py').read().split('def main():')[1]
+show("trainer refuses demos and training until the env-v6 budget is set (both topologies)",
+     'if TIME_BUDGET_S is None:' in main and main.index('if TIME_BUDGET_S is None:') < main.index('if COLLECT_DEMOS:'))
+show("option logs live under option_logs/v6/", "f'v{env.ENV_VERSION}/' + condition_name(" in open(SRC + 'run_hier_experiments.py').read())
+
+# the trees themselves: offline sample at 65 mm (same generator, new geometry)
+from sample_tree_distribution import make_env  # noqa: E402
+n, inreach = [], []
+for seed in range(9000, 9030):
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        e = make_env(seed); e._spawn_cluster()
+    p = np.array([o['pos'] for o in e.oranges])
+    n.append(len(p)); inreach.append(int((np.linalg.norm(p, axis=1) <= 0.85).sum()))
+    d = np.linalg.norm(p[:, None] - p[None], axis=-1) + np.eye(len(p)) * 9
+    assert d.min() >= CFE.FRUIT_MIN_SEP - 1e-6
+show(f"30 validation layouts at 65 mm: {np.mean(n):.1f} fruit per tree ({min(n)}-{max(n)}), "
+     f"{np.mean(inreach):.1f} within 0.85 m; spacing respected", min(n) > 0)
+print('\nALL CHECKS PASSED' if ok else '\nSOME CHECKS FAILED')
+sys.exit(0 if ok else 1)

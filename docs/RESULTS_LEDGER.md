@@ -74,6 +74,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R44 | 2026-11-04 | env-v1 planner benchmark (2026-10-05), offline re-analysis | VALID (env-v1 geometry; the planner question does not depend on it) | per-problem planner choice and repeat consistency; `planner_benchmark_20261005_1643_direct.csv` |
 | R47 | 2026-11-04 | [basket] + [direct] env-v5 rules, offline re-analysis | VALID | rule ranking unchanged for discount half-lives 30–300 s; time after the last pick 0% basket, 14–19% direct |
 | R45 | 2026-11-04 | [direct] geometry (camera model + direct demo postures) | PROVISIONAL | arm hides ~19% of visible fruit after a direct pick; a retrace leaves 14%; only moving toward park clears it |
+| R46 | 2026-11-04 | **env-v6 defined** (65 mm fruit), offline geometry only | VALID (definition) | ORANGE_RADIUS 0.04 → 0.0325, versioned names; tree statistics at 65 vs 80 mm; every env-v6 result is re-measured (ROBUSTNESS_PLAN, env-v6 re-baseline) |
 | **R24** | **2026-10-19** | **env-v4 (final)** | **CURRENT: the rules baseline for all v7 comparisons** | `experiment_results/eval_v4/` |
 | R24 | Rules in the FINAL environment (env-v4, 1 cm wood margin): nearest-first 78.8%, still the best rule; only easiest and random clearly worse; contact artefact almost gone except under random | VALID, one run per rule |
 | R25 | Remaining artefact in env-v4: start states in collision, mostly the gripper overlapping a fruit (72 of 90) or the scaffold margin (13), in about 5% of executions during demo top-up + v7i training | VALID (diagnostic, in progress) |
@@ -98,6 +99,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R44 | **Choosing the planner per fruit gains nothing; on a fixed problem RRTConnect is nearly deterministic.** 142 approach problems × RRTConnect/EST × 2 repeats: best planner per problem (oracle) 70% vs RRTConnect alone 69%; no planner solved a problem RRTConnect never solved (43 unsolved by all, 98 solved every time by all). RRTConnect repeats agree on 141/142; motion time between repeat solutions differs by a median 1% (90th pct 4.4 s of 18.9 s). Episode-level noise therefore comes from the problem changing between runs (IK goal, start posture, execution), not from the planner on a given problem; amplified by the budget threshold (R42, R43) | VALID |
 | R47 | **Time discount.** Rule ranking does not depend on the discount strength (half-life 30–300 s): lam1.0 ties nearest-first in both conditions, random/easiest worse. Time after the last pick (free under the discount): basket 0%, basket+perception 5–6%, direct 14–19% of episode time (max 349 s nearest, 858 s random) | VALID (offline) |
 | R45 | **[direct] Arm in the camera's view after a pick.** In-canopy post-pick postures hide 18.9% of visible fruit (max 60%); retracing the approach, even fully, leaves 14.4% (97% of direct approaches start at the previous fruit); ¾ of the way to park 1.9%; park 0%. A final look needs the park pose, not a retrace | PROVISIONAL (geometry, approximate arm model) |
+| R46 | **env-v6 = 65 mm fruit** (the 2FG7 grips ≤ 73 mm externally; user's oranges 50–60 mm). Fruit spacing, spheres, contact clearance follow the radius; names carry the version (eval_v6, hier_v9, demos v9, census key r0.0325). Offline, 200 layouts: 13.4 fruit per tree (80 mm: 12.3), 3.53 within 0.85 m (3.22). Budgets reset; all comparisons re-measured within env-v6; R1–R45 stay as the 80 mm record | VALID (definition) |
 
 **Rule from now on:** every entry states its measurement date, environment version, result folder and code commit. Each evaluation writes to its own folder (`experiment_results/eval_v<N>[_perception|_smoke]/`), never over an older one.
 
@@ -487,6 +489,25 @@ The ranking does not depend on the discount strength: lam1.0 ties nearest-first 
 | [direct] nearest / random | 26.2 / 40.5 s | 0 | 31.8 / 29.5 | 349 / 858 s | **14% / 19%** |
 
 **Reading.** On most trees nothing happens after the last pick, but under direct a minority of trees spend minutes on failed attempts after it (stuck in-canopy postures, retries up to the caps), 14–19% of all time. A time-discounted objective gives no incentive to cut this (no future pick to delay), and the within-budget metric does not see it either; a throughput (fruit per hour, orchard) objective would. Report it as a cost of the topology and as a limitation of the discounted objective; candidate remedy = average-reward formulation with a "move on" decision (not implemented).
+
+## R46. env-v6: 65 mm fruit (definition, offline, 2026-11-04)
+
+**Why.** The user's species are small sweet oranges, 50–60 mm; 65 mm was chosen to be safe. The OnRobot 2FG7 (datasheet v2.0) grips 35–73 mm externally with the supplied fingers outwards (stroke 38 mm, force 20–140 N, finger length 8.5 mm; silicone fingertips add 1 mm in each direction). The 80 mm fruit of env-v1–v5 could not be gripped by the real gripper.
+
+**What changes.** ORANGE_RADIUS 0.04 → 0.0325, and everything derived from it: fruit spacing (0.09 → 0.075), Gazebo and MoveIt fruit spheres, the perception contact clearance (0.09 → 0.0825), the corridor's fruit term, the grasp point. Unchanged: the gripper envelope (WRIST_RADIUS 0.05), the wood, the leaf count per fruit (35, so smaller fruit are relatively more hidden), the frozen low level v3 (trained at 80 mm; pre-set rule below).
+
+**Offline tree statistics** (same generator, 200 layouts: 30 validation + 170 training seeds; "within reach" = within 0.85 m of the arm base, geometry only, not the IK census):
+
+| fruit | fruit per tree | within 0.85 m of the base |
+|---|---|---|
+| 80 mm (env-v5) | 12.3 | 3.22 |
+| 65 mm (env-v6) | 13.4 | 3.53 |
+
+Smaller fruit pass the spacing and wood gates more often, so trees carry about 9% more fruit and about 10% more within reach. The census (reachable fruit) is recomputed in the V1 run.
+
+**Pre-set rules (ROBUSTNESS_PLAN, env-v6 re-baseline):** budgets = nearest-first's 80% point from the env-v6 rules runs, both topologies, before any env-v6 training; keep low level v3 unless nearest-first's failed-option share exceeds env-v5's by more than 5 points (basket 8.8%, direct 12.7%); one learned recipe everywhere (`--imitation --free-finetune --seeds 0 --steps 2500`).
+
+**Status of earlier results.** R1–R45 remain VALID as the 80 mm (env-v5 and earlier) record. They are not compared with env-v6 numbers; each thesis comparison is made within one version.
 
 ## R45. [direct] Arm occlusion of the global camera after a fruit-to-fruit pick, and how to clear it (geometry, 2026-11-04)
 

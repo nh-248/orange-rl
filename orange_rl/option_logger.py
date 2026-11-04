@@ -105,6 +105,7 @@ class OptionLogWrapper(gym.Wrapper):
                            known=int(info.get('known', -1)),
                            brushes=int(info.get('brushes', -1)),            # bruising risk (Q17)
                            brushed_fruit=int(info.get('brushed_fruit', -1)),
+                           brushed_then_picked=int(info.get('brushed_then_picked', -1)),
                            touch_discovered=int(info.get('touch_discovered', -1)))
                 self._ep['opt'].append(rec)
                 for p in getattr(u, '_option_primitives', None) or []:

@@ -192,6 +192,9 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
     #           (_escape_to_park, time charged), so failures cannot cascade from folded
     #           in-canopy postures. The census does not depend on the topology.
     TOPOLOGY         = "basket"
+    # ENVIRONMENT VERSION (2026-11-04): 6 = 65 mm fruit (ORANGE_RADIUS 0.0325). Results, models,
+    # demos, census caches and option logs of different versions are never mixed (names carry it).
+    ENV_VERSION      = 6
     ESCAPE_TOL       = 0.05     # rad; arm counts as parked if every joint is this close
     DEPOSIT_VEL      = 1.0      # SIM-ONLY speed-up of the carry move; the modelled time
                                 # rescales its planned duration to REAL_VEL_SCALE
@@ -325,7 +328,8 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
                                             # centre sits FEEDER_RADIUS + stem + ORANGE_RADIUS
                                             # below the hang point on the lateral's axis
     FRUIT_JITTER_XY         = 0.02          # small horizontal sway of a hanging fruit
-    FRUIT_MIN_SEP           = 0.09          # centre-to-centre (8 cm fruit + 1 cm)
+    FRUIT_MIN_SEP           = 2 * 0.0325 + 0.01   # centre-to-centre: fruit + 1 cm (env-v6, 65 mm
+                                                  # fruit; env-v5: 0.09 for 80 mm)
     MAX_TOTAL_FRUIT         = 20            # dwarf/mini citrus scope: <= 20 per tree (must
                                            # match N_MAX_FRUIT obs/action slots). If a tree
                                            # draws more, fruit are removed at random but
@@ -2171,6 +2175,7 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         # MoveIt's scene, so masks cached before that fix are not reused
         return (f"{self.APPROACH_FRAME}|{self.APPROACH_ROLL}|{self.GRIPPER_LEN}|"
                 f"{self.GRASP_INSET}|{self.N_POSES}|{self.TWO_STAGE}|lat2"
+                + (f"|r{self.ORANGE_RADIUS:g}" if self.ORANGE_RADIUS != 0.04 else "")   # radius in the key from env-v6
                 + (f"|wood{self.WOOD_MARGIN:g}" if self.WOOD_MARGIN else "")
                 + (f"|fruit{self.FRUIT_MARGIN:g}" if self.FRUIT_MARGIN else ""))
 

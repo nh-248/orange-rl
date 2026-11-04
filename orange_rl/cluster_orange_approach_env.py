@@ -447,7 +447,7 @@ class ClusterOrangeApproachEnv(gym.Env):
             if not self._is_in_workspace(pos) or pos[2] < 0.3: #changed from 0.25
                 continue
             # avoid two oranges overlapping
-            if any(np.linalg.norm(pos - o["pos"]) < 0.08 for o in self.oranges):
+            if any(np.linalg.norm(pos - o["pos"]) < 2 * self.ORANGE_RADIUS for o in self.oranges):
                 continue
             name = f"orange_{placed}"
             if self._spawn_orange(name, pos):
@@ -476,15 +476,16 @@ class ClusterOrangeApproachEnv(gym.Env):
             <static>true</static>
             <link name='link'>
               <visual name='visual'>
-                <geometry><sphere><radius>0.04</radius></sphere></geometry>
+                <geometry><sphere><radius>RADIUS</radius></sphere></geometry>
                 <material><ambient>1 0.5 0 1</ambient><diffuse>1 0.5 0 1</diffuse></material>
               </visual>
               <collision name='collision'>
-                <geometry><sphere><radius>0.04</radius></sphere></geometry>
+                <geometry><sphere><radius>RADIUS</radius></sphere></geometry>
               </collision>
             </link>
           </model>
         </sdf>""" % name
+        sdf = sdf.replace("RADIUS", f"{float(self.ORANGE_RADIUS):.4f}")   # env-v6: no hard-coded size
 
         if not self._spawn_service_ready():
             self._node.get_logger().error('spawn_entity service unavailable')
@@ -637,7 +638,7 @@ class ClusterOrangeApproachEnv(gym.Env):
                 shape = SolidPrimitive()
                 shape.type = SolidPrimitive.SPHERE
                 # FRUIT_MARGIN (2026-10-25): clearance around fruit in MoveIt only (0 = as before)
-                shape.dimensions = [0.04 + float(getattr(self, "FRUIT_MARGIN", 0.0))]
+                shape.dimensions = [float(self.ORANGE_RADIUS) + float(getattr(self, "FRUIT_MARGIN", 0.0))]
                 p = Pose()
                 p.position.x, p.position.y, p.position.z = map(float, o["pos"])
                 p.orientation.w = 1.0

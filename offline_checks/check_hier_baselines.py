@@ -45,9 +45,9 @@ show(f"random floor: only selectable fruit, both get chosen ({sorted(set(picks))
 show(f"frozen low level = {os.path.basename(rh.LOW_LEVEL_CKPT)}",
      os.path.basename(rh.LOW_LEVEL_CKPT) == "lowlevel_v3_lambda0.0_seed0")
 show(f"v7 names (fixed env, 2026-10-18): models {rh.MODEL_PREFIX}_seed<N>.zip, {rh.CSV_NAME}, {os.path.basename(rh.TB_DIR)}",
-     rh.MODEL_PREFIX == "hier_v8" and rh.CSV_NAME == "results_hier_v8.csv"
-     and rh.TB_DIR.endswith("tb_hier_v8"))
-show(f"time budget fixed at the calibrated value (env-v5, R28): {rh.TIME_BUDGET_S} s", rh.TIME_BUDGET_S == 243.0)
+     rh.MODEL_PREFIX == "hier_v9" and rh.CSV_NAME == "results_hier_v9.csv"   # v9 = env-v6
+     and rh.TB_DIR.endswith("tb_hier_v9"))
+show(f"time budget not calibrated yet in env-v6 (set from the V1 rules run; env-v5 was 243 s): {rh.TIME_BUDGET_S}", rh.TIME_BUDGET_S is None)
 
 # 3. calibration ignores the floor arm even if it were (absurdly) the fastest
 fast = [dict(n_reach=4, reach_times=[10.0, 20.0, 30.0, 40.0])] * 3

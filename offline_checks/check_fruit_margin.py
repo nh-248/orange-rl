@@ -22,7 +22,7 @@ def sig(cls):
 show(f"census signatures differ: full '{sig(CFE).split('|')[-1]}', perception '{sig(CPE).split('|')[-1]}'",
      sig(CFE).endswith("|wood0.01") and sig(CPE).endswith("|wood0.01|fruit0.005"))
 c = object.__new__(CPE)
-fruit = np.array([0.3, 0.6, 0.8]); other = np.array([0.3 + 0.05 + 0.04 + 0.003, 0.5, 0.8])
+fruit = np.array([0.3, 0.6, 0.8]); other = np.array([0.3 + 0.05 + CPE.ORANGE_RADIUS + 0.003, 0.5, 0.8])   # env-v6: radius from the env
 c.orange_position, c.TWO_STAGE, c.CORRIDOR_SKIP_OWN_BRANCHES, c.target_idx = fruit, False, False, None
 c.primary_branches, c.trunk, c.branches = [], None, []
 c.oranges = [dict(pos=fruit, picked=False), dict(pos=other, picked=False)]
@@ -34,7 +34,8 @@ c.FRUIT_MARGIN = 0.005
 show("corridor: a neighbour 3 mm outside the old clearance passes at 0, is blocked with 0.5 cm",
      clear0 and not c._corridor_clear(pose))
 src = open('/home/eue/agri_ws/src/orange_rl/orange_rl/cluster_orange_approach_env.py').read()
-show("MoveIt fruit spheres get the clearance", 'shape.dimensions = [0.04 + float(getattr(self, "FRUIT_MARGIN", 0.0))]' in src)
+show("MoveIt fruit spheres get the clearance (radius from the env since env-v6)",
+     'shape.dimensions = [float(self.ORANGE_RADIUS) + float(getattr(self, "FRUIT_MARGIN", 0.0))]' in src)
 src2 = open('/home/eue/agri_ws/src/orange_rl/orange_rl/run_hier_eval_only.py').read()
 show("own census file per variant (perception never overwrites the full-knowledge cache; the "
      "topology does not change the census, so --direct shares it, 2026-10-31)",

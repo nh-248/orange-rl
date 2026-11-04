@@ -121,23 +121,23 @@ def names(args):
     return out[-7:]
 a = names(['--imitation', '--steps', '2000'])
 show(f"--imitation --steps 2000 -> {a[0]}, {a[1]}, {a[2]} decisions, margin {a[5]}, demos {a[6]}",
-     a[:3] == ['hier_v8i', 'results_hier_v8i.csv', '2000'] and a[5] == '8.0' and a[6] == 'demos_nearest_v8.npz')
+     a[:3] == ['hier_v9i', 'results_hier_v9i.csv', '2000'] and a[5] == '8.0' and a[6] == 'demos_nearest_v9.npz')
 b = names([])
 show(f"default (from scratch, fixed env) -> {b[0]}; --prior -> {names(['--prior'])[0]}",
-     b[0] == 'hier_v8' and names(['--prior'])[0] == 'hier_v8r')
+     b[0] == 'hier_v9' and names(['--prior'])[0] == 'hier_v9r')
 c = names(['--collect-demos', '100'])
 show("--collect-demos 100 parsed", c[4] == '100')
 # perception names carry 't' since the Q17 touch-discovery rule (2026-11-04); --old-contact-rule
 # keeps the old names (hier_v8ip / demos_nearest_v8p.npz, made under the old rule)
 d = names(['--perception', '--imitation'])
 show(f"--perception --imitation -> {d[0]}, demos {d[6]} (own file: the full-knowledge one is never resumed)",
-     d[0] == 'hier_v8ipt' and d[6] == 'demos_nearest_v8pt.npz')
+     d[0] == 'hier_v9ipt' and d[6] == 'demos_nearest_v9pt.npz')
 e = names(['--perception', '--imitation', '--free-finetune'])
 show(f"--perception --imitation --free-finetune -> {e[0]}, demos {e[6]} (new prefix: never resumes v8ip)",
-     e[0] == 'hier_v8ifpt' and e[6] == 'demos_nearest_v8pt.npz' and names(['--imitation', '--free-finetune'])[0] == 'hier_v8if')
+     e[0] == 'hier_v9ifpt' and e[6] == 'demos_nearest_v9pt.npz' and names(['--imitation', '--free-finetune'])[0] == 'hier_v9if')
 f = names(['--perception', '--imitation', '--old-contact-rule'])
 show(f"--perception --imitation --old-contact-rule -> {f[0]}, demos {f[6]} (the old rule's own files)",
-     f[0] == 'hier_v8ip' and f[6] == 'demos_nearest_v8p.npz')
+     f[0] == 'hier_v9ip' and f[6] == 'demos_nearest_v9p.npz')
 show("--free-finetune without --imitation is refused", names(['--free-finetune']) == [])
 src = open('/home/eue/agri_ws/src/orange_rl/orange_rl/run_hier_experiments.py').read()
 fresh_branch = src.split("print(f'===== TRAIN seed={seed} (fresh) =====')")[1]
