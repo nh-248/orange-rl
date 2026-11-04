@@ -72,6 +72,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R42 | 2026-11-04 | [basket] + [direct] env-v5, full knowledge, offline re-analysis | VALID | training objective (time-discounted picks) vs evaluation metric (clearance within budget) per arm, from logged pick times of R28/R39/R40/R41 |
 | R43 | 2026-11-04 | [basket] + [direct] env-v5, full knowledge, offline re-analysis | VALID | budget sensitivity + area under the clearance curve; lam1.0's direct advantage is specific to the 161 s budget (threshold-free +1.6, tied) |
 | R44 | 2026-11-04 | env-v1 planner benchmark (2026-10-05), offline re-analysis | VALID (env-v1 geometry; the planner question does not depend on it) | per-problem planner choice and repeat consistency; `planner_benchmark_20261005_1643_direct.csv` |
+| R47 | 2026-11-04 | [basket] + [direct] env-v5 rules, offline re-analysis | VALID | rule ranking unchanged for discount half-lives 30–300 s; time after the last pick 0% basket, 14–19% direct |
 | R45 | 2026-11-04 | [direct] geometry (camera model + direct demo postures) | PROVISIONAL | arm hides ~19% of visible fruit after a direct pick; a retrace leaves 14%; only moving toward park clears it |
 | **R24** | **2026-10-19** | **env-v4 (final)** | **CURRENT: the rules baseline for all v7 comparisons** | `experiment_results/eval_v4/` |
 | R24 | Rules in the FINAL environment (env-v4, 1 cm wood margin): nearest-first 78.8%, still the best rule; only easiest and random clearly worse; contact artefact almost gone except under random | VALID, one run per rule |
@@ -95,6 +96,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R42 | **Objective alignment and signal size.** The training objective ranks the arms like the evaluation metric (Spearman 0.87 direct, 0.95 basket), so the reward is not mis-specified. But in training-objective units the best rule's advantage is tiny: lam1.0 − nearest = +1.54 (−0.07 to +3.14) discounted reward per tree (≈ 4% of 38.7), the SAME as quickest − nearest (+1.47), and quickest is a replicate of nearest-first under direct. The learner's flat Q values (top-2 gap ≈ 1) therefore match a flat value landscape; the clearance gap (+8.3) is partly the budget threshold amplifying small time differences | VALID |
 | R43 | **Budget sensitivity [direct] + [basket].** lam1.0 − nearest-first peaks at the chosen 161 s (+8.3) and fades with the budget (243 s +1.5, n.s.); vs nearest-first's replicate (quickest) +3.3 (−1.5 to +8.4) at 161 s. Area under the clearance curve (0–300 s): lam1.0 +1.6 (−0.9 to +4.0) vs pooled nearest, lam1.0 − learned +2.3 (−0.7 to +5.1): ties. Random worse in both conditions (−5.5 / −5.3); basket ties unchanged. "lam1.0 beats nearest-first under direct" is threshold-specific, not general | VALID (offline) |
 | R44 | **Choosing the planner per fruit gains nothing; on a fixed problem RRTConnect is nearly deterministic.** 142 approach problems × RRTConnect/EST × 2 repeats: best planner per problem (oracle) 70% vs RRTConnect alone 69%; no planner solved a problem RRTConnect never solved (43 unsolved by all, 98 solved every time by all). RRTConnect repeats agree on 141/142; motion time between repeat solutions differs by a median 1% (90th pct 4.4 s of 18.9 s). Episode-level noise therefore comes from the problem changing between runs (IK goal, start posture, execution), not from the planner on a given problem; amplified by the budget threshold (R42, R43) | VALID |
+| R47 | **Time discount.** Rule ranking does not depend on the discount strength (half-life 30–300 s): lam1.0 ties nearest-first in both conditions, random/easiest worse. Time after the last pick (free under the discount): basket 0%, basket+perception 5–6%, direct 14–19% of episode time (max 349 s nearest, 858 s random) | VALID (offline) |
 | R45 | **[direct] Arm in the camera's view after a pick.** In-canopy post-pick postures hide 18.9% of visible fruit (max 60%); retracing the approach, even fully, leaves 14.4% (97% of direct approaches start at the previous fruit); ¾ of the way to park 1.9%; park 0%. A final look needs the park pose, not a retrace | PROVISIONAL (geometry, approximate arm model) |
 
 **Rule from now on:** every entry states its measurement date, environment version, result folder and code commit. Each evaluation writes to its own folder (`experiment_results/eval_v<N>[_perception|_smoke]/`), never over an older one.
@@ -459,6 +461,32 @@ Share of reachable fruit, in %: seen / partly visible / hidden / out of view; th
 - 25 trees, 0 fallbacks; carries 111 ok / 1 failed.
 - All seven rules cleared 100% of reachable fruit with unlimited time.
 - Clearance within the calibrated 158 s ranged 58–81% across rules; on 14 fruit this is not interpretable.
+
+## R47. [basket] + [direct] Time discount: rule ranking vs the discount strength, and time spent after the last pick (offline, 2026-11-04)
+
+**Status: VALID (offline re-analysis of R28 / R34 / R40 records; rules only, which do not read the discount, so re-scoring is exact).** Question (user, 2026-11-04): is the framework handling time discounting correctly for the task? Script: scratchpad (inline, 2026-11-04); same pairing and 20,000 resamples as R43.
+
+**(1) Rule ranking under different discount strengths** (sum over reachable picks of 10 · 0.5^(t / half-life); the training discount is half-life 135 s = 0.95 per 10 s). Rule − nearest-first (direct: − pooled nearest + quickest), discounted picks per tree:
+
+| half-life | [direct] lam1.0 | [direct] random | [basket] lam1.0 | [basket] random | [basket] easiest |
+|---|---|---|---|---|---|
+| 30 s | +0.34 (−1.09 to +1.68) | −1.12 (−2.73 to +0.31) | −0.13 | −0.78 (−1.59 to −0.03) | −1.01 (−1.71 to −0.33) |
+| 70 s | +0.84 | −2.90 (−5.62 to −0.63) | −0.61 | −2.06 | −1.92 |
+| **135 s (used)** | +0.80 (−0.62 to +2.15) | −3.75 (−7.45 to −0.86) | −1.02 | −2.62 | −2.19 |
+| 300 s | +0.43 | −3.92 (−8.73 to −0.34) | −1.35 | −2.42 | −2.08 |
+| none (count) | −0.33 | −3.33 | −1.67 | −1.00 | −1.67 |
+
+The ranking does not depend on the discount strength: lam1.0 ties nearest-first at every half-life in both conditions; random (and easiest under basket) are worse wherever time is valued. The choice of γ = 0.95 per 10 s does not drive any rule-level conclusion.
+
+**(2) Time after the last pick** (episode end − last pick; time the discount treats as free, because there is nothing left to delay):
+
+| | mean | median | 90th pct | max | share of all episode time |
+|---|---|---|---|---|---|
+| [basket] nearest / random | 0.1 / 0.3 s | 0 | 0.5 | 1.0 / 8.9 s | 0% |
+| [basket] + perception nearest / random | 13.8 / 12.4 s | 0 | 12.4 / 50.2 | 183 / 148 s | 6% / 5% |
+| [direct] nearest / random | 26.2 / 40.5 s | 0 | 31.8 / 29.5 | 349 / 858 s | **14% / 19%** |
+
+**Reading.** On most trees nothing happens after the last pick, but under direct a minority of trees spend minutes on failed attempts after it (stuck in-canopy postures, retries up to the caps), 14–19% of all time. A time-discounted objective gives no incentive to cut this (no future pick to delay), and the within-budget metric does not see it either; a throughput (fruit per hour, orchard) objective would. Report it as a cost of the topology and as a limitation of the discounted objective; candidate remedy = average-reward formulation with a "move on" decision (not implemented).
 
 ## R45. [direct] Arm occlusion of the global camera after a fruit-to-fruit pick, and how to clear it (geometry, 2026-11-04)
 
