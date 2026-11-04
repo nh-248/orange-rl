@@ -72,6 +72,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R42 | 2026-11-04 | [basket] + [direct] env-v5, full knowledge, offline re-analysis | VALID | training objective (time-discounted picks) vs evaluation metric (clearance within budget) per arm, from logged pick times of R28/R39/R40/R41 |
 | R43 | 2026-11-04 | [basket] + [direct] env-v5, full knowledge, offline re-analysis | VALID | budget sensitivity + area under the clearance curve; lam1.0's direct advantage is specific to the 161 s budget (threshold-free +1.6, tied) |
 | R44 | 2026-11-04 | env-v1 planner benchmark (2026-10-05), offline re-analysis | VALID (env-v1 geometry; the planner question does not depend on it) | per-problem planner choice and repeat consistency; `planner_benchmark_20261005_1643_direct.csv` |
+| R45 | 2026-11-04 | [direct] geometry (camera model + direct demo postures) | PROVISIONAL | arm hides ~19% of visible fruit after a direct pick; a retrace leaves 14%; only moving toward park clears it |
 | **R24** | **2026-10-19** | **env-v4 (final)** | **CURRENT: the rules baseline for all v7 comparisons** | `experiment_results/eval_v4/` |
 | R24 | Rules in the FINAL environment (env-v4, 1 cm wood margin): nearest-first 78.8%, still the best rule; only easiest and random clearly worse; contact artefact almost gone except under random | VALID, one run per rule |
 | R25 | Remaining artefact in env-v4: start states in collision, mostly the gripper overlapping a fruit (72 of 90) or the scaffold margin (13), in about 5% of executions during demo top-up + v7i training | VALID (diagnostic, in progress) |
@@ -94,6 +95,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R42 | **Objective alignment and signal size.** The training objective ranks the arms like the evaluation metric (Spearman 0.87 direct, 0.95 basket), so the reward is not mis-specified. But in training-objective units the best rule's advantage is tiny: lam1.0 − nearest = +1.54 (−0.07 to +3.14) discounted reward per tree (≈ 4% of 38.7), the SAME as quickest − nearest (+1.47), and quickest is a replicate of nearest-first under direct. The learner's flat Q values (top-2 gap ≈ 1) therefore match a flat value landscape; the clearance gap (+8.3) is partly the budget threshold amplifying small time differences | VALID |
 | R43 | **Budget sensitivity [direct] + [basket].** lam1.0 − nearest-first peaks at the chosen 161 s (+8.3) and fades with the budget (243 s +1.5, n.s.); vs nearest-first's replicate (quickest) +3.3 (−1.5 to +8.4) at 161 s. Area under the clearance curve (0–300 s): lam1.0 +1.6 (−0.9 to +4.0) vs pooled nearest, lam1.0 − learned +2.3 (−0.7 to +5.1): ties. Random worse in both conditions (−5.5 / −5.3); basket ties unchanged. "lam1.0 beats nearest-first under direct" is threshold-specific, not general | VALID (offline) |
 | R44 | **Choosing the planner per fruit gains nothing; on a fixed problem RRTConnect is nearly deterministic.** 142 approach problems × RRTConnect/EST × 2 repeats: best planner per problem (oracle) 70% vs RRTConnect alone 69%; no planner solved a problem RRTConnect never solved (43 unsolved by all, 98 solved every time by all). RRTConnect repeats agree on 141/142; motion time between repeat solutions differs by a median 1% (90th pct 4.4 s of 18.9 s). Episode-level noise therefore comes from the problem changing between runs (IK goal, start posture, execution), not from the planner on a given problem; amplified by the budget threshold (R42, R43) | VALID |
+| R45 | **[direct] Arm in the camera's view after a pick.** In-canopy post-pick postures hide 18.9% of visible fruit (max 60%); retracing the approach, even fully, leaves 14.4% (97% of direct approaches start at the previous fruit); ¾ of the way to park 1.9%; park 0%. A final look needs the park pose, not a retrace | PROVISIONAL (geometry, approximate arm model) |
 
 **Rule from now on:** every entry states its measurement date, environment version, result folder and code commit. Each evaluation writes to its own folder (`experiment_results/eval_v<N>[_perception|_smoke]/`), never over an older one.
 
@@ -457,6 +459,19 @@ Share of reachable fruit, in %: seen / partly visible / hidden / out of view; th
 - 25 trees, 0 fallbacks; carries 111 ok / 1 failed.
 - All seven rules cleared 100% of reachable fruit with unlimited time.
 - Clearance within the calibrated 158 s ranged 58–81% across rules; on 14 fruit this is not interpretable.
+
+## R45. [direct] Arm occlusion of the global camera after a fruit-to-fruit pick, and how to clear it (geometry, 2026-11-04)
+
+**Status: PROVISIONAL (geometry only; arm model approximate).** Question (user, 2026-11-04): before the episode ends under direct + perception, should the arm go to the park pose or only retrace a few steps of its approach to clear the camera's view? Script: `offline_checks/arm_view_occlusion_direct.py`. Postures: 824 post-pick arm states from `demos_nearest_v8d.npz` (direct, nearest-first, training seeds 50000–50149) and the start of each approach. Fruit: 25 offline-sampled trees. Hidden = > 50% visible without the arm, ≤ 50% with it. Paths are straight lines in joint space (an approximation). The arm skeleton puts the upper arm 13.8 cm off the real tube (review item b), so treat the numbers as approximate.
+
+| arm posture | visible fruit hidden by the arm: mean (75th pct, max) |
+|---|---|
+| after a pick, in the canopy | **18.9%** (26.9%, 60.2%) |
+| retraced ¼ / ½ / all the way back along the approach | 16.1% / 14.8% / **14.4%** (22.1%, 58.7%) |
+| ¼ / ½ / ¾ of the way to park | 9.9% / 5.7% / 1.9% (3.5%, 11.4%) |
+| at park | **0.0%** |
+
+**Reading.** (1) Under direct, the arm in the canopy hides about a fifth of the fruit the camera could see (camera-study figure "1–2 points" was for the parked arm). (2) Retracing does not clear the view: 97% of direct approaches start at the previous fruit, inside the canopy, so even a full retrace leaves 14% hidden. (3) The view clears only on the way to park (≤ 2% from three quarters of the way). → Supports taking the final look before an episode ends from park, not from a retrace (decision pending with the user). (4) Looks taken during a direct + perception episode (after each pick) are partly blocked by the arm; that is a real cost of the topology and stays.
 
 ## R44. Per-fruit planner choice and planner repeatability (offline, 2026-11-04)
 
