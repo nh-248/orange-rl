@@ -83,6 +83,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R53 | 2026-11-05 | **method decision** (sequencer input) + indicative measurement from the invalid env-v6 basket run's option logs | VALID (decision + verified implementation); measurement INDICATIVE (R50 run) | commit f41e8a9; the pose selector's forecast per fruit feeds the sequencer; failed low-level attempts cost < 1% of tree time |
 | R54 | 2026-11-05 | **method decision** (low level retrained, v4) + two evaluation bugs fixed; offline checks only | VALID (decision + verified implementation; v4 not trained yet) | commit dc1b682; one currency at both levels; one pose selector per cycle design; V1/V2 wait for v4 |
 | R55 | 2026-11-05 | **method decision** (high-level training recipe) + tree-realism notes | VALID (decision + verified implementation) | commit 561bffd; replay ratio 4, target sync 100, 5,000 decisions, pre-set extend rule to 10,000 |
+| R56 | 2026-11-05 | **env-v6 definition** (fruit clusters + gripper envelope) + offline geometry on sampled trees; learning_starts 0 for imitation (pinned) | VALID (definition + verified implementation); geometry numbers PROVISIONAL (cluster share, finger slabs to be measured) | commit d33be3b; fruit fully blocked by other fruit 0.23 → 1.25 per tree; no deadlocks |
 | **R24** | **2026-10-19** | **env-v4 (final)** | **CURRENT: the rules baseline for all v7 comparisons** | `experiment_results/eval_v4/` |
 | R24 | Rules in the FINAL environment (env-v4, 1 cm wood margin): nearest-first 78.8%, still the best rule; only easiest and random clearly worse; contact artefact almost gone except under random | VALID, one run per rule |
 | R25 | Remaining artefact in env-v4: start states in collision, mostly the gripper overlapping a fruit (72 of 90) or the scaffold margin (13), in about 5% of executions during demo top-up + v7i training | VALID (diagnostic, in progress) |
@@ -116,6 +117,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R53 | **Lower → upper feedback in the main learner (user decision).** Before every choice the sequencer sees, per fruit, the frozen pose selector's own forecast: its best Q over the poses still available from the current arm posture (slot feature 13; HL obs 289 → 309). This was ROBUSTNESS_PLAN E11's feature; now standard, and E11 becomes the ablation without it. Within-option persistence is cheap: in the (invalid, R50) env-v6 basket run, failed low-level attempts inside options cost 0.4% of tree time and options without a pick another 0.3–0.4% (nearest, lam1.0, random); the costly persistence is across options, which the sequencer owns and now prices in seconds (R51) | VALID (decision); measurement indicative |
 | R54 | **Low level v4: one currency at both levels (user decision: "retrain to align everything").** The pose selector is retrained in env-v6 with the sequencer's reward 10·(pick − ρ·dt), its return per attempt (no bootstrap past the attempt), skip = "drop this fruit" always legal, and ρ learned from its own rolling fruit/h (start 160 /h). One selector per cycle design (lowlevel_v4 basket starts, lowlevel_v4d fruit-to-fruit starts; covers E7). V1/V2 wait for v4. Fixed: the LL evaluation read env-v5's census cache and counted picks as reward ≥ 9. Toy check: the selector drops a fruit worth −12 per attempt (Q skip −0.2) and attempts one worth +4.9 (learned 5.5) | VALID (decision); v4 not trained |
 | R55 | **High-level training recipe (user decisions).** 4 gradient steps after every decision (was 1), target network synced every 100 decisions (was 500 = ~5 syncs per run), 5,000 decisions per seed (was 2,500–3,000 ≈ 150 trees), replay memory 20,000 so the demonstrations are never evicted. Pre-set extend rule: resume to 10,000 if training fruit/h over the last 1,000 decisions beats the previous 1,000 with bootstrap probability ≥ 0.8 (`extend_check.py`). Found: the first 200 decisions of every run are fully random (learning_starts), also after imitation; changing that is undecided. E8 (denser trees) pinned | VALID (decision) |
+| R56 | **Fruit clusters (user: botanically correct, and where sequencing matters).** Fruit-fruit blocking now uses a gripper envelope (MoveIt's body box + two finger slabs closing sideways around the target) instead of a 5 cm tube to the target's centre, so touching fruit are allowed; clusters of 2–3 at about a third of the fruit, and a guard keeps every tree clearable in some order. On sampled trees: 14.2 fruit per tree (old 12.2), 39% in clusters, 4.4 touching pairs per tree, approaches blocked by other fruit 49% (old 30.5%), **fruit with every approach blocked by other fruit 1.25 per tree (old 0.23)**, deadlocked trees 0. Camera (with leaves): cluster fruit are not more hidden than single ones (39% vs 43% mostly hidden): from this camera the leaves dominate | VALID (definition); PROVISIONAL geometry |
 
 **Rule from now on:** every entry states its measurement date, environment version, result folder and code commit. Each evaluation writes to its own folder (`experiment_results/eval_v<N>[_perception|_smoke]/`), never over an older one.
 
@@ -539,6 +541,60 @@ The ranking does not depend on the discount strength: lam1.0 ties nearest-first 
 | [direct] nearest / random | 26.2 / 40.5 s | 0 | 31.8 / 29.5 | 349 / 858 s | **14% / 19%** |
 
 **Reading.** On most trees nothing happens after the last pick, but under direct a minority of trees spend minutes on failed attempts after it (stuck in-canopy postures, retries up to the caps), 14–19% of all time. A time-discounted objective gives no incentive to cut this (no future pick to delay), and the within-budget metric does not see it either; a throughput (fruit per hour, orchard) objective would. Report it as a cost of the topology and as a limitation of the discounted objective; candidate remedy = average-reward formulation with a "move on" decision (not implemented).
+
+## R56. Fruit clusters and the gripper envelope (env-v6 definition, offline geometry; 2026-11-05)
+
+**Status: VALID as an env-v6 definition with a verified implementation (commit d33be3b).** The numbers below come from offline geometry on sampled trees: no simulator, no IK. The cluster share and the finger dimensions are PROVISIONAL until measured on the lab tree and the real 2FG7. env-v6 had no valid result yet (R50), so this goes into env-v6; the census key carries `|clusters`.
+
+**Why (user, 2026-11-05):** "there have to be at least some clusters for two reasons: first of all this is what is botanically correct and second this is exactly where sequencing matters in the partial knowledge environment." This followed the user's photo of a small sweet-orange tree, with fruit in touching clusters of 2–4 on the outer canopy. The user suspects the missing clusters are why sequencing has mattered little so far (R38–R43).
+
+**The cause.**
+- Fruit-fruit blocking used a 5 cm tube from the stand-off point to the target's CENTRE. A neighbour within 8.25 cm of that line blocked the approach. Two touching fruit (6.5 cm apart) therefore blocked each other from every direction (R50), so the generator kept fruit at least 8.25 cm apart.
+- MoveIt itself sees only a 9 × 7.1 cm box ending 2 cm in front of the fruit. So the corridor was far more conservative than the planner, and neither modelled the fingers.
+
+**The workaround (`orange_rl/gripper_model.py`).** Fruit-fruit blocking now uses a gripper ENVELOPE:
+- **Body:** MoveIt's box, swept along the straight-in move.
+- **Fingers:** two thin slabs beside the target along the closing axis (horizontal, `fingers_horizontal`). The inner face sits 5 mm outside the fruit surface, and the slabs run from the gripper tip to 1.5 cm past the centre, just past the equator. They are swept along the move.
+- **What the fingers stand for:** the final enveloping motion, which the simulator abstracts (the pick removes the fruit). MoveIt therefore keeps the body box only.
+- **Wood:** unchanged. The tube rule covers the fingers (4.6 cm < 5 cm).
+
+A touching neighbour now blocks only from the front or along the closing axis (a finger would have to pass between them), not from behind or from above / below. The same rule drives:
+- the pose selector's mask (`_corridor_clear`);
+- the sequencer's blockers and keystone features (`_approach_blockers` → `n_blockers`, `n_unlocks`, the fruit mask);
+- under perception, the GRASP against undetected fruit (`_classify_envelope`, Q17 brush/firm by the fruit's stem; counter `grasp_contacts`). The hidden half of a cluster can be touched and so discovered.
+
+**The generator.**
+- A hang point with at least 2 fruit still to place bears a cluster with probability 0.5 (PROVISIONAL), of size 2 (70%) or 3 (30%).
+- Neighbours hang beside or below the first fruit (0–50° below horizontal), with 2–10 mm between surfaces. The minimum centre spacing is 2r + 2 mm.
+- The same wood, workspace and robot-column gates apply.
+- **DEADLOCK GUARD** (`_creates_deadlock`): a placement is rejected if, among the fruit within 25 cm, some fruit with a wood-clear approach could never be freed. The check repeatedly removes any fruit that has an approach unblocked by the remaining fruit. Every tree can thus be cleared of its reachable fruit in some order. This replaces R50's spacing invariant (`check_env_v6`).
+- `GRIPPER_ENVELOPE = False` reproduces the pre-R56 generator exactly (same random draws).
+
+**Offline geometry (60 sampled trees, workspace and wood-clear approaches; no IK).**
+
+| | tube rule, 8.25 cm spacing (before) | envelope + clusters (env-v6) |
+|---|---|---|
+| fruit per tree | 12.2 (max 17) | 14.2 (max 20) |
+| fruit in clusters | 0% | 39% |
+| touching pairs per tree | 0 | 4.4 |
+| wood-clear approaches blocked by other fruit | 30.5% | 49.1% |
+| **fruit whose EVERY wood-clear approach is blocked by other fruit** (they need another fruit picked first) | **0.23 per tree** | **1.25 per tree** |
+| trees with deadlocked fruit | 0 | 0 (12 placements rejected by the guard) |
+
+**Camera** (global camera with the botanical leaves, same 60 trees): cluster fruit are mostly hidden (≤ 50% visible) in 39% of cases vs 43% for single fruit; fully hidden 18% vs 22%. Without leaves it is 17% vs 16%.
+- **What this means:** from this camera position the leaves dominate occlusion, and fruit hiding fruit adds little. Under partial knowledge, clusters add order dependence (above) and grasp contacts with hidden neighbours, not extra hiding.
+- **Whether real clusters hide their inner fruit more** depends on the real camera view and leaf density (Q16, real-rig detection calibration).
+
+**Also (user decision, PINNED):** imitation runs start learning at once (`IMITATION_LEARNING_STARTS = 0`; was 200 fully random decisions; runs from scratch keep 200). It may be reverted if it causes trouble.
+
+**Checks.**
+- `offline_checks/check_clusters.py` covers the envelope geometry (front / closing axis block; behind / above do not), the old vs new rule, the generator (clusters, no interpenetration, no deadlock, the old generator when switched off), the census key, the shared rule at both levels, the perception grasp contact (firm / brush / none) and learning_starts.
+- `check_env_v6` uses the deadlock invariant. `check_fruit_margin` pins the tube rule for its margin geometry.
+- The suite passes (46 files).
+
+**Consequences.**
+- Every env-v6 run (L1, V1/V2, demos, training) uses cluster trees. Nothing had started.
+- To measure on the lab tree: how many fruit are in clusters, and the cluster sizes (the generator's 0.5 / 70–30% are PROVISIONAL). On the real 2FG7: the finger thickness, width, opening and grasp depth (the slabs are PROVISIONAL).
 
 ## R55. High-level training recipe: more learning per decision, longer runs, a pre-set extend rule (method decision, 2026-11-05)
 

@@ -107,3 +107,14 @@
     - `HarvestTimeLogger` counts picks from `info['picked']` (envs without it: `reward >= 9`, as before).
   - **New `orange_rl/extend_check.py`:** the pre-set extend rule (last vs previous 1,000 decisions, bootstrap P(rising) ≥ 0.8).
   - **Checks:** new `check_training_recipe.py`; `check_residual_prior` recipe expectation updated; suite passes (45 files); install rebuilt and identical to src (no Gazebo or training running).
+
+- **R56 (commit d33be3b): fruit clusters + gripper envelope** (user decision 2026-11-05: botanically correct, and where sequencing matters).
+  - **New `orange_rl/gripper_model.py`:** body box (MoveIt's) + two finger slabs closing sideways, swept along the straight-in move.
+  - **`ClusterFullTreeEnv`:**
+    - `GRIPPER_ENVELOPE`, `FRUIT_TOUCH_SEP`, `CLUSTER_PROB` / `CLUSTER_SIZES` / `CLUSTER_GAP_RANGE` / `CLUSTER_TILT_RANGE` (PROVISIONAL).
+    - `_fruit_blocks` (envelope or old tube), `_wood_clear_poses`, `_creates_deadlock` (guard), `_cluster_offsets`, `_fruit_pos_ok`, `_add_fruit` (fruit carry a `cluster` id).
+    - `_corridor_clear` fruit part via `_fruit_blocks`; census key `|clusters`.
+  - **Hier env:** `_approach_blockers` via `_fruit_blocks`.
+  - **Perception env:** `_classify_envelope` (grasp vs undetected fruit, Q17 severity), `grasp_contacts`.
+  - **`run_hier_experiments.py`:** `IMITATION_LEARNING_STARTS = 0` (pinned).
+  - **Checks:** new `check_clusters.py`; `check_env_v6` (deadlock invariant replaces the R50 spacing), `check_fruit_margin` (tube rule pinned for its geometry). Suite passes (46); install rebuilt and identical to src (nothing running).
