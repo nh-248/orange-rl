@@ -334,8 +334,11 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
                                             # centre sits FEEDER_RADIUS + stem + ORANGE_RADIUS
                                             # below the hang point on the lateral's axis
     FRUIT_JITTER_XY         = 0.02          # small horizontal sway of a hanging fruit
-    FRUIT_MIN_SEP           = 2 * 0.0325 + 0.01   # centre-to-centre: fruit + 1 cm (env-v6, 65 mm
-                                                  # fruit; env-v5: 0.09 for 80 mm)
+    # centre-to-centre fruit spacing. MUST be >= WRIST_RADIUS + ORANGE_RADIUS (the corridor's fruit
+    # term, measured to the target's CENTRE): two fruit closer than that block each other's every
+    # approach and can never be picked (2026-11-05, R50: "fruit + 1 cm" = 7.5 cm deadlocked 27% of
+    # fruit on 89% of trees in the first env-v6 run). env-v5: 0.09 = 0.05 + 0.04, the same rule.
+    FRUIT_MIN_SEP           = 0.05 + 0.0325   # = WRIST_RADIUS + ORANGE_RADIUS = 0.0825 (env-v6)
     MAX_TOTAL_FRUIT         = 20            # dwarf/mini citrus scope: <= 20 per tree (must
                                            # match N_MAX_FRUIT obs/action slots). If a tree
                                            # draws more, fruit are removed at random but

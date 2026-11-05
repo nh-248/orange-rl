@@ -48,7 +48,7 @@ env-v6 = 65 mm fruit (ORANGE_RADIUS 0.0325; the OnRobot 2FG7 grips at most 73 mm
 
 | # | run (supervise name) | what it evaluates | condition | exact command | ≈ time | status |
 |---|---|---|---|---|---|---|
-| V1 | `rules_v6` | 7 basket rules at 65 mm; calibrates the basket budget; LL rule | [basket] | `~/agri_ws/src/orange_rl/scripts/supervise.sh rules_v6 python3 ~/agri_ws/src/orange_rl/orange_rl/run_hier_eval_only.py` | 6 h | **next** |
+| V1 | `rules_v6` | 7 basket rules at 65 mm; calibrates the basket budget; LL rule | [basket] | `~/agri_ws/src/orange_rl/scripts/supervise.sh rules_v6 python3 ~/agri_ws/src/orange_rl/orange_rl/run_hier_eval_only.py` | 6 h | **re-run** (first run 2026-11-04/05 INVALID, R50: fruit spacing bug, fixed) |
 | V2 | `rules_v6d` | 8 fruit-to-fruit rules (incl. tsp); calibrates the direct budget; LL rule | [direct] | `~/agri_ws/src/orange_rl/scripts/supervise.sh rules_v6d python3 ~/agri_ws/src/orange_rl/orange_rl/run_hier_eval_only.py --direct` | 6 h | after V1 |
 | — | set budgets | `TIME_BUDGET_S`, `TIME_BUDGET_S_DIRECT` in `run_hier_experiments.py` from V1/V2 (nearest-first's 80% point), commit, rebuild | | edit | — | after V2 |
 | V2b | camera-mount re-check (PROPOSED by the other session 2026-11-04, NOT agreed) | with the corrected arm, the parked arm hides 12–18% of visible fruit (R49): re-check the mount (or the park pose) before the perception baselines V3/V4, plus a real-rig look with the arm at the deposit pose | perception | offline study + rig | ½ day | proposed, user to decide |

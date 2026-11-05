@@ -27,7 +27,9 @@ def show(msg, cond):
 
 R = CFE.ORANGE_RADIUS
 show(f"fruit radius {R} m = 65 mm diameter", abs(2 * R - 0.065) < 1e-9)
-show(f"fruit spacing = diameter + 1 cm ({CFE.FRUIT_MIN_SEP:.3f} m)", abs(CFE.FRUIT_MIN_SEP - (2 * R + 0.01)) < 1e-9)
+show(f"fruit spacing = gripper envelope + fruit radius ({CFE.FRUIT_MIN_SEP:.4f} m), so no two fruit can block "
+     f"each other's every approach (R50)", abs(CFE.FRUIT_MIN_SEP - (CFE.WRIST_RADIUS + R)) < 1e-9
+     and CFE.FRUIT_MIN_SEP >= CFE.WRIST_RADIUS + R)
 show(f"perception contact clearance = arm 5 cm + fruit radius ({PE.CONTACT_CLEARANCE:.4f} m)",
      abs(PE.CONTACT_CLEARANCE - (0.05 + R)) < 1e-9)
 show("environment version 6", CFE.ENV_VERSION == 6)
@@ -83,7 +85,8 @@ for seed in range(9000, 9030):
     n.append(len(p)); inreach.append(int((np.linalg.norm(p, axis=1) <= 0.85).sum()))
     d = np.linalg.norm(p[:, None] - p[None], axis=-1) + np.eye(len(p)) * 9
     assert d.min() >= CFE.FRUIT_MIN_SEP - 1e-6
+    assert d.min() >= CFE.WRIST_RADIUS + R - 1e-6, f"tree {seed}: a fruit pair blocks each other (R50)"
 show(f"30 validation layouts at 65 mm: {np.mean(n):.1f} fruit per tree ({min(n)}-{max(n)}), "
-     f"{np.mean(inreach):.1f} within 0.85 m; spacing respected", min(n) > 0)
+     f"{np.mean(inreach):.1f} within 0.85 m; spacing respected, no mutually blocking pair", min(n) > 0)
 print('\nALL CHECKS PASSED' if ok else '\nSOME CHECKS FAILED')
 sys.exit(0 if ok else 1)
