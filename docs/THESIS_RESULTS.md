@@ -56,7 +56,8 @@ Low level throughout: **v3 seed 0, frozen** (`lowlevel_v3_lambda0.0_seed0`).
   - Leaving rules leave at decision points, like the learner.
   - Every fruit-to-fruit tree ends with the arm stowed at park, and early leaves read off the records pay that move.
   - env-v5 illustration: fruit to fruit − basket +37 fruit/h at τ 30 s, significant for every τ 0–180 s.
-- Full justification: ledger R51 (metric, objective) and R52 (τ sweep, fairness).
+- **Lower → upper feedback (R53):** the sequencer's input includes, per fruit, the frozen pose selector's own forecast: its best Q over the poses still available from the current arm posture. The E11 ablation removes it. Within-option failed attempts cost < 1% of tree time (indicative, basket); persistence across options is the sequencer's decision.
+- Full justification: ledger R51 (metric, objective), R52 (τ sweep, fairness) and R53 (feedback).
 
 ---
 

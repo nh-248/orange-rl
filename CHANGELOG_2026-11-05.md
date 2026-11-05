@@ -70,3 +70,12 @@
     - `check_final_look.py`: with the final look off, the end stow is still made once.
     - Suite passes (41 files). Built in a git worktree, so V1 was never blocked; install rebuilt and identical to src.
 - R49 re-run after R50's fruit spacing: parked arm hides 11–16% of visible fruit (was 12–18%); conclusions unchanged (8267917).
+
+- **R53 (commit f41e8a9): lower → upper feedback** (user decision 2026-11-05).
+  - **The feature:** `ClusterFullTreeHierEnv` slot feature 13 = the frozen pose selector's forecast for each fruit, i.e. its best Q over the poses still available from the current arm posture, / PICK_REWARD.
+    - `HL_FEATURES` 14 → 15 (alive stays last); HL observation 289 → 309.
+    - `_ll_pose_mask_for`: census IK, live workspace/corridor tests, failed-pose memory read-only, env state restored.
+    - `_ll_obs_for`: the pose selector's own 28-dim input. `_ll_forecasts`: batched, cached per decision state.
+    - `LL_FORECAST` switch; False = the E11 ablation.
+  - **Checks:** new `offline_checks/check_ll_forecast.py` (15 checks). `check_failure_handling` (batched stub pose selector, obs size) and `check_perception_env` (obs size) updated. Suite passes (42 files). Built in a worktree, install rebuilt and identical to src.
+  - **Measured (indicative, invalid env-v6 basket run):** failed low-level attempts inside options cost 0.4% of tree time; options without a pick 0.3–0.4%.
