@@ -79,6 +79,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R46 | 2026-11-04 | **env-v6 defined** (65 mm fruit), offline geometry only | VALID (definition) | ORANGE_RADIUS 0.04 → 0.0325, versioned names; tree statistics at 65 vs 80 mm; every env-v6 result is re-measured (ROBUSTNESS_PLAN, env-v6 re-baseline) |
 | R50 | 2026-11-05 | env-v6 first basket rules run (rules_v6), INVALID; offline geometry | INVALID run + VALID diagnosis | fruit spacing 7.5 cm < corridor fruit term 8.25 cm deadlocked fruit pairs; fixed (FRUIT_MIN_SEP = WRIST_RADIUS + ORANGE_RADIUS); outputs moved to `*_INVALID_minsep` |
 | R51 | 2026-11-05 | **method decision** (all conditions, env-v6 on); offline checks only | VALID (decision + verified implementation; no harvesting result yet) | primary metric = fruit per hour at the best leaving rule (clearance beside it); learner = average reward with a LEAVE action, replacing the γ discount; commit 6ce2256 |
+| R52 | 2026-11-05 | **method decisions** (stop-and-go assumption, τ sweep, matched tuning, leaving rules, end-of-tree stow) + offline re-analysis of env-v5 [basket]/[direct] records | VALID (decisions + verified implementation); env-v5 numbers ILLUSTRATIVE (10% speed, in-sample T*, no decision log) | commit d638b35; fair comparison of rules and learner over τ 0–180 s |
 | **R24** | **2026-10-19** | **env-v4 (final)** | **CURRENT: the rules baseline for all v7 comparisons** | `experiment_results/eval_v4/` |
 | R24 | Rules in the FINAL environment (env-v4, 1 cm wood margin): nearest-first 78.8%, still the best rule; only easiest and random clearly worse; contact artefact almost gone except under random | VALID, one run per rule |
 | R25 | Remaining artefact in env-v4: start states in collision, mostly the gripper overlapping a fruit (72 of 90) or the scaffold margin (13), in about 5% of executions during demo top-up + v7i training | VALID (diagnostic, in progress) |
@@ -108,6 +109,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R46 | **env-v6 = 65 mm fruit** (the 2FG7 grips ≤ 73 mm externally; user's oranges 50–60 mm). Fruit spacing, spheres, contact clearance follow the radius; names carry the version (eval_v6, hier_v9, demos v9, census key r0.0325). Offline, 200 layouts: 13.4 fruit per tree (80 mm: 12.3), 3.53 within 0.85 m (3.22). Also arm speed 60% planned at the real scaling (no rescaling) and the arm skeleton on the real tubes (54da3ef). Budgets reset; all comparisons re-measured within env-v6; R1–R45 stay as the 80 mm record | VALID (definition) |
 | R50 | **First env-v6 rules run INVALID: fruit pairs blocked each other forever.** My env-v6 spacing (fruit + 1 cm = 7.5 cm) was below the corridor's fruit term (gripper 5 cm + radius 3.25 cm = 8.25 cm, measured to the target's centre), so two fruit 7.5–8.25 cm apart block every approach to each other: 27% of fruit on 89% of trees (200 layouts). Nearest-first then cleared only 75.6% of reachable fruit with no time limit (env-v5: 96%), trees ending with unpicked fruit and an empty mask. Fixed: FRUIT_MIN_SEP = WRIST_RADIUS + ORANGE_RADIUS = 8.25 cm (0% such pairs; env-v5's 9 cm = 5 + 4 cm obeyed the same rule implicitly). V1 re-runs | INVALID run; fix VALID |
 | R51 | **Primary metric and objective changed (user decision).** The thesis asks which harvesting-cycle design gives the greatest throughput, so the primary metric is orchard throughput, fruit per hour = picks / (time on the tree + travel τ), at each policy's best leaving rule, over τ 0–180 s (headline 30 s), with clearance at that operating point beside it; clearance within a fixed budget becomes secondary. The learner's objective is now the matching one: average reward, 10·(picks − ρ·dt) per decision, no discount, plus a LEAVE action; the time budget is only a safety cap. The γ^(dt/T0) learner stays as an ablation. Toy check: the learner learns to leave (114.4 fruit/h vs oracle 115.2, never-leave 21.6) | VALID (decision + implementation) |
+| R52 | **Fair comparison over τ (user decisions).** The thesis states a stop-and-go platform with one arm. Rules are swept over τ 0–180 s with the τ ranges where a ranking is significant or flips. Headline = MATCHED TUNING: the rules' dwell cap chosen once at τ 30 s, like the learner (re-tuned per τ = reference only). Leaving rules are real decision rules at decision points. Every [direct] tree ends with the arm at park; offline early leaves are charged the stow. env-v5 illustration: [direct] − [basket] (nearest, matched) +37.1 (+28.1 to +48.4) fruit/h at 30 s, significant for every τ 0–180 s, no crossover; [direct] lam1.0 − nearest +10.1 (+0.4 to +20.7) at 30 s, significant only for τ 0–49 s, and its replicate quickest +5.8 n.s. | VALID (decisions); env-v5 numbers illustrative |
 
 **Rule from now on:** every entry states its measurement date, environment version, result folder and code commit. Each evaluation writes to its own folder (`experiment_results/eval_v<N>[_perception|_smoke]/`), never over an older one.
 
@@ -531,6 +533,63 @@ The ranking does not depend on the discount strength: lam1.0 ties nearest-first 
 | [direct] nearest / random | 26.2 / 40.5 s | 0 | 31.8 / 29.5 | 349 / 858 s | **14% / 19%** |
 
 **Reading.** On most trees nothing happens after the last pick, but under direct a minority of trees spend minutes on failed attempts after it (stuck in-canopy postures, retries up to the caps), 14–19% of all time. A time-discounted objective gives no incentive to cut this (no future pick to delay), and the within-budget metric does not see it either; a throughput (fruit per hour, orchard) objective would. Report it as a cost of the topology and as a limitation of the discounted objective; candidate remedy = average-reward formulation with a "move on" decision (not implemented).
+
+## R52. Fair comparison over the travel time τ: leaving rules, end-of-tree stow, matched tuning (method decisions + env-v5 illustration, 2026-11-05)
+
+**Status: VALID as decisions and a verified implementation (commit d638b35).** The env-v5 numbers below are ILLUSTRATIVE only: arm at 10% speed, T* chosen in-sample, and no decision log, so the cap leaves exactly at T and no stow is charged.
+
+**Decisions (user, 2026-11-05).**
+1. **Platform assumption:** the thesis states it explicitly. A stop-and-go platform with ONE arm decides itself when to leave a tree, so the leaving decision is the per-tree budget. On a platform that moves on a fixed schedule (several arms sharing one platform, or continuous motion), clearance within the budget would be the right metric instead.
+2. **Rules over τ:** swept continuously over τ = 0–180 s (1 s grid), paired by tree, with a 95% bootstrap. The report states the τ ranges where a difference is significant and any τ where the mean difference changes sign, e.g. "fruit to fruit beats basket for every τ 0–180 s". That holds whatever platform a reader has in mind.
+3. **Learner:** trained at τ = 30 s (ρ from 30 s) and evaluated across the whole sweep. A ρ-conditioned network (ρ as an input) that covers every τ is a later step.
+4. **Leaving rules are real decision rules.** They are applied at decision points only, so an option is never cut short, exactly like the learner's LEAVE (`run_hier_experiments.with_leave`):
+   - `cap`: leave at the first decision at or after a dwell T;
+   - `no_fresh`: leave once every selectable fruit has already failed.
+
+   The offline reading (`throughput.py`) uses the same decision points.
+5. **Fairness fix 1, the stow move.**
+   - Before: a [direct] tree that ran out of choices ended with the arm wherever it was, and rule variants that leave early were read off the records without the move to park. The learner's LEAVE paid that move. Both favoured the rules.
+   - Now every [direct] tree in the simulator ends with the arm moved to park (`END_STOW`), for rules and learner alike. Under perception this happens after the final look.
+   - An offline early leave is charged the move to park from the arm's posture at that decision. The charge comes from a fit (`fit_stow`) of seconds vs largest joint displacement to the successful moves to park measured in the same run: escapes, end-of-tree stows, leaves and final looks.
+   - Under basket the arm is parked at every decision, so the charge is 0.
+6. **Fairness fix 2, tuning.**
+   - Before: the learner was tuned to one τ, while the rules' best dwell cap was re-chosen at every τ, which favoured the rules away from 30 s.
+   - Now the HEADLINE is matched tuning: `cap_nominal`, with the rules' T* chosen ONCE at τ = 30 s and kept at every τ, as for the learner.
+   - `best_cap` (re-tuned per τ) is shown only as a reference: what a rule could do if re-tuned to each platform.
+7. **Validation of the offline reading.** V2c, `--leave-arms`, runs nearest+no_fresh and nearest+cap<T*> online. Pre-set rule: if each is within 5% of its offline reading at τ = 30 s, the offline reading is accepted for every rule; otherwise the online arms are reported for those rules.
+
+**Implementation (commit d638b35).**
+- **`cluster_full_tree_env._escape_to_park`** logs every move to park (start posture, seconds, ok, stat).
+- **Hier env:** `END_STOW` / `_stow_at_end`. The perception env stows after its look and final look.
+- **`evaluate()`** adds per decision the arm posture (`dec_q`), plus `park_moves`, `park_q` and `topology`. Nothing was removed, META is unchanged, and old records stay readable.
+- **`throughput.py`:**
+  - Decision-point leaves and the stow model.
+  - Rules `until_done` / `cap_nominal` / `best_cap` / `no_fresh` / `oracle`.
+  - Vectorised sweeps, a paired bootstrap per τ, and `crossovers` / `describe`.
+- **`run_hier_eval_only.py`:**
+  - THROUGHPUT table at τ 0/15/30/60/120/180 s.
+  - A sweep of every rule (matched) and every learned model against nearest-first, with significant ranges and sign changes.
+  - Trainer settings (ρ from `cap_nominal`), and `--leave-arms` with the 5% check.
+- **New `throughput_compare.py`:** two policies from two evaluation files (e.g. basket vs fruit to fruit), paired by seed, giving a CSV, a figure (fruit/h vs τ, and the difference with its 95% band) and one sentence.
+- **Checks:**
+  - `check_average_reward.py` gains the stow, decision-point caps, the stow fit, matched tuning, analytic sweeps, crossovers and online leaving rules.
+  - `check_final_look.py`: with the final look switched off, the tree still ends with one end stow.
+  - The suite passes: 41 files.
+
+**env-v5 illustration (validation trees, nearest-first unless stated; illustrative).**
+
+| comparison (matched tuning, `cap_nominal`) | at τ = 30 s, fruit/h | over the sweep τ 0–180 s |
+|---|---|---|
+| [direct] − [basket], nearest | **+37.1 (+28.1 to +48.4)**: 112.9 vs 75.9 | significant for every τ, no crossover (+49 at 0 s, +14 at 180 s) |
+| [direct] lam1.0 − nearest | +10.1 (+0.4 to +20.7) | significant only for τ 0–49 s |
+| [direct] quickest − nearest (nearest's replicate under direct) | +5.8 (−5.6 to +14.9) | n.s. at every τ |
+| [direct] learned v8ifd (end of training) − nearest | −0.0 (−12.5 to +11.1) | n.s. at every τ |
+| [direct] random − nearest | −14.2 (−27.7 to −0.5) | significant for τ 24–58 s |
+
+**Reading.**
+- The cycle-design result (fruit to fruit over basket) holds for any travel time, which is the robust headline.
+- Rule-vs-rule differences under [direct] are platform-specific and within replicate noise: lam1.0's edge over nearest-first exists only at short τ and is about the size of the replicate's +5.8. This agrees with R43.
+- To be re-measured in env-v6 (V1/V2/V2c), with T* chosen on the validation trees and scored on the test trees (review item e).
 
 ## R51. Primary metric = fruit per hour; learner objective = average reward with a LEAVE action (method decision, 2026-11-05)
 

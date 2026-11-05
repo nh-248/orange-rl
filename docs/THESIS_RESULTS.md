@@ -50,7 +50,13 @@ Low level throughout: **v3 seed 0, frozen** (`lowlevel_v3_lambda0.0_seed0`).
   - The time budget is only a safety cap.
   - The γ^(dt/T0) learner is an ablation.
 - **Assumption to state in the thesis:** a stop-and-go platform with one arm, which decides itself when to leave. A platform on a fixed schedule would make clearance within the budget the right metric.
-- Full justification: ledger R51.
+- **Fair comparison over τ (R52):**
+  - Rules are reported over the continuous sweep τ 0–180 s, with the τ ranges where a ranking is significant or flips.
+  - Headline = **matched tuning**: the rules' dwell cap is chosen once at τ 30 s, as the learner is trained at 30 s. Re-tuned-per-τ caps are a reference only.
+  - Leaving rules leave at decision points, like the learner.
+  - Every fruit-to-fruit tree ends with the arm stowed at park, and early leaves read off the records pay that move.
+  - env-v5 illustration: fruit to fruit − basket +37 fruit/h at τ 30 s, significant for every τ 0–180 s.
+- Full justification: ledger R51 (metric, objective) and R52 (τ sweep, fairness).
 
 ---
 

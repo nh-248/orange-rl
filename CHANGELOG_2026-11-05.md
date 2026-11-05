@@ -48,3 +48,25 @@
   - `check_failure_handling` and `check_final_look` pin `OBJECTIVE = 'discounted'` on their stubs, since they test the discounted reward.
   - Source and name tests updated in `check_direct_topology`, `check_env_v6`, `check_perception_env` (mask length N+1) and `check_touch_discovery` (counters in `_percept_info`).
   - Whole suite (41 files) and `check_supervise.sh` pass. Install rebuilt and identical to src.
+
+- **R52 (commit d638b35): fair comparison over the travel time τ** (user decisions 2026-11-05).
+  - **Leaving rules as real decision rules:** `run_hier_experiments.with_leave(chooser, 'cap', T)` / `'no_fresh'` leave at decision points only, like the learner's LEAVE. `_leave_now`, `LEAVE_RULES`.
+  - **End-of-tree stow** (`ClusterFullTreeHierEnv.END_STOW`, `_stow_at_end`): every fruit-to-fruit tree ends with the arm at park (counter `end_stow_*`), for rules and learner alike. The perception env stows after its final look (`_END_STOW_IN_STEP = False`). Basket unchanged.
+  - **Records:**
+    - `_escape_to_park` logs every move to park (`_park_moves`: start posture, seconds, ok, stat).
+    - `evaluate()` records add `dec_q`, `park_moves`, `park_q`, `topology`. Old records stay readable.
+  - **`throughput.py` rewritten:**
+    - Leaves at decision points.
+    - Stow model fitted to the measured moves (`fit_stow`).
+    - Rules `until_done` / `cap_nominal` (matched tuning, the headline) / `best_cap` (reference) / `no_fresh` / `oracle`.
+    - `Arm` for vectorised sweeps; `paired_bootstrap` over a τ array; `crossovers` / `describe`.
+  - **Evaluator:**
+    - Sweep of every rule (matched) and learned model against nearest-first, with significant τ ranges and sign changes.
+    - ρ setting from `cap_nominal`.
+    - `--leave-arms`: online nearest+no_fresh / nearest+cap<T*>, with a pre-set 5% check against the offline reading.
+  - **New `orange_rl/throughput_compare.py`:** two evaluation files (e.g. basket vs fruit to fruit), paired by seed, giving a CSV, a figure and one sentence. Tested on env-v5: +37.1 fruit/h at 30 s, significant over 0–180 s.
+  - **Checks:**
+    - `check_average_reward.py` extended (stow, decision-point caps, stow fit, matched tuning, sweeps, crossovers, online leaving rules).
+    - `check_final_look.py`: with the final look off, the end stow is still made once.
+    - Suite passes (41 files). Built in a git worktree, so V1 was never blocked; install rebuilt and identical to src.
+- R49 re-run after R50's fruit spacing: parked arm hides 11–16% of visible fruit (was 12–18%); conclusions unchanged (8267917).
