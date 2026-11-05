@@ -75,7 +75,7 @@ e._get_tool0_position = lambda: P(0.3, 0.0, 0.5)
 e._nearest_woody_dist = lambda pos: 0.3
 class LL:   # frozen low level stub: prefers the LOWEST pose index
     device = 'cpu'
-    q_net = staticmethod(lambda x: -torch.arange(13, dtype=torch.float32)[None])
+    q_net = staticmethod(lambda x: -torch.arange(13, dtype=torch.float32)[None].repeat(x.shape[0], 1))  # batched (R53 forecast)
 e._ll_model = LL()
 DEP = np.full(6, 0.7, np.float32)                 # every pick ends at the SAME deposit pose
 e._deposit_joints = DEP
@@ -99,7 +99,8 @@ class W:                                           # minimal wrapper for the heu
 def show(msg, cond):
     print(f"{'PASS' if cond else 'FAIL'}  {msg}")
     assert cond
-slots = lambda: e._get_observation().reshape(-1)[:280].reshape(20, 14)
+F_ = ClusterFullTreeHierEnv.HL_FEATURES
+slots = lambda: e._get_observation().reshape(-1)[:20 * F_].reshape(20, F_)
 
 # 1. census = workspace + IK + WOOD-clear approach; fruit occluders don't count
 e._census_reachable_from_home()
@@ -118,9 +119,9 @@ e.target_idx = None
 
 # 3. observation layout + accessibility features
 s = slots()
-show(f"HL obs dim = 289 (got {e._get_observation().size})", e._get_observation().size == 289)
+show(f"HL obs dim = 20 x {F_} + 9 = {20 * F_ + 9} (got {e._get_observation().size})", e._get_observation().size == 20 * F_ + 9)
 show("alive flag LAST: A,C,D,E alive; B (unreachable) slot all zero",
-     s[:5, 13].tolist() == [1, 0, 1, 1, 1] and not s[B].any())
+     s[:5, F_ - 1].tolist() == [1, 0, 1, 1, 1] and not s[B].any())
 show("E: wood-clear 2/12, free-now 0, 1 blocker", np.allclose(s[E, 4:7], [2 / 12, 0, 1]))
 show("A: unlock value 1 (picking A frees E)", s[A, 7] == 1)
 

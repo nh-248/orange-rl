@@ -92,12 +92,13 @@ for seed in range(3, 40):
     if e.action_masks().any() and unknown:
         break
 print(f"      (using tree {seed}: {len(known)} detected, {len(unknown)} not)")
-mask = e.action_masks(); obs = e._get_observation().reshape(-1)[:20 * 14].reshape(20, 14)
+mask = e.action_masks(); F_ = e.HL_FEATURES
+obs = e._get_observation().reshape(-1)[:20 * F_].reshape(20, F_)
 show("undetected fruit: mask False and an all-zero observation slot",
      not mask[unknown].any() and np.allclose(obs[unknown], 0.0))
 show(f"detected fruit can be selectable ({int(mask.sum())} of {len(known)} right now) and their "
      f"slot shows the REPORTED position", mask[known].any()
-     and all(np.allclose(obs[i, 0:3], e.oranges[i]["pos"]) for i in known if obs[i, 13] == 1.0))
+     and all(np.allclose(obs[i, 0:3], e.oranges[i]["pos"]) for i in known if obs[i, F_ - 1] == 1.0))
 
 # ── 4. corridor and low-level observation use only what is known ──
 c = perception_env(0)
@@ -218,7 +219,7 @@ def fake_step(self, action):
     self._foliage = None
     self._wood = (np.zeros((0, 3)), np.zeros((0, 3)), np.zeros(0))
     self.oranges[int(action)]["missed"] = True
-    return (np.zeros(289, np.float32), 0.0, True, False,
+    return (np.zeros(20 * PEnv.HL_FEATURES + 9, np.float32), 0.0, True, False,
             {"outcome": "plan_fail", "action_mask": np.zeros(20, bool)})
 ClusterFullTreeHierEnv.step = fake_step
 a = s._known_fruit()[0]
@@ -227,7 +228,7 @@ ClusterFullTreeHierEnv.step = real_step
 show(f"after the option the env looks again: fruit map {len(known)} -> {info['known']}",
      info["known"] > len(known))
 show("the mask and the observation returned are the REFRESHED ones (newly detected fruit appear)",
-     info["action_mask"].shape == (s.N_MAX_FRUIT + int(s.LEAVE_ACTION),) and obs.shape == (289,) and np.any(obs != 0.0)
+     info["action_mask"].shape == (s.N_MAX_FRUIT + int(s.LEAVE_ACTION),) and obs.shape == (20 * s.HL_FEATURES + 9,) and np.any(obs != 0.0)
      and np.array_equal(info["action_mask"], s.action_masks()))
 show("'terminated' is recomputed after the look (the parent said True; fruit are selectable now)",
      term == (not s.action_masks().any()) and (info["action_mask"].any() == (not term)))

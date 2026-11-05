@@ -58,7 +58,7 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
 
     N_MAX_FRUIT   = 20      # raised 15->20 for the denser-canopy study condition (must match
                             # MAX_TOTAL_FRUIT). Padded high-level obs slots + action-space size.
-    HL_FEATURES   = 14      # per slot (alive flag MUST stay LAST -- SetDQNPolicy reads it):
+    HL_FEATURES   = 15      # per slot (alive flag MUST stay LAST -- SetDQNPolicy reads it):
                             #  0-2  x, y, z
                             #  3    reach_sphere (radial reach proxy from the base)
                             #  4    wood_clear_frac: approaches (IK + workspace) clear of
@@ -72,10 +72,22 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
                             #  9-10 last failure one-hot: plan_fail / contact
                             #  11   retries_left in [0,1] (1 = fresh, 0 = about to abandon)
                             #  12   dist_to_tool (from the CURRENT gripper position)
-                            #  13   alive (known, un-picked, reachable, not abandoned)
+                            #  13   ll_forecast: the frozen pose selector's OWN forecast for this
+                            #       fruit from the current arm posture = its best Q over the poses
+                            #       still available, / PICK_REWARD (lower -> upper feedback, R53)
+                            #  14   alive (known, un-picked, reachable, not abandoned)
     HL_DIST_INDEX = 12      # slot index of dist_to_tool (the residual prior reads it)
     GLOBAL_FEATURES = 9     # appended once: tool0 xyz (3) + joint angles (6) = ARM STATE
                             # (nearest-first always had tool0; the learner now does too)
+    # LOWER -> UPPER FEEDBACK (2026-11-05, user decision; ledger R53; ROBUSTNESS_PLAN O13/E11):
+    # before each choice the sequencer sees, per fruit, what the level below expects to achieve on
+    # it from where the arm is now. Without it the sequencer learns the pose selector's competence
+    # only from the outcomes of fruit it happened to try. One batched forward pass of the frozen
+    # pose selector per decision; its per-pose mask uses the reachability census's IK answers (the
+    # live 12-pose IK sweep per fruit would cost seconds per decision) plus the live workspace,
+    # corridor and failed-pose tests, so "poses still available" is the selector's own mask up to
+    # the IK seed. False = the feature is 0 (the E11 ablation: same network shape, no feedback).
+    LL_FORECAST = True
     OPTION_BUDGET = 8       # max low-level primitive steps per option (safety cap)
     HL_MAX_STEPS  = 30      # max high-level decisions per episode (safety cap)
 
@@ -321,6 +333,9 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
         tool = np.asarray(self._get_tool0_position(), dtype=np.float32)
         acc = self._access()
         n = float(self.N_POSES)
+        shown = [i for i in self._known_fruit()
+                 if not self.oranges[i]["resolved"] and self._reachable(self.oranges[i]) and i in acc]
+        forecast = self._ll_forecasts(shown)
         for i in self._known_fruit():
             o = self.oranges[i]
             # slots stay ZERO for fruit that can never matter: permanently unreachable
@@ -341,9 +356,79 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
                 obs[i, 9 + k] = 1.0 if out == name else 0.0
             obs[i, 11]  = self._retries_left(o)              # 0 = about to be abandoned
             obs[i, 12]  = float(np.linalg.norm(pos - tool))  # distance from CURRENT gripper
-            obs[i, 13]  = 1.0                                # alive -- LAST
+            obs[i, 13]  = forecast.get(i, 0.0)               # the pose selector's forecast (R53)
+            obs[i, 14]  = 1.0                                # alive -- LAST
         glob = np.concatenate([tool, np.asarray(self._get_joint_angles(), dtype=np.float32)])
         return np.concatenate([obs.reshape(-1), glob]).astype(np.float32)
+
+    # ── lower -> upper feedback: the pose selector's forecast per fruit (R53) ──
+    def _ll_pose_mask_for(self, i):
+        """The pose selector's 13-dim mask for fruit i from the CURRENT arm posture, with the
+        census IK answers instead of a live IK sweep, the live workspace / corridor tests, and the
+        failed-pose memory applied READ-ONLY (nothing in the env changes)."""
+        o = self.oranges[i]
+        saved = (self.target_idx, self.orange_position,
+                 getattr(self, "_cached_ik_mask", None), getattr(self, "_mask_config", None))
+        try:
+            self.target_idx, self.orange_position = i, np.asarray(o["pos"], dtype=np.float32)
+            ik = o.get("ik_mask")
+            if self.use_ik_mask:
+                self._cached_ik_mask = (np.asarray(ik, dtype=bool).copy() if ik is not None
+                                        else np.ones(self.N_POSES, dtype=bool))
+                self._mask_config = np.array(self._joint_positions, dtype=np.float64).copy()
+            m = np.asarray(self._pose_masks(apply_failed=False), dtype=bool).copy()
+        finally:
+            (self.target_idx, self.orange_position, self._cached_ik_mask, self._mask_config) = saved
+        fcfg = o.get("failed_cfg")
+        if (fcfg is not None and np.allclose(self._joint_positions, fcfg, atol=1e-3)
+                and o.get("failed_version") == self._scene_version):
+            for k in o.get("failed_poses", ()):
+                m[int(k)] = False
+        m[self.N_POSES] = not m[:self.N_POSES].any()          # skip legal iff no pose is
+        return m
+
+    def _ll_obs_for(self, i, pose_mask):
+        """The pose selector's 28-dim observation for fruit i (same layout as
+        ClusterFullTreeEnv._get_observation: target, joints, per-pose feasibility, nearest-2
+        offsets, remaining fraction), built without touching the env's state."""
+        tgt = np.asarray(self.oranges[i]["pos"], dtype=np.float32)
+        joints = np.asarray(self._get_joint_angles(), dtype=np.float32)
+        feas = np.asarray(pose_mask[:self.N_POSES], dtype=np.float32)
+        others = [o for j, o in enumerate(self.oranges)
+                  if j != i and not o["picked"] and not o.get("unknown")]
+        others.sort(key=lambda o: np.linalg.norm(o["pos"] - tgt))
+        neigh = np.zeros(6, dtype=np.float32)
+        for k, o in enumerate(others[:2]):
+            neigh[k * 3:(k + 1) * 3] = (o["pos"] - tgt).astype(np.float32)
+        rem = np.float32(sum(1 for o in self.oranges if not o["picked"] and not o.get("unknown"))
+                         / float(self.MAX_TOTAL_FRUIT))
+        return np.concatenate([tgt, joints, feas, neigh, [rem]]).astype(np.float32)
+
+    def _ll_forecasts(self, idxs):
+        """{fruit: forecast} = the frozen pose selector's best Q over its legal actions for each
+        fruit, / PICK_REWARD (one batched forward pass). {} when switched off or no model."""
+        if not self.LL_FORECAST or getattr(self, "_ll_model", None) is None or not idxs:
+            return {}
+        # cached per decision state (the observation is built more than once per step)
+        key = (self._scene_version, tuple(idxs), np.asarray(self._joint_positions, np.float32).tobytes(),
+               tuple((tuple(sorted(self.oranges[i].get("failed_poses") or ())),
+                      None if self.oranges[i].get("failed_cfg") is None else
+                      np.asarray(self.oranges[i]["failed_cfg"], np.float32).tobytes(),
+                      self.oranges[i].get("failed_version"), np.asarray(self.oranges[i]["pos"]).tobytes(),
+                      None if self.oranges[i].get("ik_mask") is None else
+                      np.asarray(self.oranges[i]["ik_mask"], bool).tobytes()) for i in idxs))
+        if key == getattr(self, "_forecast_key", None):
+            return dict(self._forecast_cache)
+        masks = [self._ll_pose_mask_for(i) for i in idxs]
+        obs = np.stack([self._ll_obs_for(i, m) for i, m in zip(idxs, masks)])
+        obs_t = torch.as_tensor(obs, dtype=torch.float32, device=self._ll_model.device)
+        with torch.no_grad():
+            q = self._ll_model.q_net(obs_t).cpu().numpy()
+        q[~np.stack(masks)] = -np.inf
+        best = q.max(axis=1)
+        out = {i: float(v / self.PICK_REWARD) if np.isfinite(v) else 0.0 for i, v in zip(idxs, best)}
+        self._forecast_key, self._forecast_cache = key, dict(out)
+        return out
 
     def _retries_left(self, o):
         """Fraction of the tightest per-type retry budget still unused (1 = fresh)."""
