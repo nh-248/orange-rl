@@ -81,6 +81,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R51 | 2026-11-05 | **method decision** (all conditions, env-v6 on); offline checks only | VALID (decision + verified implementation; no harvesting result yet) | primary metric = fruit per hour at the best leaving rule (clearance beside it); learner = average reward with a LEAVE action, replacing the γ discount; commit 6ce2256 |
 | R52 | 2026-11-05 | **method decisions** (stop-and-go assumption, τ sweep, matched tuning, leaving rules, end-of-tree stow) + offline re-analysis of env-v5 [basket]/[direct] records | VALID (decisions + verified implementation); env-v5 numbers ILLUSTRATIVE (10% speed, in-sample T*, no decision log) | commit d638b35; fair comparison of rules and learner over τ 0–180 s |
 | R53 | 2026-11-05 | **method decision** (sequencer input) + indicative measurement from the invalid env-v6 basket run's option logs | VALID (decision + verified implementation); measurement INDICATIVE (R50 run) | commit f41e8a9; the pose selector's forecast per fruit feeds the sequencer; failed low-level attempts cost < 1% of tree time |
+| R54 | 2026-11-05 | **method decision** (low level retrained, v4) + two evaluation bugs fixed; offline checks only | VALID (decision + verified implementation; v4 not trained yet) | commit dc1b682; one currency at both levels; one pose selector per cycle design; V1/V2 wait for v4 |
 | **R24** | **2026-10-19** | **env-v4 (final)** | **CURRENT: the rules baseline for all v7 comparisons** | `experiment_results/eval_v4/` |
 | R24 | Rules in the FINAL environment (env-v4, 1 cm wood margin): nearest-first 78.8%, still the best rule; only easiest and random clearly worse; contact artefact almost gone except under random | VALID, one run per rule |
 | R25 | Remaining artefact in env-v4: start states in collision, mostly the gripper overlapping a fruit (72 of 90) or the scaffold margin (13), in about 5% of executions during demo top-up + v7i training | VALID (diagnostic, in progress) |
@@ -112,6 +113,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R51 | **Primary metric and objective changed (user decision).** The thesis asks which harvesting-cycle design gives the greatest throughput, so the primary metric is orchard throughput, fruit per hour = picks / (time on the tree + travel τ), at each policy's best leaving rule, over τ 0–180 s (headline 30 s), with clearance at that operating point beside it; clearance within a fixed budget becomes secondary. The learner's objective is now the matching one: average reward, 10·(picks − ρ·dt) per decision, no discount, plus a LEAVE action; the time budget is only a safety cap. The γ^(dt/T0) learner stays as an ablation. Toy check: the learner learns to leave (114.4 fruit/h vs oracle 115.2, never-leave 21.6) | VALID (decision + implementation) |
 | R52 | **Fair comparison over τ (user decisions).** The thesis states a stop-and-go platform with one arm. Rules are swept over τ 0–180 s with the τ ranges where a ranking is significant or flips. Headline = MATCHED TUNING: the rules' dwell cap chosen once at τ 30 s, like the learner (re-tuned per τ = reference only). Leaving rules are real decision rules at decision points. Every [direct] tree ends with the arm at park; offline early leaves are charged the stow. env-v5 illustration: [direct] − [basket] (nearest, matched) +37.1 (+28.1 to +48.4) fruit/h at 30 s, significant for every τ 0–180 s, no crossover; [direct] lam1.0 − nearest +10.1 (+0.4 to +20.7) at 30 s, significant only for τ 0–49 s, and its replicate quickest +5.8 n.s. | VALID (decisions); env-v5 numbers illustrative |
 | R53 | **Lower → upper feedback in the main learner (user decision).** Before every choice the sequencer sees, per fruit, the frozen pose selector's own forecast: its best Q over the poses still available from the current arm posture (slot feature 13; HL obs 289 → 309). This was ROBUSTNESS_PLAN E11's feature; now standard, and E11 becomes the ablation without it. Within-option persistence is cheap: in the (invalid, R50) env-v6 basket run, failed low-level attempts inside options cost 0.4% of tree time and options without a pick another 0.3–0.4% (nearest, lam1.0, random); the costly persistence is across options, which the sequencer owns and now prices in seconds (R51) | VALID (decision); measurement indicative |
+| R54 | **Low level v4: one currency at both levels (user decision: "retrain to align everything").** The pose selector is retrained in env-v6 with the sequencer's reward 10·(pick − ρ·dt), its return per attempt (no bootstrap past the attempt), skip = "drop this fruit" always legal, and ρ learned from its own rolling fruit/h (start 160 /h). One selector per cycle design (lowlevel_v4 basket starts, lowlevel_v4d fruit-to-fruit starts; covers E7). V1/V2 wait for v4. Fixed: the LL evaluation read env-v5's census cache and counted picks as reward ≥ 9. Toy check: the selector drops a fruit worth −12 per attempt (Q skip −0.2) and attempts one worth +4.9 (learned 5.5) | VALID (decision); v4 not trained |
 
 **Rule from now on:** every entry states its measurement date, environment version, result folder and code commit. Each evaluation writes to its own folder (`experiment_results/eval_v<N>[_perception|_smoke]/`), never over an older one.
 
@@ -535,6 +537,43 @@ The ranking does not depend on the discount strength: lam1.0 ties nearest-first 
 | [direct] nearest / random | 26.2 / 40.5 s | 0 | 31.8 / 29.5 | 349 / 858 s | **14% / 19%** |
 
 **Reading.** On most trees nothing happens after the last pick, but under direct a minority of trees spend minutes on failed attempts after it (stuck in-canopy postures, retries up to the caps), 14–19% of all time. A time-discounted objective gives no incentive to cut this (no future pick to delay), and the within-budget metric does not see it either; a throughput (fruit per hour, orchard) objective would. Report it as a cost of the topology and as a limitation of the discounted objective; candidate remedy = average-reward formulation with a "move on" decision (not implemented).
+
+## R54. Low level v4: one currency at both levels, one pose selector per cycle design (method decision, 2026-11-05)
+
+**Status: VALID as a decision and a verified implementation (commit dc1b682); v4 is not trained yet.** User, 2026-11-05: "i'd rather just retrain to align everything", replacing the earlier rule (keep v3 unless nearest-first's failed options rise by more than 5 points).
+
+**Why.**
+- v3 was trained on 80 mm fruit with its own scoring: +10 per pick, −0.1/−1/−10 for failures, −0.5 per skip, a terminal penalty, and the γ^(dt/T0) discount. It gave no price to time at the orchard rate, while since R51 the sequencer values fruit against seconds at rate ρ. The two levels therefore judged time differently.
+- With one currency:
+  - The selector's choice of pose trades success against seconds exactly as the sequencer does.
+  - Its forecast (R53) is in the sequencer's own units.
+  - Its "drop this fruit" decision is the top-down signal the user asked for: it drops a fruit when the expected pick is not worth its time at the orchard rate.
+
+**Design.**
+- **Reward:** per primitive, 10·(pick − ρ·dt), with no contact or terminal penalty. Time is the only cost, and contacts and bruising stay reported metrics. The sequencer has no contact penalty either, so the currency is the same.
+- **Return per attempt (the selector's option):** the TD target does not bootstrap past the primitive that ends the attempt (picked, dropped, deferred, abandoned; `info["attempt_end"]`, with a defer counter so a fruit re-selected at once still ends its attempt). So Q(s, pose) = expected 10·(pick − ρ·seconds until the attempt ends).
+- **Free skip** (`LL_FREE_SKIP`): skip is always legal. The old restriction (skip only when no pose is feasible) was there to stop cheap skips flooding the buffer; under this reward a skip earns nothing and costs its decision time. Exploration still draws poses 90% of the time.
+- **ρ is learned, which answers the circularity.** The selector's reward needs ρ, but the rule runs that measure ρ need the selector. So the trainer sets ρ to the selector's own rolling fruit per hour: the last 30 training trees, τ = 30 s, from RHO0 = 160 /h until 10 trees have finished. RHO0 is the invalid env-v6 basket run's nearest-first rate (164 /h), a starting point only.
+  - The replay buffer stores picks and seconds and re-scores every sampled transition at the current ρ (`RhoReward`), so old data is not scored at an out-of-date rate.
+  - ρ is frozen for evaluation and saved in `<model>_meta.json`.
+- **One selector per cycle design.** `lowlevel_v4` is trained from basket starts (every attempt from park). `lowlevel_v4d` is trained from fruit-to-fruit starts: after a pick the next attempt starts in the canopy, and after a failed attempt the arm escapes to park, as in the hierarchical env; trees end with the arm stowed (R52). This covers ROBUSTNESS_PLAN E7: the direct selector is trained on in-canopy starts.
+  - The high level loads `lowlevel_v4[d]` per condition and runs it as trained (free skip from its meta). It refuses the other condition's selector unless `--cross-topology`; `--low-level PATH` overrides.
+- **Training recipe** as v3: from scratch (PyTorch default init), 5,000 primitives, ε 1.0 → 0.05 over the first 1,500, learning starts at 200, buffer 5,000, target sync every 500, about 7.4 h per selector (v3: 26,717 s).
+- **Pre-set rule for ρ:** after V1/V2 (rules with v4), if the best rule's fruit per hour at τ = 30 s (cap_nominal) differs from the selector's learned ρ by more than 25%, fine-tune the selector for 1,000 primitives with ρ fixed at the rules' value, then re-run V1/V2. This is decided before any env-v6 result.
+
+**Bugs fixed on the way (would have affected any env-v6 low-level evaluation).**
+1. `run_fulltree_diagnostic.evaluate` read and wrote `census_cache_eval_v5.json` (hard-coded), so an env-v6 evaluation would have used and polluted the 80 mm census. It now uses `census_cache_eval_v{ENV_VERSION}.json`.
+2. Picks were counted as `reward ≥ 9`. Under the v4 reward a pick earns 10·(1 − ρ·dt), about 5–9, so most picks would have been missed. Picks and contacts are now counted from the env's flags.
+3. Under the free skip, the RQ1 random baseline would have drawn skip like a pose. It now draws a random legal pose, with skip only when none is legal.
+
+**Checks.**
+- `offline_checks/check_lowlevel_v4.py` (25 checks) covers the free skip, attempt-end flags, the wrapper's reward and discount, direct escapes and the end stow, ρ learning and freezing, buffer re-scoring and pickling, resume linking, the random baseline, names, meta and high-level loading, and the evaluation fixes.
+- `offline_checks/check_lowlevel_v4_learning.py` uses a toy with easy fruit (+4.9 per attempt analytically) and hard fruit (−12). The same MaskedDQN, buffer and per-attempt discount learn to attempt easy fruit with the good pose (Q 5.5) and DROP hard fruit (Q skip −0.2 vs −13.4 to −13.9 for every pose).
+- The suite passes (44 files).
+
+**Consequences for the run queue.**
+- V1/V2 (rules) run AFTER `lowlevel_v4` / `lowlevel_v4d` are trained, since every rule run executes through the selector.
+- RQ1 in env-v6 = each v4 selector vs a random feasible pose (`--baseline random [--direct]`) on the validation trees; R1 is env-v1.
 
 ## R53. Lower → upper feedback: the pose selector's forecast per fruit is a sequencer input (method decision + indicative measurement, 2026-11-05)
 

@@ -79,3 +79,21 @@
     - `LL_FORECAST` switch; False = the E11 ablation.
   - **Checks:** new `offline_checks/check_ll_forecast.py` (15 checks). `check_failure_handling` (batched stub pose selector, obs size) and `check_perception_env` (obs size) updated. Suite passes (42 files). Built in a worktree, install rebuilt and identical to src.
   - **Measured (indicative, invalid env-v6 basket run):** failed low-level attempts inside options cost 0.4% of tree time; options without a pick 0.3–0.4%.
+
+- **R54 (commit dc1b682): low level v4, one currency at both levels** (user decision 2026-11-05: retrain to align everything).
+  - **`run_fulltree_diagnostic.py`:**
+    - The `AlignedLowLevel` wrapper:
+      - Reward 10·(pick − ρ·dt); discount 0 at the primitive that ends the attempt.
+      - Fruit to fruit: escape to park after an attempt without a pick, end-of-tree stow.
+      - ρ learned (rolling fruit/h of the last 30 trees, τ 30 s, start 160 /h), frozen for evaluation.
+    - Names: `lowlevel_v4` (basket) / `lowlevel_v4d` (`--direct`) / `lowlevel_v3` (`--legacy`).
+    - `<model>_meta.json` (objective, free skip, topology, learned ρ); `RhoLogger` (`ll/rho_fruit_per_h`); fruit/h in the evaluation; the random baseline draws legal poses only.
+    - **Fixed:** the evaluation's census cache now follows the env version (it was env-v5's file), and picks/contacts are counted from the env's flags (not `reward ≥ 9`).
+  - **`masked_dqn.py`:** `RhoReward` (picklable). `SMDPMaskedReplayBuffer` stores `picked` / `dt` and re-scores sampled transitions at the current ρ when `reward_fn` is set; unchanged otherwise.
+  - **`cluster_foliage_env.py`:** `LL_FREE_SKIP` (skip always legal); `n_defer` counter.
+  - **`cluster_full_tree_env.step`:** `info["picked"]`, `info["attempt_end"]`.
+  - **`run_hier_experiments.py`:** frozen low level = `lowlevel_v4[d]_lambda0.0_seed0` per condition, run as trained (`low_level_meta`). It refuses the other condition's selector without `--cross-topology`; `--low-level PATH` overrides.
+  - **Checks:**
+    - New `check_lowlevel_v4.py` (25 checks) and `check_lowlevel_v4_learning.py` (toy: learns to drop a fruit not worth its time).
+    - `check_lowlevel_v2.py` and `check_hier_baselines.py` updated for the v4 names.
+    - Suite passes (44 files); install rebuilt and identical to src.
