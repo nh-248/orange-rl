@@ -110,6 +110,7 @@ IMITATION_PRETRAIN = dict(steps=6000, batch_size=32, margin=0.8 * ClusterFullTre
 # a pretrained sequencer is already competent: exploring from fully random (1.0) would fill
 # the memory with random-order experience, so it starts at 0.2 (decays to 0.05 as usual)
 IMITATION_EXPLORATION_START = 0.2
+IMITATION_LEARNING_STARTS = 0      # R56 (PINNED for backtracking): was HYPERPARAMS' 200
 assert not (PRIOR and IMITATION), "--prior and --imitation are alternatives"
 # --free-finetune (with --imitation; 2026-10-31, ledger R38): imitation is used ONLY to
 # initialise. Same pretraining, the demos still go into the replay memory as ordinary
@@ -906,6 +907,12 @@ def main():
             hp = dict(HYPERPARAMS)
             if IMITATION:
                 hp['exploration_initial_eps'] = IMITATION_EXPLORATION_START
+                # R56 (user decision 2026-11-05; PINNED, may be reverted): no fully random warm-up
+                # for an imitation start. learning_starts exists to fill the memory before the first
+                # update and to explore; here ~1,000 demonstrations are in the memory before the
+                # first decision, and 200 uniformly random decisions would undo the documented 0.2
+                # exploration start. Runs from scratch keep learning_starts = 200.
+                hp['learning_starts'] = IMITATION_LEARNING_STARTS
             Algo = SequencerDQfD if (IMITATION and not FREE_FINETUNE) else SequencerDDQN
             model = Algo(SetDQNPolicy, env, gamma=FIXED_GAMMA, seed=seed,
                          tensorboard_log=TB_DIR, policy_kwargs=make_policy_kwargs(env), **hp)

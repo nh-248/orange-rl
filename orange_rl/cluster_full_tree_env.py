@@ -338,7 +338,25 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
     # term, measured to the target's CENTRE): two fruit closer than that block each other's every
     # approach and can never be picked (2026-11-05, R50: "fruit + 1 cm" = 7.5 cm deadlocked 27% of
     # fruit on 89% of trees in the first env-v6 run). env-v5: 0.09 = 0.05 + 0.04, the same rule.
-    FRUIT_MIN_SEP           = 0.05 + 0.0325   # = WRIST_RADIUS + ORANGE_RADIUS = 0.0825 (env-v6)
+    FRUIT_MIN_SEP           = 0.05 + 0.0325   # = WRIST_RADIUS + ORANGE_RADIUS = 0.0825 (env-v6, R50;
+                                              # used only with GRIPPER_ENVELOPE False)
+    # ── FRUIT CLUSTERS + GRIPPER ENVELOPE (2026-11-05, user decision; ledger R56) ──
+    # Real citrus bears much of its fruit in TOUCHING clusters of 2-4 -- and clusters are where the
+    # picking order matters (the outer fruit first; under partial knowledge the inner one is often
+    # hidden). The 5 cm tube to the target's centre made touching fruit block each other from every
+    # direction (R50), so fruit had to be >= 8.25 cm apart. With GRIPPER_ENVELOPE, fruit-fruit
+    # blocking uses gripper_model.py instead (MoveIt's body box + two finger slabs closing sideways
+    # around the target): a touching neighbour blocks only from the front or along the closing
+    # axis. Wood keeps the tube rule. Fruit may then touch (FRUIT_TOUCH_SEP = 2r + 2 mm), and every
+    # placement is checked so that the fruit can still all be picked in SOME order (no set of fruit
+    # whose every wood-clear approach is blocked by the others: _creates_deadlock).
+    GRIPPER_ENVELOPE        = True
+    FRUIT_TOUCH_SEP         = 2 * 0.0325 + 0.002   # m, centre-to-centre minimum (no interpenetration)
+    CLUSTER_PROB            = 0.5     # PROVISIONAL: a hang point with >= 2 fruit still to place bears a
+                                      # cluster with this probability (measure on the lab tree)
+    CLUSTER_SIZES           = ((2, 0.7), (3, 0.3))   # cluster size distribution (PROVISIONAL)
+    CLUSTER_GAP_RANGE       = (0.002, 0.010)   # m between the surfaces of neighbouring cluster fruit
+    CLUSTER_TILT_RANGE      = (0.0, 50.0)      # deg below horizontal of a neighbour's offset (they hang)
     MAX_TOTAL_FRUIT         = 20            # dwarf/mini citrus scope: <= 20 per tree (must
                                            # match N_MAX_FRUIT obs/action slots). If a tree
                                            # draws more, fruit are removed at random but
@@ -1994,50 +2012,27 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
 
             if len(self.oranges) >= self.MAX_TOTAL_FRUIT:
                 return   # global cap (= N_MAX_FRUIT = 20 high-level obs/action slots)
-
-            d = np.sqrt(pos[0]**2 + pos[1]**2 + pos[2]**2)#aug24
-            '''
-            if not self._is_in_workspace(pos) or pos[2] < 0.25:
+            # R56: this hang point may bear a CLUSTER of touching fruit (envelope model only; with
+            # GRIPPER_ENVELOPE False no extra random numbers are drawn -> the old trees exactly)
+            k = 1
+            if self.GRIPPER_ENVELOPE and n_fruit - placed >= 2 and \
+                    float(self.np_random.random()) < self.CLUSTER_PROB:
+                sizes, w = zip(*self.CLUSTER_SIZES)
+                k = min(int(self.np_random.choice(sizes, p=np.asarray(w) / np.sum(w))), n_fruit - placed)
+            if not self._fruit_pos_ok(pos):
                 continue
-            '''
-            if d < 0.15 or d > 1.40 or pos[2] < 0.3:   # allow a larger out-of-reach shell (was 1.20)
-                continue                                # -> far/back feeders also bear (unreachable)
-                                                        # fruit, so a realistic tree has fruit on ALL
-                                                        # branches; census marks them unreachable and
-                                                        # the defer-cap abandons them.
-            if any(np.linalg.norm(pos - o["pos"]) < self.FRUIT_MIN_SEP for o in self.oranges):
-                continue
-            # the hanging fruit must not intersect any WOOD (stem attaches from above)
-            if any(self._seg_point_dist(p["insertion"], p["insertion"] + p["axis"] * p["length"],
-                                        pos) < self.PRIMARY_RADIUS + self.ORANGE_RADIUS
-                   for p in self.primary_branches):
-                continue
-            if any(self._seg_point_dist(b["base"], b["tip"], pos)
-                   < self.FEEDER_RADIUS + self.ORANGE_RADIUS
-                   for b in self.branches if "base" in b):
-                continue
-            if self.trunk is not None and self._seg_point_dist(
-                    self.trunk["base"], self.trunk["top"], pos) < (
-                    self.trunk["radius"] + self.ORANGE_RADIUS + self.OVERLAP_MARGIN):
-                continue
-            if not self._clears_robot_column(pos, pos, self.ORANGE_RADIUS):
-                continue
-
-            name = f"orange_{len(self.oranges)}"
-            if self._spawn_orange(name, pos):
-                self.oranges.append({"name": name, "pos": pos,
-                                      "picked": False, "resolved": False,
-                                      "deferred_at": None,
-                                      "was_deferred": False,   # ever deferred -> defer-and-return metric
-                                      "defer_count": 0,        # # high-level retries -> defer-cap
-                                      "last_true_feasibility": -1.0,  # low->high feedback (-1 = never tried)
-                                      "reachable_from_home": False,
-                                      "parent_primary": feeder.get("primary_name"),
-                                      "parent_feeder": feeder.get("name"),
-                                      # stem length (m): how far the hanging fruit can swing
-                                      # away when brushed (perception contact rule, Q17)
-                                      "stem": stem})
+            if self._add_fruit(feeder, pos, stem, cluster=None if k == 1 else f"c{len(self.oranges)}"):
                 placed += 1
+            else:
+                continue
+            cid = self.oranges[-1].get("cluster")
+            for off in (self._cluster_offsets(k) if k > 1 else []):
+                if placed >= n_fruit or len(self.oranges) >= self.MAX_TOTAL_FRUIT:
+                    break
+                q = (pos + off).astype(np.float32)
+                stem_q = float(self.np_random.uniform(*self.FRUIT_PEDICEL_RANGE))
+                if self._fruit_pos_ok(q) and self._add_fruit(feeder, q, stem_q, cluster=cid):
+                    placed += 1
 
         if placed < n_fruit:
             self._node.get_logger().warn(
@@ -2046,6 +2041,55 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
                 f'rejected by the workspace/z/trunk/robot-column gates; the '
                 f'feeder tip may be out of reach (tree too far or too high) '
                 f'for this layout')
+
+    def _fruit_pos_ok(self, pos):
+        """A fruit centre is valid: in the reach shell and above ground, clear of every other fruit
+        (FRUIT_TOUCH_SEP with the envelope model, else FRUIT_MIN_SEP), of all wood and of the robot
+        column, and (envelope model, R56) it leaves every fruit pickable in some order."""
+        d = float(np.linalg.norm(pos))
+        if d < 0.15 or d > 1.40 or pos[2] < 0.3:   # a larger out-of-reach shell (was 1.20): far/back
+            return False                            # feeders also bear (unreachable) fruit
+        sep = self.FRUIT_TOUCH_SEP if self.GRIPPER_ENVELOPE else self.FRUIT_MIN_SEP
+        if any(np.linalg.norm(pos - o["pos"]) < sep for o in self.oranges):
+            return False
+        # the hanging fruit must not intersect any WOOD (stem attaches from above)
+        if any(self._seg_point_dist(p["insertion"], p["insertion"] + p["axis"] * p["length"],
+                                    pos) < self.PRIMARY_RADIUS + self.ORANGE_RADIUS
+               for p in self.primary_branches):
+            return False
+        if any(self._seg_point_dist(b["base"], b["tip"], pos)
+               < self.FEEDER_RADIUS + self.ORANGE_RADIUS
+               for b in self.branches if "base" in b):
+            return False
+        if self.trunk is not None and self._seg_point_dist(
+                self.trunk["base"], self.trunk["top"], pos) < (
+                self.trunk["radius"] + self.ORANGE_RADIUS + self.OVERLAP_MARGIN):
+            return False
+        if not self._clears_robot_column(pos, pos, self.ORANGE_RADIUS):
+            return False
+        if self.GRIPPER_ENVELOPE and self._creates_deadlock(pos):
+            self._spawn_stat("reject_fruit_deadlock")
+            return False
+        return True
+
+    def _add_fruit(self, feeder, pos, stem, cluster=None):
+        name = f"orange_{len(self.oranges)}"
+        if not self._spawn_orange(name, pos):
+            return False
+        self.oranges.append({"name": name, "pos": pos,
+                              "picked": False, "resolved": False,
+                              "deferred_at": None,
+                              "was_deferred": False,   # ever deferred -> defer-and-return metric
+                              "defer_count": 0,        # # high-level retries -> defer-cap
+                              "last_true_feasibility": -1.0,  # low->high feedback (-1 = never tried)
+                              "reachable_from_home": False,
+                              "parent_primary": feeder.get("primary_name"),
+                              "parent_feeder": feeder.get("name"),
+                              # stem length (m): how far the hanging fruit can swing
+                              # away when brushed (perception contact rule, Q17)
+                              "stem": stem,
+                              "cluster": cluster})     # R56: cluster id (None = single fruit)
+        return True
 
     # ── scene assembly: oranges+gripper (base) + feeder+ground
     #    (inherited, reusing self.branches=feeder) + primary + trunk ──
@@ -2129,12 +2173,80 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         # NEW: sibling oranges are real obstacles MoveIt sees -- check them too
         # (not the target itself). Catches poses blocked by neighboring fruit.
         cur = self._current_orange()
-        for o in self.oranges:
-            if o["picked"] or o is cur or o.get("unknown"):     # unknown = not yet detected
-                continue
-            if self._seg_point_dist(a, b, o["pos"]) < (self.WRIST_RADIUS + self.ORANGE_RADIUS + self.FRUIT_MARGIN):
-                return False
-        return True
+        others = [o["pos"] for o in self.oranges
+                  if not (o["picked"] or o is cur or o.get("unknown"))]   # unknown = not yet detected
+        return not np.any(self._fruit_blocks(pose, b, others))
+
+    def _fruit_blocks(self, pose, target, others):
+        """Boolean per position in `others`: does that fruit block the approach `pose` (flange at
+        the grasp) onto the fruit centred at `target`? GRIPPER_ENVELOPE (R56): gripper_model's body
+        box + finger slabs, swept along the straight-in move. Else the old tube: WRIST_RADIUS +
+        radius around the line from the stand-off point (TWO_STAGE) to the target's centre."""
+        if not len(others):
+            return np.zeros(0, dtype=bool)
+        target = np.asarray(target, dtype=np.float64)
+        others = np.asarray(others, dtype=np.float64).reshape(-1, 3)
+        margin = float(getattr(self, "FRUIT_MARGIN", 0.0))
+        if not getattr(self, "GRIPPER_ENVELOPE", False):
+            a = (self._standoff_point(pose) if self.TWO_STAGE else np.asarray(pose[:3], dtype=np.float32))
+            return np.array([self._seg_point_dist(a, target.astype(np.float32), c.astype(np.float32))
+                             < self.WRIST_RADIUS + self.ORANGE_RADIUS + margin for c in others])
+        from orange_rl.gripper_model import envelope_blocked
+        u = target - np.asarray(pose[:3], dtype=np.float64)
+        n = np.linalg.norm(u)
+        if n < 1e-9:
+            return np.zeros(len(others), dtype=bool)
+        return envelope_blocked(target, u / n, others, self.ORANGE_RADIUS, self.ORANGE_RADIUS,
+                                tip_offset=self.ORANGE_RADIUS + self.GRASP_INSET, length=self.GRIPPER_LEN,
+                                standoff=(self.STANDOFF_DIST if self.TWO_STAGE else 0.0), margin=margin)
+
+    def _wood_clear_poses(self, pos):
+        """Candidate approach poses onto a fruit at `pos` that are in the workspace and clear of
+        WOOD (the census's geometric part; IK not included). State restored."""
+        saved = (self.target_idx, self.orange_position)
+        try:
+            self.target_idx, self.orange_position = None, np.asarray(pos, dtype=np.float32)
+            out = []
+            for k in range(self.N_POSES):
+                pose = self._get_candidate_pose(k)
+                if self._pose_in_workspace(pose) and self._corridor_clear(pose, include_fruit=False):
+                    out.append(pose)
+            return out
+        finally:
+            self.target_idx, self.orange_position = saved
+
+    def _creates_deadlock(self, pos, radius=0.25):
+        """R56 DEADLOCK GUARD: would a fruit at `pos` leave a set of fruit that can never all be
+        picked? Among the fruit within `radius` of it (and it), repeatedly remove a fruit that has a
+        wood-clear approach not blocked by any remaining fruit; whatever is left that HAS wood-clear
+        approaches is deadlocked by fruit alone. (Fruit with no wood-clear approach are unreachable
+        anyway and are ignored.)"""
+        pos = np.asarray(pos, dtype=np.float64)
+        near = [np.asarray(o["pos"], dtype=np.float64) for o in self.oranges
+                if not o["picked"] and np.linalg.norm(np.asarray(o["pos"]) - pos) < radius]
+        group = near + [pos]
+        poses = [self._wood_clear_poses(p) for p in group]
+        alive = [k for k in range(len(group)) if poses[k]]
+        changed = True
+        while changed and alive:
+            changed = False
+            for k in list(alive):
+                others = [group[j] for j in alive if j != k]
+                if any(not np.any(self._fruit_blocks(pz, group[k], others)) for pz in poses[k]):
+                    alive.remove(k); changed = True
+        return bool(alive)
+
+    def _cluster_offsets(self, k):
+        """Centre offsets of k - 1 neighbours touching a cluster's first fruit (they hang beside
+        or below it), surface gaps CLUSTER_GAP_RANGE."""
+        out = []
+        for _ in range(k - 1):
+            az = float(self.np_random.uniform(0, 2 * np.pi))
+            tilt = np.radians(float(self.np_random.uniform(*self.CLUSTER_TILT_RANGE)))
+            gap = float(self.np_random.uniform(*self.CLUSTER_GAP_RANGE))
+            d = 2 * self.ORANGE_RADIUS + gap
+            out.append(d * np.array([np.cos(tilt) * np.cos(az), np.cos(tilt) * np.sin(az), -np.sin(tilt)]))
+        return out
 
     def _census_reachable_from_home(self):
         """Defines the denominator of CLEARANCE-PER-REACHABLE (the system's headline
@@ -2201,6 +2313,7 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         # MoveIt's scene, so masks cached before that fix are not reused
         return (f"{self.APPROACH_FRAME}|{self.APPROACH_ROLL}|{self.GRIPPER_LEN}|"
                 f"{self.GRASP_INSET}|{self.N_POSES}|{self.TWO_STAGE}|lat2"
+                + ("|clusters" if getattr(self, "GRIPPER_ENVELOPE", False) else "")   # R56: cluster trees
                 + (f"|r{self.ORANGE_RADIUS:g}" if self.ORANGE_RADIUS != 0.04 else "")   # radius in the key from env-v6
                 + (f"|wood{self.WOOD_MARGIN:g}" if self.WOOD_MARGIN else "")
                 + (f"|fruit{self.FRUIT_MARGIN:g}" if self.FRUIT_MARGIN else ""))

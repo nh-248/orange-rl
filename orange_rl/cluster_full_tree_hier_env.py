@@ -259,14 +259,13 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
         return [i for i, o in enumerate(self.oranges[:self.N_MAX_FRUIT]) if not o["picked"]]
 
     def _approach_blockers(self, i, pose, known):
-        """Known fruit (other than i) inside the approach corridor pose -> fruit i (from
-        the stand-off point with TWO_STAGE; orange_position must be fruit i)."""
-        a = (self._standoff_point(pose) if self.TWO_STAGE
-             else np.asarray(pose[:3], dtype=np.float32))
-        b = np.asarray(self.oranges[i]["pos"], dtype=np.float32)
-        r = self.WRIST_RADIUS + self.ORANGE_RADIUS
-        return {j for j in known if j != i and
-                self._seg_point_dist(a, b, self.oranges[j]["pos"]) < r}
+        """Known fruit (other than i) that block the approach pose -> fruit i: the gripper
+        envelope (R56, gripper_model: body box + finger slabs, swept along the straight-in move)
+        or, with GRIPPER_ENVELOPE False, the old tube from the stand-off point to the centre.
+        orange_position must be fruit i."""
+        js = [j for j in known if j != i]
+        hit = self._fruit_blocks(pose, self.oranges[i]["pos"], [self.oranges[j]["pos"] for j in js])
+        return {j for j, h in zip(js, hit) if h}
 
     def _access(self):
         """Per known fruit: its approaches that are workspace-valid, IK-feasible (IK

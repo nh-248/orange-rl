@@ -24,6 +24,8 @@ show(f"census signatures differ: full '{sig(CFE).split('|')[-1]}', perception '{
 c = object.__new__(CPE)
 fruit = np.array([0.3, 0.6, 0.8]); other = np.array([0.3 + 0.05 + CPE.ORANGE_RADIUS + 0.003, 0.5, 0.8])   # env-v6: radius from the env
 c.orange_position, c.TWO_STAGE, c.CORRIDOR_SKIP_OWN_BRANCHES, c.target_idx = fruit, False, False, None
+c.GRIPPER_ENVELOPE = False   # this geometry tests the margin on the old tube rule; the envelope adds the
+                             # same margin to the neighbour's radius (gripper_model.envelope_blocked, R56)
 c.primary_branches, c.trunk, c.branches = [], None, []
 c.oranges = [dict(pos=fruit, picked=False), dict(pos=other, picked=False)]
 c._current_orange = lambda: c.oranges[0]
