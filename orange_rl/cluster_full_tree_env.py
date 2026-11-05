@@ -825,9 +825,19 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         self._last_deposit = None                # set by _after_pick
         self._last_ik = None                     # set by _solve_approach_ik
         n_before = sum(1 for o in self.oranges if o["picked"])
+        t_before = self.target_idx
+        d_before = (int(self.oranges[t_before].get("n_defer", 0))
+                    if t_before is not None and t_before < len(self.oranges) else None)
         obs, reward, terminated, truncated, info = super().step(action)
-        dt = self._primitive_dt(sum(1 for o in self.oranges if o["picked"]) > n_before)
+        picked = sum(1 for o in self.oranges if o["picked"]) > n_before
+        dt = self._primitive_dt(picked)
         info["dt"] = dt
+        # R54: did this primitive END the attempt on its target (picked, skipped/dropped,
+        # deferred or abandoned)? The v4 pose selector's return is per attempt (its option).
+        info["picked"] = int(picked)
+        info["attempt_end"] = bool(picked or terminated or (t_before is not None and (
+            self.target_idx != t_before or (t_before < len(self.oranges) and
+                                            int(self.oranges[t_before].get("n_defer", 0)) != d_before))))
         info["discount"] = float(self.SMDP_GAMMA ** (dt / self.SMDP_T0))
         info["tree_fallback"] = bool(getattr(self, "tree_fallback", False))
         ex = self._last_exec or {}

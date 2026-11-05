@@ -111,9 +111,9 @@ consts = {t.id: n.value for n in tree.body if isinstance(n, ast.Assign)
 hp = {k.arg for k in consts["HYPERPARAMS"].keywords}
 show("trainer: replay_buffer_class=SMDPMaskedReplayBuffer in HYPERPARAMS",
      "replay_buffer_class" in hp and "SMDPMaskedReplayBuffer" in tsrc)
-show("trainer: v3 output names (never resumes the invalid v2 checkpoint)",
-     ast.literal_eval(consts["CSV_NAME"]) == "results_lowlevel_v3.csv"
-     and ast.literal_eval(consts["MODEL_PREFIX"]) == "lowlevel_v3")
+show("trainer: v3 output names under --legacy, v4 / v4d by default (R54); never the invalid v2",
+     "MODEL_PREFIX = 'lowlevel_v3' if LEGACY else ('lowlevel_v4' + ('d' if DIRECT else ''))" in tsrc
+     and "CSV_NAME     = f'results_{MODEL_PREFIX}.csv'" in tsrc and "lowlevel_v2'" not in tsrc)
 show("trainer: reachable = IK census flag, not the 0.85 m sphere",
      'reachable_from_home' in tsrc and 'REACH_PROXY' not in tsrc)
 show("trainer: checkpoint-resume + save-best callbacks",
@@ -249,6 +249,7 @@ json.dump([dict(model="lowlevel_v2", seed=0, mean_episode_reachable_clearance=1.
                 per_episode_reachable=[3, 5, 3], per_episode_time_s=[60.0, 120.0, 60.0])],
           open(os.path.join(d, 'results_lowlevel_v3.json'), 'w'))
 rfd.make_env = lambda seed, occlusion_lambda: env
+rfd.JSON_NAME = 'results_lowlevel_v3.json'      # this part tests the v3 (legacy) results file
 rfd.rclpy = types.SimpleNamespace(init=lambda: None, shutdown=lambda: None)
 buf = io.StringIO()
 with contextlib.redirect_stdout(buf):

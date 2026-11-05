@@ -17,6 +17,17 @@ class SMDPReplayBufferSamples(NamedTuple):
     next_masks: torch.Tensor   # legal actions in the NEXT state (bool)
 
 
+class RhoReward:
+    """Picklable reward for the v4 pose selector (R54): pick_reward * (picked - rho * dt), rho in
+    fruit per second, updated in place while rho is learned (the replay buffer is pickled at
+    every checkpoint, so this cannot be a lambda)."""
+    def __init__(self, rho, pick_reward=10.0):
+        self.rho, self.pick_reward = float(rho), float(pick_reward)
+
+    def __call__(self, picked, dt):
+        return self.pick_reward * (np.asarray(picked, dtype=np.float64) - self.rho * np.asarray(dt, dtype=np.float64))
+
+
 class SMDPMaskedReplayBuffer(ReplayBuffer):
     """ReplayBuffer that ALSO stores, per transition, (a) the SMDP time discount
     info["discount"] and (b) the next state's action mask info["action_mask"].
@@ -29,13 +40,22 @@ class SMDPMaskedReplayBuffer(ReplayBuffer):
         from it -- a likely source of the peak-then-regress training curves.
 
     Back-compatible: an env that provides neither key gets discount=NaN (-> flat
-    model.gamma) and an all-True mask (-> original unmasked target)."""
+    model.gamma) and an all-True mask (-> original unmasked target).
+
+    (c) R54: it also stores info["picked"] and info["dt"]. If `reward_fn(picked, dt)` is set
+        (the v4 pose selector, whose orchard rate rho is learned during training), the rewards
+        of a sampled batch are RECOMPUTED with the current rho, so old transitions are not
+        scored at an out-of-date exchange rate. Unset (None) = the stored rewards, as before."""
+
+    reward_fn = None
 
     def __init__(self, buffer_size, observation_space, action_space, *args, **kwargs):
         super().__init__(buffer_size, observation_space, action_space, *args, **kwargs)
         self.n_actions = int(action_space.n)
         self.discounts = np.full((self.buffer_size, self.n_envs), np.nan, dtype=np.float32)
         self.next_masks = np.ones((self.buffer_size, self.n_envs, self.n_actions), dtype=bool)
+        self.picked = np.full((self.buffer_size, self.n_envs), np.nan, dtype=np.float32)
+        self.dts = np.full((self.buffer_size, self.n_envs), np.nan, dtype=np.float32)
 
     def add(self, obs, next_obs, action, reward, done, infos):
         # record at the CURRENT self.pos, before super().add() advances it
@@ -44,6 +64,8 @@ class SMDPMaskedReplayBuffer(ReplayBuffer):
         self.next_masks[self.pos] = np.array(
             [np.asarray(info.get("action_mask", np.ones(self.n_actions, dtype=bool)),
                         dtype=bool) for info in infos])
+        self.picked[self.pos] = np.array([info.get("picked", np.nan) for info in infos], dtype=np.float32)
+        self.dts[self.pos] = np.array([info.get("dt", np.nan) for info in infos], dtype=np.float32)
         super().add(obs, next_obs, action, reward, done, infos)
 
     def _get_samples(self, batch_inds, env=None):
@@ -55,13 +77,19 @@ class SMDPMaskedReplayBuffer(ReplayBuffer):
                 self.observations[(batch_inds + 1) % self.buffer_size, env_indices, :], env)
         else:
             next_obs = self._normalize_obs(self.next_observations[batch_inds, env_indices, :], env)
+        rewards = self.rewards[batch_inds, env_indices].reshape(-1, 1)
+        if self.reward_fn is not None:                 # R54: re-score at the current rho
+            p = self.picked[batch_inds, env_indices].reshape(-1, 1)
+            d = self.dts[batch_inds, env_indices].reshape(-1, 1)
+            ok = ~(np.isnan(p) | np.isnan(d))
+            rewards = np.where(ok, self.reward_fn(np.nan_to_num(p), np.nan_to_num(d)), rewards).astype(np.float32)
         data = (
             self._normalize_obs(self.observations[batch_inds, env_indices, :], env),
             self.actions[batch_inds, env_indices, :],
             next_obs,
             (self.dones[batch_inds, env_indices]
              * (1 - self.timeouts[batch_inds, env_indices])).reshape(-1, 1),
-            self._normalize_reward(self.rewards[batch_inds, env_indices].reshape(-1, 1), env),
+            self._normalize_reward(rewards, env),
             self.discounts[batch_inds, env_indices].reshape(-1, 1),
             self.next_masks[batch_inds, env_indices, :],
         )

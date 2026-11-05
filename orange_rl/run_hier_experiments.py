@@ -149,6 +149,21 @@ OUT_DIR = os.path.expanduser('~/agri_ws/experiment_results')
 # env (run_fulltree_diagnostic.py; best-by-rollout-reward model). Eval on 30 held-out
 # trees: 97% of reachable fruit, 42 s per pick, plan success 95%.
 LOW_LEVEL_CKPT = os.path.join(OUT_DIR, 'lowlevel_v3_lambda0.0_seed0')
+# FROZEN LOW LEVEL from env-v6 on = v4 (2026-11-05, user decision; ledger R54): retrained in env-v6
+# with the SAME currency as the sequencer (10 * (pick - rho * dt), return per attempt, free skip),
+# ONE PER CYCLE DESIGN: lowlevel_v4 (basket starts) / lowlevel_v4d (fruit-to-fruit starts).
+# Its <model>_meta.json says how to run it (free skip, learned rho). --low-level PATH overrides
+# (e.g. the v3 checkpoint above, on purpose).
+LOW_LEVEL_CKPT = os.path.join(OUT_DIR, 'lowlevel_v4' + ('d' if DIRECT else '') + '_lambda0.0_seed0')
+if '--low-level' in sys.argv:
+    LOW_LEVEL_CKPT = os.path.expanduser(sys.argv[sys.argv.index('--low-level') + 1])
+
+
+def low_level_meta(path=None):
+    """The pose selector's <model>_meta.json ({} for models before v4: legacy reward, restricted
+    skip). Read by make_env so the frozen selector runs exactly as it was trained."""
+    p = (path or LOW_LEVEL_CKPT) + '_meta.json'
+    return json.load(open(p)) if os.path.exists(p) else {}
 # v5 = first high-level runs on the fixed env (deposit pose, closest IK goal, planning-
 # scene purge, corridor counting own branches) with low level v3. NEW names so nothing
 # obsolete is picked up: hier_sequencer_seed*.zip (Sept, buggy env) would otherwise be
@@ -316,6 +331,11 @@ def make_env(seed, ll_model, perception=None):
         use_ik_mask=True, with_foliage=True,
         low_level_model=ll_model, reachability=REACHABILITY)
     env.TOPOLOGY = 'direct' if DIRECT else 'basket'
+    meta = low_level_meta()                  # R54: run the pose selector as it was trained
+    env.LL_FREE_SKIP = bool(meta.get('free_skip', False))
+    if meta and meta.get('topology') not in (None, env.TOPOLOGY) and '--cross-topology' not in sys.argv:
+        raise SystemExit(f'[low level] {os.path.basename(LOW_LEVEL_CKPT)} was trained for '
+                         f'{meta.get("topology")} but this run is {env.TOPOLOGY} (--cross-topology to force)')
     env.OBJECTIVE = OBJECTIVE                # R51: average reward (default) or the discounted ablation
     if DISCOUNTED:
         env.TIME_BUDGET = TIME_BUDGET_S      # per-tree time budget (None = no limit)

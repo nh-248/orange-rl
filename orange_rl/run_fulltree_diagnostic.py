@@ -7,6 +7,27 @@ target fruit chosen nearest-first, occlusion_lambda=0), then evaluates it greedi
 FIXED held-out trees. The trained model is what the hierarchical env runs, frozen,
 inside every high-level option (run_hier_experiments.py -> LOW_LEVEL_CKPT).
 
+LOW LEVEL v4 (2026-11-05, user decision; ledger R54) -- ONE CURRENCY AT BOTH LEVELS: the pose
+selector is retrained so that it scores time like the sequencer (R51):
+  - reward per primitive = 10 * (pick - rho * dt), dt = the primitive's modelled seconds; no
+    contact or terminal penalties (time is the only cost; contacts / bruising are reported);
+  - its return is per ATTEMPT (its option): the TD target does not bootstrap past the primitive
+    that ends the attempt (picked, dropped, deferred, abandoned) -> Q(s, pose) = expected
+    10 * (pick - rho * seconds until the attempt ends), the same units as the sequencer's value;
+  - skip ("drop this fruit") is always legal (LL_FREE_SKIP): it earns nothing and costs its
+    decision time, so the selector drops a fruit exactly when its expected pick is not worth
+    its time at the orchard rate -- the top-down "drop" signal, in the shared currency;
+  - rho is LEARNED during training from the selector's own measured rate (fruit per hour over
+    the last RHO_WINDOW trees, travel time NOMINAL_TAU), starting at RHO0; the replay buffer
+    re-scores every sampled transition at the current rho (RhoReward); rho is frozen for eval
+    and saved in <model>_meta.json, which the high level reads;
+  - ONE POSE SELECTOR PER CYCLE DESIGN: --direct trains it from fruit-to-fruit starts (after a
+    pick the next attempt starts in the canopy; after a failed attempt the arm escapes to park,
+    as in the hierarchical env), names lowlevel_v4d_*; basket = lowlevel_v4_*. (Covers the
+    ROBUSTNESS_PLAN E7 question: the direct selector is trained on in-canopy starts.)
+  - env-v6 (65 mm fruit, 60% arm speed); trained from scratch (PyTorch default init), as v3.
+  --legacy reproduces v3 (old reward, SMDP discount, restricted skip, names lowlevel_v3).
+
 LOW LEVEL v3 (2026-10-07) = v2 below + the deposit-IK seeding fix. The v2 seed-0 run
 (lowlevel_v2_*) is INVALID: its deposit configuration was a reach-around IK solution (seeded
 from a stale all-zero joint record), so nearly every episode was a flat-cluster fallback and
@@ -60,7 +81,8 @@ from stable_baselines3.common.callbacks import CallbackList
 from stable_baselines3.common.monitor import Monitor
 
 from orange_rl.cluster_full_tree_seqbias_env import ClusterFullTreeSeqBiasEnv
-from orange_rl.masked_dqn import MaskedDQN, SMDPMaskedReplayBuffer
+from orange_rl.masked_dqn import MaskedDQN, SMDPMaskedReplayBuffer, RhoReward
+import gymnasium as gym
 from orange_rl.training_callbacks import ResumeCheckpoint, SaveBestModel, HarvestTimeLogger
 
 SMOKE = '--smoke' in sys.argv
@@ -78,6 +100,14 @@ def _arg(name, default):
 # ─────────────────────────── CONFIG ───────────────────────────
 SEEDS            = [int(s) for s in _arg('--seeds', '0,1,2').split(',')]
 LAMBDA_VALUES    = [0.0]    # target selection nearest-first (lambda=0) during LL training
+LEGACY           = '--legacy' in sys.argv      # v3 reward and skip rule (see the docstring)
+DIRECT           = '--direct' in sys.argv      # fruit-to-fruit starts (own pose selector, 'd')
+# v4 (R54): rho is learned; RHO0 = provisional start, the invalid env-v6 basket run's nearest-first
+# rate at tau 30 s (164 /h, R50 records: deadlocked trees, so only a starting point)
+RHO0_FRUIT_PER_H = 160.0
+NOMINAL_TAU      = 30.0     # s, as the sequencer (throughput.NOMINAL_TAU)
+RHO_WINDOW       = 30       # trees in the rolling rate estimate
+RHO_MIN_TREES    = 10       # rho stays at RHO0 until this many training trees finished
 FIXED_GAMMA      = 0.95     # FALLBACK only: transitions carry gamma^(dt/T0) in info["discount"]
 TOTAL_TIMESTEPS  = 5_000
 SAVE_FREQ        = 500      # checkpoint + save-best check every N steps
@@ -104,19 +134,20 @@ HYPERPARAMS = dict(
 
 OUT_DIR = os.path.expanduser('~/agri_ws/experiment_results')
 os.makedirs(OUT_DIR, exist_ok=True)
-MODEL_PREFIX = 'lowlevel_v3'
-CSV_NAME     = 'results_lowlevel_v3.csv'
-JSON_NAME    = 'results_lowlevel_v3.json'
-TB_DIR       = os.path.join(OUT_DIR, 'tb_lowlevel_v3')
+MODEL_PREFIX = 'lowlevel_v3' if LEGACY else ('lowlevel_v4' + ('d' if DIRECT else ''))
+assert not (LEGACY and DIRECT), "--legacy reproduces v3 (basket only)"
+CSV_NAME     = f'results_{MODEL_PREFIX}.csv'
+JSON_NAME    = f'results_{MODEL_PREFIX}.json'
+TB_DIR       = os.path.join(OUT_DIR, f'tb_{MODEL_PREFIX}')
 
 if SMOKE:
     SEEDS = [0]
     TOTAL_TIMESTEPS = 300
     SAVE_FREQ = 100
     EVAL_EPISODES = 3
-    MODEL_PREFIX = 'lowlevel_smoke'
-    CSV_NAME, JSON_NAME = 'results_lowlevel_smoke.csv', 'results_lowlevel_smoke.json'
-    TB_DIR = os.path.join(OUT_DIR, 'tb_lowlevel_smoke')
+    MODEL_PREFIX = 'lowlevel_smoke' + ('' if LEGACY else ('_v4d' if DIRECT else '_v4'))
+    CSV_NAME, JSON_NAME = f'results_{MODEL_PREFIX}.csv', f'results_{MODEL_PREFIX}.json'
+    TB_DIR = os.path.join(OUT_DIR, f'tb_{MODEL_PREFIX}')
     print('### SMOKE MODE: seed 0, lambda=0.0, 300 steps, 3 eval trees (fresh) ###')
 os.makedirs(TB_DIR, exist_ok=True)
 
@@ -127,15 +158,92 @@ def set_global_seeds(seed):
     torch.manual_seed(seed)
 
 
+class AlignedLowLevel(gym.Wrapper):
+    """The v4 pose selector's objective (R54; see the docstring). Wraps the low-level env INSIDE
+    Monitor (so the logged rollout reward is the aligned one):
+      reward   = 10 * (picked - rho * dt)            (rho in fruit per second)
+      discount = 0 at the primitive that ends the attempt, else 1 (return per attempt)
+      fruit to fruit: after an attempt that ends WITHOUT a pick the arm escapes to park (its time
+      is added to that primitive), and the tree ends with the arm stowed (END_STOW, R52), as in
+      the hierarchical env.
+    rho: rolling fruit per hour over the last RHO_WINDOW finished trees (+ NOMINAL_TAU each),
+    from RHO0 until RHO_MIN_TREES trees finished; frozen=True keeps it fixed (evaluation)."""
+
+    def __init__(self, env, rho0_per_h=RHO0_FRUIT_PER_H):
+        super().__init__(env)
+        u = env.unwrapped
+        u.LL_FREE_SKIP = True
+        self.reward_fn = RhoReward(rho0_per_h / 3600.0, pick_reward=10.0)
+        self.frozen, self.trees = False, []          # (picks, seconds) per finished tree
+        self._picks = self._time = 0.0
+
+    @property
+    def rho_per_h(self):
+        return 3600.0 * self.reward_fn.rho
+
+    def reset(self, **kw):
+        self._picks = self._time = 0.0
+        return self.env.reset(**kw)
+
+    def step(self, action):
+        obs, _r, term, trunc, info = self.env.step(action)
+        u = self.env.unwrapped
+        dt = float(info.get("dt", 0.0))
+        if getattr(u, "TOPOLOGY", "basket") == "direct":
+            if info.get("attempt_end") and not info.get("picked") and not (term or trunc):
+                dt += float(u._escape_to_park())                   # as the hierarchical env
+            if term or trunc:
+                dt += float(u._escape_to_park(stat="end_stow"))     # the tree ends parked
+        info["dt"] = dt
+        picked = float(info.get("picked", 0))
+        reward = float(self.reward_fn(picked, dt))
+        info["discount"] = 0.0 if info.get("attempt_end") else 1.0
+        info["rho_per_h"] = self.rho_per_h
+        self._picks += picked; self._time += dt
+        if term or trunc:
+            self.trees.append((self._picks, self._time))
+            if not self.frozen and len(self.trees) >= RHO_MIN_TREES:
+                w = self.trees[-RHO_WINDOW:]
+                self.reward_fn.rho = sum(p for p, _ in w) / sum(t + NOMINAL_TAU for _, t in w)
+        return obs, reward, term, trunc, info
+
+
 def make_env(seed, occlusion_lambda):
     env = ClusterFullTreeSeqBiasEnv(
         n_oranges=N_ORANGES, cluster_radius=CLUSTER_RADIUS,
         use_ik_mask=True, with_foliage=True,
         occlusion_lambda=occlusion_lambda,
     )
+    env.TOPOLOGY = 'direct' if DIRECT else 'basket'
+    if not LEGACY:
+        env = AlignedLowLevel(env)
     env = Monitor(env)
     env.reset(seed=seed)
     return env
+
+
+def aligned(env):
+    """The AlignedLowLevel wrapper inside Monitor (None under --legacy)."""
+    e = env
+    while e is not None:
+        if isinstance(e, AlignedLowLevel):
+            return e
+        e = getattr(e, "env", None)
+    return None
+
+
+def write_meta(stem, env, extra=None):
+    """<stem>_meta.json: what the high level needs to run this pose selector the way it was
+    trained (objective, free skip, topology, the learned rho)."""
+    a = aligned(env)
+    meta = dict(model=os.path.basename(stem), objective='legacy' if a is None else 'average_reward',
+                free_skip=a is not None, topology='direct' if DIRECT else 'basket',
+                rho_fruit_per_h=None if a is None else a.rho_per_h, rho0_fruit_per_h=RHO0_FRUIT_PER_H,
+                nominal_tau=NOMINAL_TAU, rho_window=RHO_WINDOW, env_version=int(
+                    getattr(env.unwrapped, 'ENV_VERSION', 0)), **(extra or {}))
+    with open(stem + '_meta.json', 'w') as fh:
+        json.dump(meta, fh, indent=1)
+    return meta
 
 
 def greedy_policy(model):
@@ -150,9 +258,15 @@ def greedy_policy(model):
 
 
 def random_policy(seed=12345):
-    """act(obs, mask): uniformly random LEGAL pose (the mask alone, no learning)."""
+    """act(obs, mask): uniformly random LEGAL POSE (the mask alone, no learning); skip only when
+    no pose is legal (R54: with the v4 free skip, skip is always legal and must not be drawn
+    as if it were a pose -- the RQ1 baseline is 'a random feasible pose')."""
     rng = np.random.default_rng(seed)
-    return lambda obs, masks: int(rng.choice(np.flatnonzero(masks)))
+    def act(obs, masks):
+        m = np.asarray(masks, dtype=bool)
+        poses = np.flatnonzero(m[:-1])
+        return int(rng.choice(poses)) if len(poses) else int(len(m) - 1)
+    return act
 
 
 def evaluate(act, env, n_episodes):
@@ -164,7 +278,9 @@ def evaluate(act, env, n_episodes):
         u.reset_pose_counts()
     # same reachable set for every policy evaluated on these seeded trees (shared with the
     # high-level evaluation); the census IK is otherwise slightly different run to run
-    u.CENSUS_CACHE = os.path.join(OUT_DIR, 'census_cache_eval_v5.json')   # laterals fixed (R20), 1 cm wood margin (R23), retreat (env-v5)
+    # R54: the cache of the CURRENT environment version (was hard-coded to env-v5's file, so an
+    # env-v6 evaluation would have read/written the 80 mm census)
+    u.CENSUS_CACHE = os.path.join(OUT_DIR, f'census_cache_eval_v{getattr(u, "ENV_VERSION", 5)}.json')
     gamma, t0_s = u.SMDP_GAMMA, u.SMDP_T0
     cleared, spawned, reachable, cleared_reachable = [], [], [], []
     ep_lens, ep_times, disc_picks, overheads, fallback = [], [], [], [], []
@@ -198,10 +314,12 @@ def evaluate(act, env, n_episodes):
                 skips += 1
             else:
                 attempts += 1
-                if reward >= 9.0:
+                # outcome from the env's flags (R54: under the v4 reward a pick earns
+                # 10 * (1 - rho * dt), so the old 'reward >= 9' test would miss picks)
+                if info.get("picked", reward >= 9.0):
                     successes += 1
                     dp += gamma ** (t / t0_s)          # pick completes at the end of the step
-                elif reward <= -9.0:
+                elif info.get("collision", reward <= -9.0):
                     collisions += 1
                 else:
                     plan_fails += 1
@@ -246,6 +364,8 @@ def evaluate(act, env, n_episodes):
         std_episode_clearance=float(np.std(ep_rates)) if ep_rates else 0.0,
         fully_cleared_reachable_frac=(fully / n_reach_eps) if n_reach_eps else 0.0,
         ep_time_s_mean=m(ep_times),                            # modelled real-robot s/tree
+        cleared_per_episode=[int(v) for v in cleared],          # R54: fruit per hour
+        ep_times_per_episode=[float(v) for v in ep_times],
         fallback_trees=int(sum(fallback)),                     # eval episodes w/o a tree
         trees_only_reachable_clearance=m(tr_reach),
         trees_only_ep_time_s_mean=m([ep_times[i] for i in tr]),
@@ -315,6 +435,31 @@ def ik_distance_table(planned, ik_failed=0):
     return '\n'.join(lines)
 
 
+def link_rho(model, env):
+    """v4: the replay buffer re-scores sampled transitions with the wrapper's CURRENT rho. On a
+    resume the buffer's saved RhoReward (last rho) is kept and handed to the wrapper."""
+    a = aligned(env)
+    if a is None:
+        return
+    rb = model.replay_buffer
+    if isinstance(getattr(rb, 'reward_fn', None), RhoReward):
+        a.reward_fn = rb.reward_fn
+    else:
+        rb.reward_fn = a.reward_fn
+
+
+from stable_baselines3.common.callbacks import BaseCallback   # noqa: E402
+
+
+class RhoLogger(BaseCallback):
+    """TensorBoard ll/rho_fruit_per_h: the v4 pose selector's learned orchard rate."""
+    def _on_step(self):
+        infos = self.locals.get("infos") or []
+        if infos and "rho_per_h" in infos[0]:
+            self.logger.record("ll/rho_fruit_per_h", float(infos[0]["rho_per_h"]))
+        return True
+
+
 def train_and_eval(occlusion_lambda, seed):
     """One (lambda, seed) cell: train (resuming from a checkpoint if one exists), keep the
     best and final models, evaluate the best one. The checkpoint is deleted only after
@@ -336,7 +481,8 @@ def train_and_eval(occlusion_lambda, seed):
     env = make_env(seed, occlusion_lambda=occlusion_lambda)
     cb = CallbackList([ResumeCheckpoint(ckpt_stem, buf_stem, save_freq=SAVE_FREQ),
                        SaveBestModel(best_stem, check_freq=SAVE_FREQ),
-                       HarvestTimeLogger()])      # TensorBoard: harvest/ep_time_s, picks_per_min, ...
+                       HarvestTimeLogger(),       # TensorBoard: harvest/ep_time_s, picks_per_min, ...
+                       RhoLogger()])              # v4: ll/rho_fruit_per_h (the learned rate)
 
     t0 = time.time()
     if os.path.exists(ckpt_file):
@@ -348,18 +494,27 @@ def train_and_eval(occlusion_lambda, seed):
                 print(f'  (replay buffer not restored: {e})')
         remaining = max(0, TOTAL_TIMESTEPS - model.num_timesteps)
         print(f'  RESUME at {model.num_timesteps}/{TOTAL_TIMESTEPS} ({remaining} left)')
+        link_rho(model, env)
         if remaining > 0:
             model.learn(total_timesteps=remaining, reset_num_timesteps=False,
                         tb_log_name=run_name, callback=cb)
     else:
         model = MaskedDQN("MlpPolicy", env, gamma=FIXED_GAMMA, seed=seed,
                           tensorboard_log=TB_DIR, **HYPERPARAMS)
+        link_rho(model, env)
         model.learn(total_timesteps=TOTAL_TIMESTEPS, tb_log_name=run_name, callback=cb)
     train_s = time.time() - t0
     # explicit .zip everywhere: SB3 appends it only to names WITHOUT a suffix, and
     # 'lambda0.0_seed0' has one ('.0_seed0') -> files were saved without an extension
     model.save(final_stem + '.zip')
     model.save(ckpt_file)            # num_timesteps == TOTAL -> a rerun goes straight to eval
+    a = aligned(env)
+    if a is not None:                # v4: freeze the learned rho for evaluation, record it
+        a.frozen = True
+        print(f'  learned orchard rate rho = {a.rho_per_h:.1f} fruit/h (start {RHO0_FRUIT_PER_H:.0f}; '
+              f'last {min(len(a.trees), RHO_WINDOW)} training trees, tau {NOMINAL_TAU:.0f} s)')
+    for stem in (best_stem, final_stem):
+        write_meta(stem, env)
 
     # evaluate the BEST model (SaveBestModel); fall back to the final one
     if os.path.exists(best_stem + '.zip'):
@@ -370,6 +525,11 @@ def train_and_eval(occlusion_lambda, seed):
     print(f'  trained {train_s / 60:.1f} min this session; evaluating the {evaluated} model '
           f'on {EVAL_EPISODES} held-out trees')
     metrics = evaluate(greedy_policy(eval_model), env, n_episodes=EVAL_EPISODES)
+    if a is not None:                # v4: fruit per hour on the held-out trees (tau NOMINAL_TAU)
+        metrics['fruit_per_hour'] = 3600.0 * sum(metrics.get('cleared_per_episode', [])) / max(
+            sum(t + NOMINAL_TAU for t in metrics.get('ep_times_per_episode', [])), 1e-9)
+        metrics['rho_fruit_per_h'] = a.rho_per_h
+        print(f'    fruit per hour (tau {NOMINAL_TAU:.0f} s) {metrics["fruit_per_hour"]:.1f}; learned rho {a.rho_per_h:.1f}')
     metrics.update(occlusion_lambda=occlusion_lambda, seed=seed, model=MODEL_PREFIX,
                    evaluated=evaluated, gamma_fallback=FIXED_GAMMA,
                    smdp_gamma=env.unwrapped.SMDP_GAMMA, smdp_t0=env.unwrapped.SMDP_T0,
@@ -474,8 +634,11 @@ def eval_only(kind, model_path):
     trees only (that run's own eval predates the fallback tracking)."""
     rclpy.init()
     env = make_env(EVAL_SEED_BASE, occlusion_lambda=0.0)
+    a = aligned(env)
+    if a is not None:
+        a.frozen = True                  # rho only scores, never steers; keep it fixed
     if kind == 'random':
-        act, name = random_policy(), 'random_legal_pose'
+        act, name = random_policy(), 'random_legal_pose' + ('_direct' if DIRECT else '') + ('_v4env' if a else '')
     else:
         path = os.path.expanduser(model_path)
         act, name = greedy_policy(MaskedDQN.load(path, env=env)), os.path.basename(path)

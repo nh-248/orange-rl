@@ -419,6 +419,7 @@ class ClusterFoliageEnv(ClusterOrangeApproachEnv):
         o["deferred_at"] = self._scene_version
         o["was_deferred"] = True            # for defer-and-return metric
         o["last_outcome"] = outcome
+        o["n_defer"] = int(o.get("n_defer", 0)) + 1    # attempt-end marker (R54; read-only elsewhere)
 
     def step(self, action):
         a = int(action)
@@ -639,7 +640,11 @@ class ClusterFoliageEnv(ClusterOrangeApproachEnv):
         # the buffer with cheap skips). Truly-unreachable fruit still get deferred, and
         # there is always >=1 legal action (skip becomes legal exactly when no pose is).
         any_pose_feasible = bool(np.any(masks[:self.N_POSES]))
-        masks[self.N_POSES] = not any_pose_feasible
+        # LL_FREE_SKIP (low level v4, R54): skip = "drop this fruit now" is ALWAYS legal. Under the
+        # shared reward 10*(pick - rho*dt) skipping is no longer a cheap escape (it earns nothing and
+        # costs its decision time), so the restriction above is not needed; the pose selector drops
+        # a fruit exactly when its expected pick is not worth its time at the orchard rate.
+        masks[self.N_POSES] = True if getattr(self, "LL_FREE_SKIP", False) else not any_pose_feasible
         return masks
 
     def _add_ground_to_scene(self):
