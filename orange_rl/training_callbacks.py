@@ -95,6 +95,10 @@ class SequencerLogger(BaseCallback):
                            ended (with a time budget: clearance WITHIN the budget)
       hl/picks_per_ep, hl/options_per_ep, hl/failed_option_frac, hl/ep_time_s,
       hl/unlocked_picks    picks of fruit that had been blocked by another fruit
+      hl/fruit_per_hour    picks * 3600 / (episode seconds + NOMINAL_TAU) (R51; per-episode
+                           rate, so only a training trend; the metric is a ratio of sums)
+      hl/left_tree         1 if the episode ended by the LEAVE action (R51)
+    (failed_option_frac counts failed options only; LEAVE is not an option that can fail)
     Training episodes include exploration and change tree every time; the comparison
     with the rules is made on the fixed held-out trees (run_hier_eval_only.py).
 
@@ -122,7 +126,7 @@ class SequencerLogger(BaseCallback):
 
     def _on_training_start(self):
         n = self.training_env.num_envs
-        self._opts, self._picks = [0] * n, [0] * n
+        self._opts, self._picks, self._leaves = [0] * n, [0] * n, [0] * n
         self._last = [self._tally(u) for u in self._pose_envs()]
         self._st = [dict(getattr(u, "spawn_stats", {})) for u in self._pose_envs()]
         self._tot_c = np.zeros(len(self.NAMES), dtype=np.int64)
@@ -170,19 +174,24 @@ class SequencerLogger(BaseCallback):
         for i, (info, done) in enumerate(zip(self.locals["infos"], self.locals["dones"])):
             self._opts[i] += 1
             self._picks[i] += int(info.get("outcome") == "picked")
+            self._leaves[i] += int(info.get("outcome") == "leave")
             if done:
-                o, p = self._opts[i], self._picks[i]
+                o, p, lv = self._opts[i] - self._leaves[i], self._picks[i], self._leaves[i]
+                t = float(info.get("ep_time", 0.0))
+                from orange_rl.throughput import NOMINAL_TAU
                 self.logger.record_mean("hl/picks_per_ep", p)
                 self.logger.record_mean("hl/options_per_ep", o)
-                self.logger.record_mean("hl/failed_option_frac", (o - p) / o)
-                self.logger.record_mean("hl/ep_time_s", float(info.get("ep_time", 0.0)))
+                self.logger.record_mean("hl/failed_option_frac", (o - p) / max(o, 1))
+                self.logger.record_mean("hl/ep_time_s", t)
+                self.logger.record_mean("hl/fruit_per_hour", 3600.0 * p / (t + NOMINAL_TAU))
+                self.logger.record_mean("hl/left_tree", float(lv > 0))
                 self.logger.record_mean("hl/unlocked_picks", float(info.get("unlocked_picks", 0)))
                 if info.get("n_reach"):
                     self.logger.record_mean("hl/reach_clearance",
                                             info["reach_picked"] / info["n_reach"])
                 self._log_poses(i)
                 self._log_health(i)
-                self._opts[i], self._picks[i] = 0, 0
+                self._opts[i], self._picks[i], self._leaves[i] = 0, 0, 0
         return True
 
 

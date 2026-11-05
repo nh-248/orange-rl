@@ -122,6 +122,12 @@ assert IMITATION or not FREE_FINETUNE, "--free-finetune needs --imitation"
 # after a failed option the arm returns to the park pose. Same trees, census, low level, time
 # model and rules (+ the tsp baseline) as the basket topology, so results are paired by tree.
 DIRECT = '--direct' in sys.argv
+# OBJECTIVE (2026-11-05, user decision; ledger R51): AVERAGE REWARD = orchard throughput (fruit per
+# hour) with a LEAVE action, reward 10 * (picks - RHO * seconds), no discount; the time budget is
+# only a safety cap. --discounted = the previous SMDP objective (gamma^(dt/T0), positive-only
+# rewards, budget-truncated), kept as an ablation only; its models carry a 'g' in their name.
+DISCOUNTED = '--discounted' in sys.argv
+OBJECTIVE = 'discounted' if DISCOUNTED else 'average_reward'
 
 # ─────────────────────────── CONFIG ───────────────────────────
 SEEDS            = ([int(v) for v in sys.argv[sys.argv.index('--seeds') + 1].split(',')]
@@ -189,6 +195,7 @@ def make_policy_kwargs(env):
 # v9 = env-v6 (2026-11-04: 65 mm fruit). NEW names so nothing made at 80 mm (env-v5: hier_v8*,
 # demos_nearest_v8*.npz) is resumed, re-used or overwritten.
 _v = ('hier_v9' + ('r' if PRIOR else '') + ('i' if IMITATION else '') + ('f' if FREE_FINETUNE else '')
+      + ('g' if DISCOUNTED else '')
       + ('d' if DIRECT else '') + ('p' if PERCEPTION else '') + ('t' if TOUCH else ''))
 MODEL_PREFIX = _v                         # saved models: <prefix>_seed<N>.zip
 CSV_NAME, JSON_NAME = f'results_{_v}.csv', f'results_{_v}.json'
@@ -196,8 +203,9 @@ TB_DIR = os.path.join(OUT_DIR, f'tb_{_v}')
 # collected in env-v5 (--collect-demos); own file under perception (2026-10-27): the full-knowledge
 # file would otherwise be RESUMED (its seeds count as done) and nothing new would be recorded
 # --direct: own files too (demos_nearest_v8d.npz / demos_nearest_v8dp.npz)
-DEMO_FILE = os.path.join(OUT_DIR, 'demos_nearest_v9' + ('d' if DIRECT else '')
-                         + ('p' if PERCEPTION else '') + ('t' if TOUCH else '') + '.npz')
+# R51: demonstrations store dt and picks, so one file serves any rho (rewards recomputed at load);
+# the discounted ablation keeps its own file ('g'), and so does each demonstrator leaving rule
+DEMO_FILE = None                          # set below, once DEMO_LEAVE_RULE is known
 
 # PER-TREE TIME BUDGET (modelled seconds). None until calibrated: run
 # run_hier_eval_only.py (baselines, no budget) -> it prints the budget at which the
@@ -220,6 +228,33 @@ BUDGET_TARGET = 0.80                      # calibration target (user: best heuri
 TIME_BUDGET_S_DIRECT = None    # env-v5: 161.0 (2026-11-02, ledger R40, rules_v5d)
 if DIRECT:
     TIME_BUDGET_S = TIME_BUDGET_S_DIRECT
+# (TIME_BUDGET_S above is used by the --discounted ablation only since R51.)
+
+# ── AVERAGE-REWARD settings (R51). All set from the RULES runs (V1 basket / V2 direct, validation
+# trees 9000-9029) BEFORE any demonstrations or training; run_hier_eval_only.py prints each value.
+# NOMINAL_TAU_S: travel time to the next tree for the headline and for RHO (sweep: throughput.TAU_GRID).
+NOMINAL_TAU_S = 30.0
+# RHO (fruit per HOUR): Dinkelbach step 1 = the best rule's fruit per hour at NOMINAL_TAU_S with its
+# best dwell cap (max over the rules, random excluded). After training, step 2: set it to the
+# learned policy's own fruit per hour and fine-tune once (own model name).
+RHO_FRUIT_PER_H = None
+RHO_FRUIT_PER_H_DIRECT = None
+# SAFETY CAP (s): 2 x the longest nearest-first episode without a limit. Never binds a sensible
+# policy; stops a pathological one. A time-out (bootstraps), like the old budget.
+TIME_CAP_S = None
+TIME_CAP_S_DIRECT = None
+# DEMONSTRATOR'S LEAVING RULE for imitation: 'never' (nearest-first stays until nothing is
+# selectable) or 'no_fresh' (nearest-first, leaving once every selectable fruit has failed before).
+# PRE-SET RULE: 'no_fresh' only if, on the rules' validation records at NOMINAL_TAU_S, it beats
+# 'never' in fruit per hour with the paired 95% bootstrap interval above 0; else 'never'.
+DEMO_LEAVE_RULE = None
+DEMO_LEAVE_RULE_DIRECT = None
+if DIRECT:
+    RHO_FRUIT_PER_H, TIME_CAP_S, DEMO_LEAVE_RULE = RHO_FRUIT_PER_H_DIRECT, TIME_CAP_S_DIRECT, DEMO_LEAVE_RULE_DIRECT
+DEMO_FILE = os.path.join(OUT_DIR, 'demos_nearest_v9' + ('g' if DISCOUNTED else '') + ('d' if DIRECT else '')
+                         + ('p' if PERCEPTION else '') + ('t' if TOUCH else '')
+                         + ('_leave-nofresh' if (not DISCOUNTED and DEMO_LEAVE_RULE == 'no_fresh') else '')
+                         + '.npz')
 
 
 def clearance_at(curves, T):
@@ -252,7 +287,7 @@ if SMOKE:
     EVAL_EPISODES = 3
     HYPERPARAMS['learning_starts'] = 20   # so gradient updates ACTUALLY fire in smoke
     _p = (('r' if PRIOR else '') + ('i' if IMITATION else '') + ('f' if FREE_FINETUNE else '')
-          + ('d' if DIRECT else '') + ('p' if PERCEPTION else '') + ('t' if TOUCH else ''))
+          + ('g' if DISCOUNTED else '') + ('d' if DIRECT else '') + ('p' if PERCEPTION else '') + ('t' if TOUCH else ''))
     CSV_NAME = f'results_hier_smoke{_p}.csv'   # isolate smoke -> never poisons the real run's resume
     JSON_NAME = f'results_hier_smoke{_p}.json'
     TB_DIR = os.path.join(OUT_DIR, f'tb_hier_smoke{_p}')
@@ -281,7 +316,12 @@ def make_env(seed, ll_model, perception=None):
         use_ik_mask=True, with_foliage=True,
         low_level_model=ll_model, reachability=REACHABILITY)
     env.TOPOLOGY = 'direct' if DIRECT else 'basket'
-    env.TIME_BUDGET = TIME_BUDGET_S          # per-tree time budget (None = no limit)
+    env.OBJECTIVE = OBJECTIVE                # R51: average reward (default) or the discounted ablation
+    if DISCOUNTED:
+        env.TIME_BUDGET = TIME_BUDGET_S      # per-tree time budget (None = no limit)
+    else:
+        env.TIME_BUDGET = TIME_CAP_S         # safety cap only (the robot decides when to leave)
+        env.RHO = None if RHO_FRUIT_PER_H is None else RHO_FRUIT_PER_H / 3600.0   # fruit per second
     if perception:                           # Q17 contact rule (see TOUCH above)
         env.CONTACT_RULE = 'severity' if TOUCH else 'old'
         env.TOUCH_DISCOVERY = TOUCH
@@ -306,8 +346,33 @@ def _masked_greedy(model, obs, mask):
     return int(np.argmax(q))
 
 
+def _legal_fruit(env, mask):
+    """Indices of the selectable FRUIT. The mask may carry the LEAVE entry at index N_MAX_FRUIT
+    (R51); the rules choose among fruit only and never leave."""
+    m = np.asarray(mask, dtype=bool)
+    return np.where(m[:int(getattr(env.unwrapped, "N_MAX_FRUIT", len(m)))])[0]
+
+
+def _n_fresh(env, legal):
+    """Selectable fruit that have never failed (no plan_fail / contact yet)."""
+    fruit = getattr(env.unwrapped, "oranges", None)
+    if fruit is None:
+        return len(legal)
+    return sum(1 for i in legal if i < len(fruit) and not sum((fruit[i].get("n_fail") or {}).values()))
+
+
+def _nearest_leave_no_fresh(env, mask):
+    """Demonstrator with a leaving rule (R51, DEMO_LEAVE_RULE 'no_fresh'): nearest-first, but
+    LEAVE once every selectable fruit has failed at least once."""
+    legal = _legal_fruit(env, mask)
+    u = env.unwrapped
+    if len(legal) and _n_fresh(env, legal) == 0 and u.LEAVE_ACTION:
+        return int(u.N_MAX_FRUIT)
+    return _nearest_first(env, mask)
+
+
 def _nearest_first(env, mask):
-    legal = np.where(mask)[0]
+    legal = _legal_fruit(env, mask)
     tool0 = env.unwrapped._get_tool0_position()
     dists = [np.linalg.norm(env.unwrapped.oranges[i]["pos"] - tool0) for i in legal]
     return int(legal[int(np.argmin(dists))])
@@ -319,7 +384,7 @@ def _lambda_heuristic(env, mask, lam):
     nearest-first. EVAL-ONLY -- no learning; the hand-tuned baseline the learned
     sequencer must beat."""
     u = env.unwrapped
-    legal = np.where(mask)[0]
+    legal = _legal_fruit(env, mask)
     tool0 = u._get_tool0_position()
     best_i, best_score = int(legal[0]), np.inf
     for i in legal:
@@ -339,7 +404,7 @@ def _keystone_first(env, mask):
     nearest-first. The obvious heuristic for 'clear the occluder first'; EVAL-ONLY."""
     u = env.unwrapped
     acc = u._access()
-    legal = np.where(mask)[0]
+    legal = _legal_fruit(env, mask)
     tool0 = u._get_tool0_position()
     return int(min(legal, key=lambda i: (-acc[i]["n_unlocks"] if i in acc else 0,
                                          float(np.linalg.norm(u.oranges[i]["pos"] - tool0)))))
@@ -348,7 +413,7 @@ def _keystone_first(env, mask):
 def _random_order(env, mask, rng):
     """FLOOR: a uniformly random selectable fruit (the fruit mask alone, no rule). Shows
     how much any ordering rule gains over no rule at all. EVAL-ONLY."""
-    return int(rng.choice(np.where(mask)[0]))
+    return int(rng.choice(_legal_fruit(env, mask)))
 
 
 def _quickest_first(env, mask):
@@ -363,7 +428,7 @@ def _quickest_first(env, mask):
     # the next attempt starts at the deposit pose (basket) or where the arm is (direct)
     start = (np.asarray(u.DEPOSIT_TOOL0, dtype=np.float32) if u.TOPOLOGY == 'basket'
              else np.asarray(u._get_tool0_position(), dtype=np.float32))
-    legal = np.where(mask)[0]
+    legal = _legal_fruit(env, mask)
     return int(min(legal, key=lambda i: (float(np.linalg.norm(u.oranges[i]["pos"] - start)),
                                          -(acc[i]["n_free"] if i in acc else 0))))
 
@@ -377,7 +442,7 @@ def _easiest_first(env, mask):
     u = env.unwrapped
     acc = u._access()
     tool0 = u._get_tool0_position()
-    legal = np.where(mask)[0]
+    legal = _legal_fruit(env, mask)
     return int(min(legal, key=lambda i: (-(acc[i]["n_free"] if i in acc else 0),
                                          float(np.linalg.norm(u.oranges[i]["pos"] - tool0)))))
 
@@ -440,7 +505,7 @@ def _tsp_first(env, mask):
     under TOPOLOGY 'direct' (with a basket return after every pick it reduces to nearest-first).
     EVAL-ONLY."""
     u = env.unwrapped
-    legal = np.where(mask)[0]
+    legal = _legal_fruit(env, mask)
     order = _open_tsp_order(u._get_tool0_position(), [u.oranges[i]["pos"] for i in legal])
     return int(legal[order[0]])
 
@@ -482,10 +547,15 @@ def evaluate(env, n_episodes, chooser, first=0):
         n_front = sum(1 for o in u.oranges if o.get("is_front", True))
         done = False
         taus, outcomes = [], []
+        dec_t, dec_legal, dec_fresh = [], [], []   # per decision (R51): leaving rules read offline
         while not done:
             mask = u.action_masks()
             if not np.any(mask):
                 break
+            legal = _legal_fruit(env, mask)
+            dec_t.append(float(getattr(u, "_ep_time", 0.0)))
+            dec_legal.append(int(len(legal)))
+            dec_fresh.append(int(_n_fresh(env, legal)))
             action = chooser(env, obs, mask)
             obs, _r, term, trunc, _info = env.step(action)
             taus.append(int(_info.get("tau", 1)))
@@ -505,7 +575,11 @@ def evaluate(env, n_episodes, chooser, first=0):
             unlocked=sum(1 for o in u.oranges if o["picked"] and o.get("was_fruit_blocked", False)),
             retried=sum(1 for o in u.oranges if o["picked"] and o.get("was_deferred", False)),
             options=len(outcomes), taus=taus,
-            outcomes={k: outcomes.count(k) for k in ("picked", "plan_fail", "contact")}))
+            outcomes={k: outcomes.count(k) for k in ("picked", "plan_fail", "contact")},
+            # R51: decision log (time, selectable fruit, of those never failed) and whether the
+            # policy LEFT the tree (vs nothing selectable / safety cap)
+            dec_t=dec_t, dec_legal=dec_legal, dec_fresh=dec_fresh,
+            left=int("leave" in outcomes)))
         # HEALTH of this tree (2026-10-18, after the lateral bug): what the env counted during
         # it (failed plans by MoveIt code, start-state rejections and retries, failed carries,
         # layout rejections) and whether the tree fell back to the flat cluster
@@ -558,7 +632,12 @@ def aggregate(curves):
            for k in ("picked", "plan_fail", "contact")}
     n_opt = sum(c["options"] for c in curves if "options" in c)
     pose_recs = [c["poses"] for c in curves if "poses" in c]     # records since 2026-10-23
+    from orange_rl.throughput import fph as _fph, NOMINAL_TAU as _TAU
     return dict(
+        # PRIMARY metric (R51): fruit per hour AS RUN (until nothing selectable, or until the policy
+        # left) at the nominal travel time; the rules' leaving variants: throughput.py / eval summary
+        fph_as_run=_fph(curves, "until_done", _TAU) if curves else float("nan"),
+        left_frac=nmean(col(lambda c: c.get("left", np.nan))),
         pose_chosen=(np.sum([p["chosen"] for p in pose_recs], axis=0).tolist() if pose_recs else None),
         pose_picked=(np.sum([p["picked"] for p in pose_recs], axis=0).tolist() if pose_recs else None),
         n_trees=len(curves),
@@ -667,16 +746,29 @@ def main():
     critical because the memory-wedge is driven by episode-reset count."""
     if not rclpy.ok():
         rclpy.init()
-    if TIME_BUDGET_S is None:   # both topologies since env-v6 (2026-11-04)
-        raise SystemExit(f'[{"direct" if DIRECT else "basket"}] the env-v6 time budget is not '
-                         f'calibrated yet: run the rules (run_hier_eval_only.py{" --direct" if DIRECT else ""}) '
-                         f'and set {"TIME_BUDGET_S_DIRECT" if DIRECT else "TIME_BUDGET_S"} to '
-                         f'nearest-first\'s 80% point before collecting demonstrations or training')
+    cond = "direct" if DIRECT else "basket"
+    sfx = "_DIRECT" if DIRECT else ""
+    if DISCOUNTED and TIME_BUDGET_S is None:   # the discounted ablation keeps the old budget rule
+        raise SystemExit(f'[{cond}] the env-v6 time budget is not calibrated yet: run the rules '
+                         f'(run_hier_eval_only.py{" --direct" if DIRECT else ""}) and set TIME_BUDGET_S{sfx} '
+                         f'to nearest-first\'s 80% point before collecting demonstrations or training')
+    if not DISCOUNTED:                         # R51: rho, the safety cap and the demo leaving rule
+        missing = [n for n, v in ((f'RHO_FRUIT_PER_H{sfx}', RHO_FRUIT_PER_H), (f'TIME_CAP_S{sfx}', TIME_CAP_S),
+                                  (f'DEMO_LEAVE_RULE{sfx}', DEMO_LEAVE_RULE)) if v is None]
+        if missing:
+            raise SystemExit(f'[{cond}] not set yet: {", ".join(missing)}. Run the rules '
+                             f'(run_hier_eval_only.py{" --direct" if DIRECT else ""}); it prints each value '
+                             f'(rho = the best rule\'s fruit per hour at {NOMINAL_TAU_S:.0f} s, cap = 2 x '
+                             f'nearest-first\'s longest episode, demo rule by the pre-set rule). Set them '
+                             f'before collecting demonstrations or training.')
+        assert DEMO_LEAVE_RULE in ('never', 'no_fresh'), DEMO_LEAVE_RULE
     ll_model = load_low_level(LOW_LEVEL_CKPT)
     if COLLECT_DEMOS:
         from orange_rl.imitation import collect_demos
         env = make_env(DEMO_SEED_BASE, ll_model)
-        d = collect_demos(env, _nearest_first, range(DEMO_SEED_BASE, DEMO_SEED_BASE + COLLECT_DEMOS),
+        chooser = _nearest_leave_no_fresh if (not DISCOUNTED and DEMO_LEAVE_RULE == 'no_fresh') \
+            else _nearest_first
+        d = collect_demos(env, chooser, range(DEMO_SEED_BASE, DEMO_SEED_BASE + COLLECT_DEMOS),
                           DEMO_FILE)
         print(f'DEMOS DONE: {len(d["act"])} nearest-first decisions on {len(set(d["seed"].tolist()))} '
               f'training trees -> {DEMO_FILE}')
@@ -735,8 +827,8 @@ def main():
                             tb_log_name=f'seed{seed}', callback=cb)
         else:
             print(f'===== TRAIN seed={seed} (fresh) =====')
-            # gamma here is only the FALLBACK for transitions without info["discount"];
-            # the hier env supplies gamma^(dt/T0) per option (SMDP time discount).
+            # gamma here is only the FALLBACK for transitions without info["discount"]; the hier
+            # env supplies 1 per option (average reward, R51) or gamma^(dt/T0) (--discounted).
             hp = dict(HYPERPARAMS)
             if IMITATION:
                 hp['exploration_initial_eps'] = IMITATION_EXPLORATION_START
@@ -749,6 +841,9 @@ def main():
                     raise FileNotFoundError(f'{DEMO_FILE}: run with --collect-demos N first')
                 demos = load_demos(DEMO_FILE)
                 u = env.unwrapped
+                if not DISCOUNTED:   # R51: rewards for THIS rho (demos store dt and picks)
+                    from orange_rl.imitation import recompute_rewards
+                    demos = recompute_rewards(demos, u.RHO, u.PICK_REWARD)
                 st = dqfd_pretrain(model, demos, seed=seed, subset_rule=(u.HL_FEATURES, u.HL_DIST_INDEX),
                                    **IMITATION_PRETRAIN)
                 n_in = demos_into_buffer(model, demos)

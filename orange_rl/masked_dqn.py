@@ -192,7 +192,14 @@ class SequencerDDQN(MaskedDQN):
     replaces the low-level's pose/skip-biased exploration with UNIFORM sampling
     over the legal (unmasked) actions -- correct for the sequencer, whose actions
     are 'target fruit i' with no skip and no pose structure to bias toward.
+
+    LEAVE (2026-11-05, ledger R51): when the network has a leave action (the last one), an
+    exploratory move leaves with probability LEAVE_EXPLORE_SHARE and otherwise picks a uniform
+    legal fruit. Uniform over fruit + leave would end ~1 in 6 exploratory moves' trees early
+    (5-6 legal fruit) and starve the late-tree states of data; Q(leave) is a terminal value and
+    needs few samples. Set before any result (like the low level's 10% skip share).
     """
+    LEAVE_EXPLORE_SHARE = 0.05
 
     def _sample_action(self, learning_starts, action_noise=None, n_envs=1):
         if hasattr(self.env, 'env_method'):
@@ -204,8 +211,14 @@ class SequencerDDQN(MaskedDQN):
         if self.num_timesteps < learning_starts or \
            np.random.random() < self.exploration_rate:
             legal = np.where(masks)[0]
-            action = np.array([np.random.choice(legal)]) if len(legal) \
-                else np.array([0])
+            if getattr(self.q_net, 'has_leave', False) and len(legal):
+                leave = masks.shape[0] - 1
+                fruit = legal[legal != leave]
+                go = masks[leave] and (len(fruit) == 0 or np.random.random() < self.LEAVE_EXPLORE_SHARE)
+                action = np.array([leave]) if go else np.array([np.random.choice(fruit)])
+            else:
+                action = np.array([np.random.choice(legal)]) if len(legal) \
+                    else np.array([0])
         else:
             with torch.no_grad():
                 obs_tensor = torch.as_tensor(

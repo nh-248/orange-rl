@@ -21,7 +21,11 @@ rerun, so a Gazebo wedge loses only the arm in progress; --fresh ignores the sav
               the same code, the same low level and the same time budget for every batch.
 Learned runs per seed. Models must match the CURRENT obs layout (SetDQNPolicy).
 
-Reports clearance per REACHABLE fruit (headline), per TOTAL fruit, front-180,
+PRIMARY METRIC since 2026-11-05 (ledger R51): fruit per hour over a range of travel times tau
+between trees, each rule with its leaving variants (throughput.py), learned policies as run,
+clearance per reachable fruit at the same operating point beside it; plus the values the trainer
+needs (rho, safety cap, the demonstrator's leaving rule). Also reports, as before,
+clearance per REACHABLE fruit, per TOTAL fruit, front-180,
 unlocked picks (once fruit-blocked, then picked), retry picks, options/episode,
 modelled time per episode, picks per minute, and what options were spent on.
 
@@ -69,7 +73,9 @@ from orange_rl.run_hier_experiments import (
     make_env, load_low_level, LOW_LEVEL_CKPT, EVAL_EPISODES, LAMBDA_EVAL, OUT_DIR,
     SEEDS, MODEL_PREFIX, SMOKE, TIME_BUDGET_S, BUDGET_TARGET, PERCEPTION, TOUCH,
     clearance_at, calibrate_budget, DIRECT, _tsp_first,
+    DISCOUNTED, TIME_CAP_S, NOMINAL_TAU_S,
 )
+from orange_rl import throughput as TP
 # NOTE: run with --smoke to evaluate the smoke model on 3 episodes per arm (the
 # imported run_hier_experiments reads --smoke from sys.argv too).
 
@@ -81,7 +87,10 @@ def _show(tag, r):
           f"unlocked {r['unlocked_picks_mean']:.2f}  retry {r['retry_picks_mean']:.2f}  "
           f"options/ep {r['option_len_mean']:.2f}  "
           f"time/ep {r.get('ep_time_mean', 0.0):.0f}s  "
-          f"picks/min {r.get('picks_per_min', 0.0):.2f}")
+          f"picks/min {r.get('picks_per_min', 0.0):.2f}  "
+          f"fruit/h as run (tau {NOMINAL_TAU_S:.0f} s) {r.get('fph_as_run', float('nan')):.1f}"
+          + (f"  left {100 * r['left_frac']:.0f}% of trees" if r.get('left_frac', 0) == r.get('left_frac', 0)
+             and r.get('left_frac', 0) else ""))
     print(f"  {'':>10}  time to reach X% of reachable (mean over the episodes that got there "
           f"| share that got there): " + "  ".join(
               f"{x}%: {r[f't{x}_mean']:.0f} s | {100 * r[f'reached{x}_frac']:.0f}%"
@@ -439,6 +448,82 @@ def run_arm(env, name, chooser, have):
     return aggregate(have[name][:N_TREES])
 
 
+def _compatible(model, env, ckpt):
+    """A saved sequencer must match the env's observation layout AND action space (R51: the
+    LEAVE action makes it N_MAX_FRUIT + 1; earlier models have N_MAX_FRUIT actions)."""
+    if model.observation_space.shape != env.observation_space.shape:
+        print(f'[skip] {ckpt}: trained on obs {model.observation_space.shape}, env is '
+              f'{env.observation_space.shape} (obsolete model)')
+        return False
+    n_model = getattr(getattr(model, 'action_space', None), 'n', None)
+    n_env = getattr(getattr(env, 'action_space', None), 'n', None)
+    if None not in (n_model, n_env) and n_model != n_env:
+        print(f'[skip] {ckpt}: {n_model} actions, env has {n_env} '
+              f'(a model from before the LEAVE action, R51)')
+        return False
+    return True
+
+
+def throughput_report(rules, learned_curves):
+    """PRIMARY METRIC (R51): fruit per hour by travel time tau, with clearance per reachable at
+    the same operating point; and the trainer's settings read from the rules. Returns a dict
+    (saved with the curves)."""
+    out = dict(tau_grid=list(TP.TAU_GRID), nominal_tau=NOMINAL_TAU_S, rows={})
+    print(f'\n===== THROUGHPUT: fruit per hour (primary metric, R51) | clearance per reachable at '
+          f'that operating point =====')
+    print('  rules: until_done = stay until nothing is selectable; best_cap = leave at the dwell T* '
+          'that maximises fruit/h (IN-SAMPLE on these trees: optimistic, choose T* on validation '
+          'trees for the final table); no_fresh = leave once every selectable fruit has failed; '
+          'oracle = leave at the last pick (bound, not a policy). learned = as run.')
+    print(f"  {'arm':>12} {'rule':>10} " + " ".join(f"{'tau ' + str(int(t)) + ' s':>17}" for t in TP.TAU_GRID))
+    def line(arm, curves, rule):
+        cells, rec = [], {}
+        for tau in TP.TAU_GRID:
+            f, c, T, _ins = TP.score(curves, rule, tau)
+            rec[str(int(tau))] = dict(fph=f, clearance=c, T=T)
+            cells.append(f"{f:6.1f} | {100 * c:4.0f}%" + (f" T{T:.0f}" if T is not None else "     "))
+        out['rows'][f'{arm}:{rule}'] = rec
+        print(f"  {arm:>12} {rule:>10} " + " ".join(f"{x:>17}" for x in cells))
+    dec = {a: TP.has_decisions(cv) for a, cv in rules.items()}
+    for arm, curves in rules.items():
+        for rule in TP.RULES:
+            if rule == 'no_fresh' and not dec[arm]:
+                continue
+            line(arm, curves, rule)
+    for arm, curves in learned_curves.items():
+        line(arm, curves, 'until_done')
+    if any(not v for v in dec.values()):
+        print('  (no_fresh missing for arms whose records predate the decision log, R51)')
+    tau = NOMINAL_TAU_S
+    cands = {a: cv for a, cv in rules.items() if a not in FLOOR_ARMS}
+    if 'nearest' in rules:
+        near = rules['nearest']
+        print(f'\n  paired difference in fruit per hour at tau {tau:.0f} s (95% bootstrap over trees, '
+              f'best_cap re-chosen per resample):')
+        for arm, curves in learned_curves.items():
+            if len(curves) == len(near):
+                d, lo, hi = TP.paired_bootstrap(curves, 'until_done', near, 'best_cap', tau)
+                print(f'  {arm:>12} - nearest(best_cap): {d:+6.1f} ({lo:+.1f} to {hi:+.1f})')
+        # ---- the trainer's settings (set them BEFORE demonstrations / training) ----
+        rho = max(TP.score(cv, 'best_cap', tau)[0] for cv in cands.values())
+        best = max(cands, key=lambda a: TP.score(cands[a], 'best_cap', tau)[0])
+        cap = 2.0 * max(float(c['ep_time']) for c in near)
+        sfx = '_DIRECT' if DIRECT else ''
+        print(f'\n===== SETTINGS FOR THE AVERAGE-REWARD TRAINER (R51; from the rules only) =====')
+        print(f'  RHO_FRUIT_PER_H{sfx} = {rho:.1f}   (best rule {best}, best_cap, tau {tau:.0f} s)')
+        print(f'  TIME_CAP_S{sfx} = {cap:.0f}   (2 x nearest-first\'s longest episode)')
+        rule = None
+        if dec['nearest']:
+            d, lo, hi = TP.paired_bootstrap(near, 'no_fresh', near, 'until_done', tau)
+            rule = 'no_fresh' if lo > 0 else 'never'
+            print(f"  DEMO_LEAVE_RULE{sfx} = '{rule}'   (nearest no_fresh - until_done: {d:+.1f} /h, "
+                  f"95% {lo:+.1f} to {hi:+.1f}; pre-set rule: no_fresh only if the interval is above 0)")
+        else:
+            print(f'  DEMO_LEAVE_RULE{sfx}: needs nearest-first records with the decision log (R51)')
+        out['settings'] = dict(rho_fruit_per_h=rho, rho_from=best, time_cap_s=cap, demo_leave_rule=rule)
+    return out
+
+
 def main():
     global HEALTH
     if not rclpy.ok():
@@ -489,17 +574,25 @@ def main():
     cal = {t: calibrate_budget(rules, t) for t in (0.75, BUDGET_TARGET, 0.85)}
     fmt = lambda v: 'never reached' if v is None else f'{v:.0f} s'
     print('\n===== TIME-BUDGET CALIBRATION (best heuristic, per-reachable clearance) =====')
+    if not DISCOUNTED:
+        print('  (secondary since R51: clearance within a fixed budget, for comparison with the env-v5 '
+              'results and the --discounted ablation; the primary metric is the THROUGHPUT table)')
     for t, v in cal.items():
         print(f'  best heuristic reaches {100 * t:.0f}% of reachable by: {fmt(v)}')
     T = TIME_BUDGET_S if TIME_BUDGET_S is not None else cal[BUDGET_TARGET]
     src = 'TIME_BUDGET_S (configured)' if TIME_BUDGET_S is not None else 'calibrated now'
     print(f'  budget used for the comparison below: {fmt(T)} [{src}]')
     if TIME_BUDGET_S is None and T is not None:
-        print(f'  -> to train with this budget, set TIME_BUDGET_S = {T:.0f} in run_hier_experiments.py')
+        print(f'  -> for the --discounted ablation, set TIME_BUDGET_S{"_DIRECT" if DIRECT else ""} = {T:.0f} '
+              f'in run_hier_experiments.py')
     if SMOKE:
         print('  (smoke: 3 episodes per arm -- calibration NOT meaningful, plumbing check only)')
 
     # ---- learned: PER SEED (each seed is a different trained sequencer) ----
+    # R51: a learned average-reward policy decides itself when to leave; it runs under the same
+    # safety cap as in training (rules above: no limit; the cap never binds them, 2 x their longest)
+    if not DISCOUNTED:
+        env.unwrapped.TIME_BUDGET = TIME_CAP_S
     done_seeds = finished_seeds(MODELS)
     learned = {'clearance': [], 'front': [], 'reachable': [], 'unlock': [], 'opt': [],
                'ppm': [], 't80': [], 'clearT': []}
@@ -513,10 +606,7 @@ def main():
             print(f'[skip] no model for seed {seed}: {ckpt}')
             continue
         model = SequencerDDQN.load(ckpt, device='auto')
-        if model.observation_space.shape != env.observation_space.shape:
-            # e.g. the v1-v3 models (180-dim obs) vs the current 289-dim layout
-            print(f'[skip] {ckpt}: trained on obs {model.observation_space.shape}, env is '
-                  f'{env.observation_space.shape} (obsolete model)')
+        if not _compatible(model, env, ckpt):
             continue
         # saved per finished model (keyed by file name + modification time), like the rules
         r = run_arm(env, _model_key(ckpt), lambda e, o, m: _masked_greedy(model, o, m), have)
@@ -544,7 +634,7 @@ def main():
             print(f'[skip] end-of-training model of seed {seed} has the same weights as its best model')
             continue
         model = SequencerDDQN.load(ckpt, device='auto')
-        if model.observation_space.shape != env.observation_space.shape:
+        if not _compatible(model, env, ckpt):
             continue
         r = run_arm(env, _model_key(ckpt), lambda e, o, m: _masked_greedy(model, o, m), have)
         print(f'\n===== LEARNED (end of training) seed={seed} =====')
@@ -570,8 +660,7 @@ def main():
                     extra.append((f'{prefix.replace("hier_", "")}{tag[0]}{seed}', f))
     for arm, ckpt in extra:
         model = SequencerDDQN.load(ckpt, device='auto')
-        if model.observation_space.shape != env.observation_space.shape:
-            print(f'[skip] {ckpt}: obsolete observation layout')
+        if not _compatible(model, env, ckpt):
             continue
         r = run_arm(env, _model_key(ckpt), lambda e, o, m: _masked_greedy(model, o, m), have)
         print(f'\n===== {arm}  ({os.path.basename(ckpt)}) =====')
@@ -623,10 +712,13 @@ def main():
             print(f"  {arm:>12}: {d.mean():+5.1f} ({lo:+.1f} to {hi:+.1f})   trees better/worse/equal "
                   f"{(d > 0).sum()}/{(d < 0).sum()}/{(d == 0).sum()}")
 
+    # PRIMARY METRIC (R51): fruit per hour by travel time, rules with their leaving variants
+    thr = throughput_report(heur, learned_curves)
+
     # save all curves for plotting / re-calibration
     out = os.path.join(RUN_DIR, f"eval_curves{_V}{_TAG}.json")
     with open(out, 'w') as fh:
-        json.dump({'budget_s': T, 'calibration': cal,
+        json.dump({'budget_s': T, 'calibration': cal, 'throughput': thr,
                    'curves': {**heur, **learned_curves}}, fh)
     print(f'curves saved to {out}')
     n_alerts = sum(1 for _ in open(HEALTH.alerts)) if os.path.exists(HEALTH.alerts) else 0

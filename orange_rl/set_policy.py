@@ -23,6 +23,13 @@ what the network learns is when and how far to depart from it. Only a starting p
 objective, reward, masks and the set of representable policies are unchanged (the network
 sees the same feature and can cancel the prior wherever another fruit is worth more).
 
+LEAVE ACTION (2026-11-05, ledger R51; average-reward objective): if the action space has
+n_slots + 1 actions, the last one is "leave this tree", scored from the pooled context alone:
+    Q(s, leave) = leave_head(context)
+It sees what is left on the tree (mean/max over the alive fruit) and the arm state, not any one
+slot, so the network stays permutation-equivariant over the fruit. No prior on it. With
+n_slots actions (all models before R51) the network is unchanged.
+
 Properties: works for any number of fruit (padding/masking only for batching); adding
 a per-fruit feature adds parameters once; every fruit in every transition trains the
 same weights; permuting the slots permutes the Q-values (no slot-index bias).
@@ -65,13 +72,18 @@ class SetQNetwork(QNetwork):
         assert self.prior_weight == 0.0 or self.prior_index is not None, "prior needs prior_index"
         self.global_dim = int(features_dim - self.n_slots * self.slot_features)
         assert self.global_dim >= 0, "obs smaller than n_slots * slot_features"
-        assert int(action_space.n) == self.n_slots, "one action per slot expected"
+        assert int(action_space.n) in (self.n_slots, self.n_slots + 1), \
+            "one action per slot expected (+ optionally LEAVE as the last action)"
+        self.has_leave = int(action_space.n) == self.n_slots + 1
 
         h = int(self.net_arch[0])
         self.phi = nn.Sequential(nn.Linear(self.slot_features, h), activation_fn(),
                                  nn.Linear(h, h), activation_fn())
         self.head = nn.Sequential(nn.Linear(h + 2 * h + self.global_dim, h), activation_fn(),
                                   nn.Linear(h, 1))
+        if self.has_leave:                       # Q(s, leave) from the pooled context only
+            self.leave_head = nn.Sequential(nn.Linear(2 * h + self.global_dim, h), activation_fn(),
+                                            nn.Linear(h, 1))
 
     def forward(self, obs):
         x = self.extract_features(obs, self.features_extractor)          # (B, D)
@@ -93,6 +105,8 @@ class SetQNetwork(QNetwork):
         q = self.head(th.cat([e, ctx_rep], dim=2)).squeeze(-1)           # (B, N)
         if self.prior_weight:                                            # fixed residual prior
             q = q - self.prior_weight * slots[:, :, self.prior_index]
+        if self.has_leave:
+            q = th.cat([q, self.leave_head(ctx)], dim=1)                 # (B, N+1)
         return q
 
     def _get_constructor_parameters(self) -> Dict[str, Any]:

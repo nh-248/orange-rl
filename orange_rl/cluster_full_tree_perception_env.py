@@ -219,17 +219,27 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
     def step(self, action):
         idx = int(action)
         obs, reward, terminated, truncated, info = super().step(action)
+        if info.get("outcome") == "leave":             # LEAVE (R51): the tree is over, no more looks
+            info["final_look"] = False
+            return obs, reward, terminated, truncated, self._percept_info(info)
         if 0 <= idx < len(self.oranges) and self.oranges[idx].get("missed"):
             self.oranges[idx]["resolved"] = True       # given up: estimate not good enough
         if self._observe():
             self._update_planning_scene()
+        dt0 = float(info.get("dt", 0.0))
         info["final_look"] = self._final_look_from_park(info)
+        if info["final_look"]:
+            reward -= self._time_cost(float(info["dt"]) - dt0)   # average reward: the move's time
         if info["final_look"] and self.TIME_BUDGET is not None and self._ep_time >= self.TIME_BUDGET:
             truncated = True                           # the park move used up the budget
         # the fruit map may have grown: refresh what the sequencer sees and may choose
         obs = self._get_observation()
         info["action_mask"] = self.action_masks().copy()
         terminated = self._hl_cleared()
+        return obs, reward, terminated, truncated, self._percept_info(info)
+
+    def _percept_info(self, info):
+        """The camera's counters after a decision (option log, evaluation)."""
         reach = [o for o in self.oranges if o.get("reachable_from_home", False)]
         info.update(known=self.percept["detected"], contacts=self.percept["contacts"],
                     carry_contacts=self.percept["carry_contacts"], misses=self.percept["misses"],
@@ -239,7 +249,7 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
                     brushed_then_picked=sum(1 for o in self.oranges
                                             if o.get("brushes", 0) > 0 and o["picked"]),
                     undetected_reachable=sum(1 for o in reach if o["unknown"] and not o["picked"]))
-        return obs, reward, terminated, truncated, info
+        return info
 
     def _final_look_from_park(self, info):
         """Fruit to fruit only: if nothing is selectable while the arm is still in the canopy
@@ -253,8 +263,7 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
         extra = float(self._escape_to_park(stat="final_look"))
         self._ep_time += extra
         dt = float(info.get("dt", 0.0)) + extra
-        info.update(dt=dt, ep_time=self._ep_time,
-                    discount=float(self.SMDP_GAMMA ** (dt / self.SMDP_T0)))
+        info.update(dt=dt, ep_time=self._ep_time, discount=self._transition_discount(dt))
         self._option_escape_dt = float(getattr(self, "_option_escape_dt", 0.0)) + extra
         if self._observe():
             self._update_planning_scene()

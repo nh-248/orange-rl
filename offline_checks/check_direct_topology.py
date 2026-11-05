@@ -74,7 +74,7 @@ show("hierarchical step: escape only after an option WITHOUT a pick, before the 
      "truncation test and the SMDP info (so its time is in the option's dt)",
      "if picked_after == picked_before:\n            escape_dt = self._escape_to_park()" in step
      and step.index("escape_dt = self._escape_to_park()") < i_esc
-     and i_esc < step.index("reward = self.PICK_REWARD") < step.index("self._out_of_time(dt)")
+     and i_esc < step.index("reward = self._option_reward(") < step.index("self._out_of_time(dt)")
      < step.index("**self._smdp_info(dt, tau)"))
 
 # ── trainer names / files / budget (separate processes: argv read at import) ──
@@ -98,7 +98,8 @@ tr = open(SRC + 'run_hier_experiments.py').read()
 main = tr.split("def main():")[1]
 show("trainer: refuses demos and training until the budget is calibrated (both topologies since "
      "env-v6); make_env sets the topology",
-     main.index("if TIME_BUDGET_S is None:") < main.index("if COLLECT_DEMOS:")
+     main.index("if DISCOUNTED and TIME_BUDGET_S is None:") < main.index("if COLLECT_DEMOS:")
+     and main.index("if missing:") < main.index("if COLLECT_DEMOS:")
      and "env.TOPOLOGY = 'direct' if DIRECT else 'basket'" in tr)
 ev = open(SRC + 'run_hier_eval_only.py').read()
 show("evaluator: own folder/files (_direct), SHARED census cache, topology in META only when direct, "

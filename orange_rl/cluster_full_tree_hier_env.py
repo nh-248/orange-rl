@@ -36,8 +36,14 @@ the arm moves or the scene changes, and capped. The observation exposes permanen
 current accessibility, blocker / unlock counts, last failure and retries left.
 All of it runs on _known_fruit() (perfect sensor now; perception overrides it).
 
+OBJECTIVE (2026-11-05, ledger R51): average reward = orchard throughput (fruit per hour), with a
+LEAVE action (index N_MAX_FRUIT, legal whenever a fruit is). Reward per transition
+PICK_REWARD * (picks - RHO * dt), no discount. The previous SMDP discount is kept as the
+"discounted" ablation. See the OBJECTIVE constants.
+
 NOTE: low-level code paths must call self._pose_masks() (the 13-dim pose mask);
-in this class self.action_masks() is the HIGH-level fruit mask.
+in this class self.action_masks() is the HIGH-level mask (fruit slots + LEAVE) and
+self.fruit_mask() the fruit slots alone.
 """
 import numpy as np
 import gymnasium as gym
@@ -89,10 +95,29 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
     # A fruit is abandoned (resolved) when either type reaches its cap.
     OUTCOMES  = ("plan_fail", "contact")
     CAPS      = {"plan_fail": 3, "contact": 2}
-    PICK_REWARD   = 10.0    # reward per fruit picked in an option, discounted by the
-                            # option's duration (see SMDP time discount below)
+    PICK_REWARD   = 10.0    # reward per fruit picked in an option
+
+    # ── OBJECTIVE (2026-11-05, user decision; ledger R51) ──
+    # "average_reward" (DEFAULT since env-v6): the learner maximises ORCHARD THROUGHPUT, fruit per
+    # hour = picks / (time on the tree + travel time tau to the next tree). Trees are independent,
+    # so (renewal-reward theorem) the long-run rate is maximised by maximising, on every tree,
+    #     PICK_REWARD * (picks - RHO * seconds on the tree)
+    # with RHO = the best achievable rate (fruit per SECOND, set by the runner; Dinkelbach: start
+    # at the best rule's rate, re-set to the learner's own rate and fine-tune once). Per transition
+    #     reward = PICK_REWARD * (picks in it - RHO * dt),   no discount (info["discount"] = 1).
+    # tau is paid once per tree whatever the policy does, so it does not appear in the reward; it
+    # enters through RHO only. The robot gets a LEAVE action (index N_MAX_FRUIT): it is legal
+    # whenever a fruit is, ends the episode (terminal), and costs its decision time plus, fruit to
+    # fruit, the move to the park pose (the arm is stowed before the platform moves). With
+    # RHO None (rule evaluations) the time cost is 0: rules never choose LEAVE.
+    # "discounted": the previous SMDP objective below (ablation only; positive-only rewards
+    # PICK_REWARD * gamma^(dt/T0)); LEAVE then pays 0.
+    OBJECTIVE    = "average_reward"
+    RHO          = None     # orchard rate rho in fruit per SECOND (None = no time cost)
+    LEAVE_ACTION = True     # action index N_MAX_FRUIT = "leave this tree"
 
     # ── SMDP TIME DISCOUNT (2026-10-02; replaces flat per-decision gamma) ──
+    # (OBJECTIVE "discounted" only since 2026-11-05)
     # Bellman target per option: R + gamma^(dt/T0) * max Q(s',.), dt = option duration
     # in SECONDS = sum of the primitive steps' info["dt"]. The time model itself
     # (SMDP_GAMMA, SMDP_T0, T_DECISION, REAL_TRAJ_SCALE, T_GRASP_RELEASE,
@@ -106,6 +131,8 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
     # so the best heuristic clears ~75-85% of reachable fruit within it (calibrated by
     # run_hier_eval_only.py). Hitting it TRUNCATES the episode (a time-out, so the TD
     # target still bootstraps -- the learner optimises discounted throughput).
+    # Under OBJECTIVE "average_reward" the robot decides when to leave, and TIME_BUDGET is only a
+    # SAFETY CAP (set well above any sensible dwell; still a bootstrapping time-out).
     TIME_BUDGET = None
 
     def __init__(self, n_oranges=5, cluster_radius=0.12, use_ik_mask=True,
@@ -124,8 +151,9 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
             low=-np.inf, high=np.inf,
             shape=(self.N_MAX_FRUIT * self.HL_FEATURES + self.GLOBAL_FEATURES,),
             dtype=np.float32)
-        self.action_space = gym.spaces.Discrete(self.N_MAX_FRUIT)
+        self.action_space = gym.spaces.Discrete(self.N_MAX_FRUIT + int(bool(self.LEAVE_ACTION)))
 
+        self._left_tree = False        # the LEAVE action was taken (episode over)
         self._hl_steps = 0
         self._ep_time = 0.0            # modelled real-robot seconds this episode
         self._pick_log = []            # (modelled time of pick completion, fruit index)
@@ -145,10 +173,44 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
         # leaving target_idx=None so the high level makes the first choice.
         _obs, info = ClusterFullTreeSeqBiasEnv.reset(self, seed=seed, options=options)
         self._hl_steps = 0
+        self._left_tree = False
         self._ep_time = 0.0            # modelled real-robot seconds elapsed this episode
         self._pick_log = []
         self._access_key, self._access_cache = None, None
         return self._get_observation(), info
+
+    # ── objective: reward and discount of one transition (see OBJECTIVE) ──
+    def _average_reward(self):
+        return self.OBJECTIVE == "average_reward"
+
+    def _time_cost(self, dt):
+        """Reward charged for dt seconds: PICK_REWARD * RHO * dt (average reward with RHO set),
+        else 0."""
+        if not self._average_reward() or self.RHO is None:
+            return 0.0
+        return self.PICK_REWARD * float(self.RHO) * float(dt)
+
+    def _transition_discount(self, dt):
+        """1 under the average-reward objective; gamma^(dt/T0) under the discounted one."""
+        if self._average_reward():
+            return 1.0
+        return float(self.SMDP_GAMMA ** (dt / self.SMDP_T0))
+
+    def _option_reward(self, n_picked, dt):
+        if self._average_reward():
+            return self.PICK_REWARD * n_picked - self._time_cost(dt)
+        # the pick lands at the END of the option -> discounted by the option duration
+        return self.PICK_REWARD * n_picked * self._transition_discount(dt)
+
+    def _is_leave(self, idx):
+        return bool(self.LEAVE_ACTION) and int(idx) == self.N_MAX_FRUIT
+
+    def _leave_tree(self):
+        """The LEAVE option: stow the arm at the park pose (fruit to fruit; with the basket the
+        arm is already there after a deposit) and end the episode. Returns its seconds."""
+        dt = float(self.T_DECISION) + float(self._escape_to_park(stat="leave"))
+        self._left_tree = True
+        return dt
 
     def _out_of_time(self, dt):
         """True if this transition reaches the per-tree time budget (if one is set)."""
@@ -223,7 +285,7 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
         self._ep_time += dt
         reach = [o for o in self.oranges if o.get("reachable_from_home", False)]
         return {"tau": max(tau, 1), "dt": dt,
-                "discount": float(self.SMDP_GAMMA ** (dt / self.SMDP_T0)),
+                "discount": self._transition_discount(dt),
                 "action_mask": self.action_masks().copy(),
                 "ep_time": self._ep_time,
                 # reachable fruit picked so far / reachable on this tree (training log)
@@ -301,8 +363,15 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
             return 1.0
         return float(np.clip(w / 0.5, 0.0, 1.0))
 
-    # ── HIGH-LEVEL action mask: which slots are selectable NOW ──
+    # ── HIGH-LEVEL action mask: which slots are selectable NOW (+ LEAVE) ──
     def action_masks(self):
+        """fruit_mask() plus, with LEAVE_ACTION, the LEAVE entry (index N_MAX_FRUIT): legal
+        whenever a fruit is. So "nothing legal" still means "the episode is over", and a rule
+        that only looks at fruit sees the same choices as before."""
+        m = self.fruit_mask()
+        return np.append(m, m.any()) if self.LEAVE_ACTION else m
+
+    def fruit_mask(self):
         """A slot i is legal iff its fruit is known, un-picked, not abandoned, AND
           - reachable (census: some workspace + IK + wood-clear approach exists;
             otherwise never selectable -- wood doesn't move, the base is fixed),
@@ -310,8 +379,10 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
             only by fruit becomes legal the moment its blockers are picked), and
           - if its last attempt failed (plan_fail/contact), the planning problem has
             changed since: arm moved OR any pick changed the scene.
-        If nothing is legal, the episode ends (_hl_cleared)."""
+        If nothing is legal, the episode ends (_hl_cleared). After LEAVE nothing is legal."""
         mask = np.zeros(self.N_MAX_FRUIT, dtype=bool)
+        if getattr(self, "_left_tree", False):
+            return mask
         acc = self._access()
         for i in self._known_fruit():
             o = self.oranges[i]
@@ -342,12 +413,19 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
         idx = int(action)
         self._option_primitives, self._option_escape_dt = [], 0.0   # option log (see below)
 
+        # LEAVE this tree (OBJECTIVE docs): legal whenever a fruit is; terminal.
+        if self._is_leave(idx) and self.action_masks()[idx]:
+            dt = self._leave_tree()
+            self._option_escape_dt = dt - float(self.T_DECISION)    # the stow move (option log)
+            return (self._get_observation(), -self._time_cost(dt), True, False,
+                    {"outcome": "leave", **self._smdp_info(dt, 0)})
+
         # Guard: illegal (masked) / empty slot -> no-op option, small penalty, continue.
         if idx >= len(self.oranges) or not self.action_masks()[idx]:
             terminated = self._hl_cleared()
             truncated = self._hl_steps >= self.HL_MAX_STEPS or self._out_of_time(self.T_DECISION)
-            return (self._get_observation(), -0.1, terminated, truncated,
-                    {"outcome": "illegal", **self._smdp_info(self.T_DECISION, 0)})
+            return (self._get_observation(), -0.1 - self._time_cost(self.T_DECISION), terminated,
+                    truncated, {"outcome": "illegal", **self._smdp_info(self.T_DECISION, 0)})
 
         # set the option's target and prime the low-level IK mask
         self.target_idx = idx
@@ -399,9 +477,9 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
             escape_dt = self._escape_to_park()    # TOPOLOGY "direct" only (else 0)
             dt += escape_dt
         self._option_escape_dt = float(escape_dt)  # for the option log
-        # the pick lands at the END of the option -> discount it by the option duration
-        reward = self.PICK_REWARD * (picked_after - picked_before) * \
-            float(self.SMDP_GAMMA ** (dt / self.SMDP_T0))
+        # average reward: picks minus RHO x the option's seconds; discounted: the pick lands at
+        # the END of the option -> discounted by its duration (see OBJECTIVE)
+        reward = self._option_reward(picked_after - picked_before, dt)
 
         # FAILURE BOOKKEEPING (non-geometric failures only; geometry is in _access).
         o = self.oranges[idx]

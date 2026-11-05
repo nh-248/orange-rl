@@ -32,7 +32,9 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-DEMO_KEYS = ("obs", "act", "rew", "next_obs", "terminated", "truncated", "disc", "mask", "next_mask")
+DEMO_KEYS = ("obs", "act", "rew", "next_obs", "terminated", "truncated", "disc", "mask", "next_mask",
+             "dt", "picked")    # dt (s) and fruit picked per decision: since R51 (2026-11-05), so
+                                # the rewards can be recomputed for any rho (recompute_rewards)
 
 
 # ── 1. demonstrations ────────────────────────────────────────────
@@ -40,6 +42,8 @@ def collect_demos(env, chooser, seeds, path, log=print):
     """chooser(env, mask) -> action. One episode per seed (env.reset(seed=s)); appends to the
     .npz at `path` after every tree, so an interrupted collection resumes where it stopped."""
     have = load_demos(path) if os.path.exists(path) else None
+    if have is not None and not all(k in have for k in DEMO_KEYS):
+        raise SystemExit(f"{path} was written before R51 (no dt / picked): collect into a new file")
     done_seeds = set(have["seed"].tolist()) if have is not None else set()
     rec = {k: (list(have[k]) if have is not None else []) for k in DEMO_KEYS + ("seed",)}
     for s in seeds:
@@ -57,7 +61,9 @@ def collect_demos(env, chooser, seeds, path, log=print):
             for k, v in (("obs", obs), ("act", a), ("rew", r), ("next_obs", nxt),
                          ("terminated", term), ("truncated", trunc),
                          ("disc", info.get("discount", np.nan)), ("mask", mask),
-                         ("next_mask", np.asarray(info["action_mask"], dtype=bool)), ("seed", s)):
+                         ("next_mask", np.asarray(info["action_mask"], dtype=bool)),
+                         ("dt", float(info.get("dt", np.nan))),
+                         ("picked", int(info.get("outcome") == "picked")), ("seed", s)):
                 rec[k].append(np.asarray(v).copy() if isinstance(v, np.ndarray) else v)
             obs, n, picks = nxt, n + 1, picks + r
             if term or trunc:
@@ -75,6 +81,18 @@ def collect_demos(env, chooser, seeds, path, log=print):
 def load_demos(path):
     d = np.load(path)
     return {k: d[k] for k in d.files}
+
+
+def recompute_rewards(demos, rho, pick_reward):
+    """Average-reward objective (R51): reward = pick_reward * (picked - rho * dt), discount 1,
+    from the stored dt and picks, so one demonstration file serves any rho (Dinkelbach steps).
+    rho in fruit per second. Returns a copy."""
+    d = dict(demos)
+    if "dt" not in d or "picked" not in d:
+        raise ValueError("demonstrations without dt / picked (before R51): collect them again")
+    d["rew"] = (pick_reward * (d["picked"].astype(np.float64) - float(rho) * d["dt"])).astype(np.float32)
+    d["disc"] = np.ones(len(d["act"]), dtype=np.float32)
+    return d
 
 
 # ── 2. pretraining ───────────────────────────────────────────────
@@ -117,10 +135,16 @@ def subset_rule_batch(model, demos, idx, rng, slot_features, dist_index):
     legal fruit hidden, mask, and the nearest-first label (min of the distance feature)."""
     obs = demos["obs"][idx].copy()
     mask = demos["mask"][idx].copy()
-    n_slots = mask.shape[1]
+    n_slots = int(getattr(model.q_net, "n_slots", mask.shape[1]))
+    # fruit ranking only (R51): the LEAVE action (index n_slots, if any) is not an option in the
+    # augmented examples, so they never say "a fruit beats leaving" beyond the real demonstrations
+    mask[:, n_slots:] = False
     labels = np.zeros(len(idx), dtype=np.int64)
     for j in range(len(idx)):
         legal = np.where(mask[j])[0]
+        if len(legal) == 0:              # cannot occur (LEAVE is legal iff a fruit is); kept safe:
+            mask[j, 0] = True            # a lone legal label gives a zero margin loss
+            continue
         keep = legal[rng.random(len(legal)) < 0.5]
         if len(keep) == 0:
             keep = legal[[rng.integers(len(legal))]]

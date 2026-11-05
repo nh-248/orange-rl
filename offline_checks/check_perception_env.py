@@ -227,7 +227,7 @@ ClusterFullTreeHierEnv.step = real_step
 show(f"after the option the env looks again: fruit map {len(known)} -> {info['known']}",
      info["known"] > len(known))
 show("the mask and the observation returned are the REFRESHED ones (newly detected fruit appear)",
-     info["action_mask"].shape == (20,) and obs.shape == (289,) and np.any(obs != 0.0)
+     info["action_mask"].shape == (s.N_MAX_FRUIT + int(s.LEAVE_ACTION),) and obs.shape == (289,) and np.any(obs != 0.0)
      and np.array_equal(info["action_mask"], s.action_masks()))
 show("'terminated' is recomputed after the look (the parent said True; fruit are selectable now)",
      term == (not s.action_masks().any()) and (info["action_mask"].any() == (not term)))

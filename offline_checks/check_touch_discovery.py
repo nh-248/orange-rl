@@ -213,7 +213,8 @@ show(f"real sampled tree: stems stored, 1-5 cm ({min(o['stem'] for o in e3.orang
 import inspect
 src = inspect.getsource(PEnv.step)
 show("step() reports touch_discovered, brushes, brushed fruit and brushed-then-picked in info",
-     all(k in src for k in ("touch_discovered=", "brushes=", "brushed_fruit=", "brushed_then_picked=")))
+     all(k in src + inspect.getsource(PEnv._percept_info)
+         for k in ("touch_discovered=", "brushes=", "brushed_fruit=", "brushed_then_picked=")))
 show("discovery happens inside the motion, before step()'s post-option look and final look",
      "_discover_by_touch" in inspect.getsource(PEnv._execute_approach)
      and "_discover_by_touch" in inspect.getsource(PEnv._after_pick)

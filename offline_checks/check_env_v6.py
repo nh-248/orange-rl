@@ -71,8 +71,11 @@ t0 = run(tr % (['--direct', '--imitation', '--free-finetune'],)).stdout.split()[
 show(f"trainer names carry v9 (= env-v6) and the budget is not set yet ({t0})",
      t0 == ['hier_v9ifd', 'demos_nearest_v9d.npz', 'None'])
 main = open(SRC + 'run_hier_experiments.py').read().split('def main():')[1]
-show("trainer refuses demos and training until the env-v6 budget is set (both topologies)",
-     'if TIME_BUDGET_S is None:' in main and main.index('if TIME_BUDGET_S is None:') < main.index('if COLLECT_DEMOS:'))
+show("trainer refuses demos and training until the env-v6 settings are set (both topologies): the budget "
+     "(--discounted ablation) or rho / safety cap / demo leaving rule (average reward, R51)",
+     'if DISCOUNTED and TIME_BUDGET_S is None:' in main and 'if not DISCOUNTED:' in main
+     and max(main.index('if DISCOUNTED and TIME_BUDGET_S is None:'), main.index('if missing:'))
+     < main.index('if COLLECT_DEMOS:'))
 show("option logs live under option_logs/v6/", "f'v{env.ENV_VERSION}/' + condition_name(" in open(SRC + 'run_hier_experiments.py').read())
 
 # the trees themselves: offline sample at 65 mm (same generator, new geometry)

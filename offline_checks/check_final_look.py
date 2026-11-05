@@ -22,6 +22,7 @@ def env(topology, at_park=False, reveal=True, budget=None):
     """A perception env whose last option picked fruit 0 and left fruit 1 hidden behind the arm."""
     e = object.__new__(PEnv)
     e.TOPOLOGY, e.TIME_BUDGET = topology, budget
+    e.OBJECTIVE = 'discounted'   # discount tested here; average reward: check_average_reward.py
     e._deposit_joints = PARK.copy()
     e._joint_positions = (PARK if at_park else CANOPY).copy()
     e.oranges = [dict(picked=True, unknown=False, resolved=True, reachable_from_home=True),
