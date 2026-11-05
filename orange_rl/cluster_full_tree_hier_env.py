@@ -115,6 +115,13 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
     OBJECTIVE    = "average_reward"
     RHO          = None     # orchard rate rho in fruit per SECOND (None = no time cost)
     LEAVE_ACTION = True     # action index N_MAX_FRUIT = "leave this tree"
+    # END-OF-TREE STOW (2026-11-05, ledger R52): the platform cannot drive with the arm in the
+    # canopy, so under fruit to fruit EVERY tree ends with the arm moved to park: on LEAVE (above)
+    # and also when nothing is selectable any more, for rules and learner alike (before, a tree
+    # that ran out of choices ended with the arm wherever it was; the learner's LEAVE paid the
+    # move, the rules did not). Basket: the arm is parked after every deposit (no move).
+    END_STOW = True
+    _END_STOW_IN_STEP = True    # the perception env stows after its final look instead
 
     # ── SMDP TIME DISCOUNT (2026-10-02; replaces flat per-decision gamma) ──
     # (OBJECTIVE "discounted" only since 2026-11-05)
@@ -174,6 +181,7 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
         _obs, info = ClusterFullTreeSeqBiasEnv.reset(self, seed=seed, options=options)
         self._hl_steps = 0
         self._left_tree = False
+        self._park_moves = []          # moves to park this tree (start posture, seconds; R52)
         self._ep_time = 0.0            # modelled real-robot seconds elapsed this episode
         self._pick_log = []
         self._access_key, self._access_cache = None, None
@@ -204,6 +212,20 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
 
     def _is_leave(self, idx):
         return bool(self.LEAVE_ACTION) and int(idx) == self.N_MAX_FRUIT
+
+    def _stow_at_end(self, info):
+        """END_STOW (R52): fruit to fruit, the tree is over and the arm is not parked -> move it
+        to park. The seconds go into this transition (dt, ep_time, discount) and the option log's
+        escape time, as for the final look; pick times are unchanged. Returns the seconds."""
+        if not self.END_STOW or self.TOPOLOGY != "direct" or self._at_park():
+            return 0.0
+        extra = float(self._escape_to_park(stat="end_stow"))
+        self._ep_time += extra
+        dt = float(info.get("dt", 0.0)) + extra
+        info.update(dt=dt, ep_time=self._ep_time, discount=self._transition_discount(dt),
+                    end_stow_s=extra)
+        self._option_escape_dt = float(getattr(self, "_option_escape_dt", 0.0)) + extra
+        return extra
 
     def _leave_tree(self):
         """The LEAVE option: stow the arm at the park pose (fruit to fruit; with the basket the
@@ -516,6 +538,8 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
                 "retry_picks": sum(1 for q in self.oranges
                                    if q["picked"] and q.get("was_deferred")),
                 **self._smdp_info(dt, tau)}
+        if terminated and self._END_STOW_IN_STEP:     # the tree is over: stow the arm (R52)
+            reward -= self._time_cost(self._stow_at_end(info))
         return self._get_observation(), reward, terminated, truncated, info
 
     def _hl_cleared(self):

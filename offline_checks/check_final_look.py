@@ -112,8 +112,10 @@ try:
     # 7. switch off -> previous behaviour
     e = env("direct"); e.FINAL_LOOK_FROM_PARK = False
     obs, r, term, trunc, info = e.step(0)
-    show("FINAL_LOOK_FROM_PARK = False: previous behaviour (no move, episode ends)",
-         not info["final_look"] and not e.moves and term)
+    show("FINAL_LOOK_FROM_PARK = False: no final look, the episode ends, and the arm is still stowed "
+         "at park once (END_STOW, R52: no look after it)",
+         not info["final_look"] and term and len(e.moves) == 1 and e.looks == [False]
+         and e.spawn_stats.get("end_stow_ok") == 1)
     show("default: FINAL_LOOK_FROM_PARK is on", PEnv.FINAL_LOOK_FROM_PARK is True)
 finally:
     ClusterFullTreeHierEnv.step = real_step

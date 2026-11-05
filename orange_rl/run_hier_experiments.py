@@ -361,14 +361,42 @@ def _n_fresh(env, legal):
     return sum(1 for i in legal if i < len(fruit) and not sum((fruit[i].get("n_fail") or {}).values()))
 
 
+# ── LEAVING RULES (R52): a rule decides WHICH fruit; a leaving rule decides WHEN to stop. ──
+# Applied at decision points only (an option is never cut short), exactly as the learner's LEAVE:
+#   cap       leave at the first decision at or after dwell T seconds (T chosen beforehand)
+#   no_fresh  leave once every selectable fruit has already failed at least once
+# The same rules are read off the no-limit records offline (throughput.py, same decision points);
+# online arms (run_hier_eval_only.py --leave-arms) validate that offline reading.
+LEAVE_RULES = ("cap", "no_fresh")
+
+
+def _leave_now(env, mask, rule, T=None):
+    """True if leaving rule `rule` says LEAVE at this decision."""
+    u = env.unwrapped
+    legal = _legal_fruit(env, mask)
+    if not len(legal) or not getattr(u, "LEAVE_ACTION", False):
+        return False
+    if rule == "cap":
+        return float(getattr(u, "_ep_time", 0.0)) >= float(T)
+    if rule == "no_fresh":
+        return _n_fresh(env, legal) == 0
+    raise ValueError(rule)
+
+
+def with_leave(chooser, rule, T=None):
+    """chooser(env, mask) -> fruit, wrapped with a leaving rule: returns the LEAVE index
+    (N_MAX_FRUIT) when the rule says so, else the rule's fruit."""
+    def choose(env, mask):
+        if _leave_now(env, mask, rule, T):
+            return int(env.unwrapped.N_MAX_FRUIT)
+        return chooser(env, mask)
+    return choose
+
+
 def _nearest_leave_no_fresh(env, mask):
     """Demonstrator with a leaving rule (R51, DEMO_LEAVE_RULE 'no_fresh'): nearest-first, but
     LEAVE once every selectable fruit has failed at least once."""
-    legal = _legal_fruit(env, mask)
-    u = env.unwrapped
-    if len(legal) and _n_fresh(env, legal) == 0 and u.LEAVE_ACTION:
-        return int(u.N_MAX_FRUIT)
-    return _nearest_first(env, mask)
+    return with_leave(_nearest_first, "no_fresh")(env, mask)
 
 
 def _nearest_first(env, mask):
@@ -548,6 +576,7 @@ def evaluate(env, n_episodes, chooser, first=0):
         done = False
         taus, outcomes = [], []
         dec_t, dec_legal, dec_fresh = [], [], []   # per decision (R51): leaving rules read offline
+        dec_q = []                                 # arm posture per decision (R52): stow estimate
         while not done:
             mask = u.action_masks()
             if not np.any(mask):
@@ -556,6 +585,8 @@ def evaluate(env, n_episodes, chooser, first=0):
             dec_t.append(float(getattr(u, "_ep_time", 0.0)))
             dec_legal.append(int(len(legal)))
             dec_fresh.append(int(_n_fresh(env, legal)))
+            q = getattr(u, "_joint_positions", None)
+            dec_q.append([round(float(v), 4) for v in q] if q is not None else None)
             action = chooser(env, obs, mask)
             obs, _r, term, trunc, _info = env.step(action)
             taus.append(int(_info.get("tau", 1)))
@@ -579,7 +610,12 @@ def evaluate(env, n_episodes, chooser, first=0):
             # R51: decision log (time, selectable fruit, of those never failed) and whether the
             # policy LEFT the tree (vs nothing selectable / safety cap)
             dec_t=dec_t, dec_legal=dec_legal, dec_fresh=dec_fresh,
-            left=int("leave" in outcomes)))
+            left=int("leave" in outcomes),
+            # R52: postures + this tree's moves to park (start posture, seconds) -> stow-time fit
+            dec_q=dec_q, park_moves=list(getattr(u, "_park_moves", None) or []),
+            park_q=([round(float(v), 4) for v in u._deposit_joints]
+                    if getattr(u, "_deposit_joints", None) is not None else None),
+            topology=str(getattr(u, "TOPOLOGY", "basket"))))
         # HEALTH of this tree (2026-10-18, after the lateral bug): what the env counted during
         # it (failed plans by MoveIt code, start-state rejections and retries, failed carries,
         # layout rejections) and whether the tree fell back to the flat cluster

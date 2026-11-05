@@ -802,11 +802,18 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         if self.TOPOLOGY != "direct" or getattr(self, "_deposit_joints", None) is None \
                 or self._at_park():
             return 0.0
+        q0 = [float(v) for v in np.asarray(self._joint_positions, dtype=float)]
         ok, plan_s, traj_s = self._move_to_joints(self._deposit_joints, vel=self.DEPOSIT_VEL)
         self._spawn_stat(f"{stat}_ok" if ok else f"{stat}_failed")
         if not ok:
             self._node.get_logger().warn(f'[direct] {stat}: move to the park pose failed -> arm stays')
-        return float(plan_s) + float(traj_s) * float(self.DEPOSIT_VEL) / self.REAL_VEL_SCALE
+        sec = float(plan_s) + float(traj_s) * float(self.DEPOSIT_VEL) / self.REAL_VEL_SCALE
+        # every move to park of this tree, with its start posture and modelled seconds (R52): the
+        # evaluation fits stow time vs posture from them, to charge the rules' offline early leaves
+        moves = getattr(self, "_park_moves", None)
+        if moves is not None:
+            moves.append(dict(q=q0, s=sec, ok=bool(ok), stat=str(stat)))
+        return sec
 
     # ── primitive step + SMDP time model ──
     def step(self, action):

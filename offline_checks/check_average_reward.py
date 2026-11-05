@@ -2,7 +2,7 @@
 ledger R51). Primary metric = orchard throughput (fruit per hour); the high level gets a "leave
 this tree" action, reward PICK_REWARD * (picks - RHO * dt), no discount. Rules never leave; their
 leaving variants are read off their records (throughput.py). Simulator stubbed."""
-import sys, types
+import sys, types, inspect
 sys.path.insert(0, '/home/eue/agri_ws/src/orange_rl')
 import numpy as np
 import torch as th
@@ -70,6 +70,28 @@ show("direct LEAVE: the stow move to park is made (counted as leave_*, not escap
      e.moves == ["leave"] and np.isclose(info["dt"], H.T_DECISION + 3.0)
      and np.isclose(r, -10 * RHO * (H.T_DECISION + 3.0)) and np.isclose(e._option_escape_dt, 3.0))
 
+# ── 4b. END-OF-TREE STOW (R52): every direct tree ends with the arm at park ──
+def stow_env(topology, at_park=False):
+    e = env(topology)
+    e._at_park = lambda: at_park
+    e._option_escape_dt = 0.0
+    return e
+e = stow_env("direct"); info = dict(dt=20.0)
+x = e._stow_at_end(info)
+show("direct, tree over, arm in the canopy: moved to park (end_stow), seconds added to dt / ep_time",
+     x == 3.0 and e.moves == ["end_stow"] and info["dt"] == 23.0 and info["end_stow_s"] == 3.0
+     and np.isclose(e._ep_time, 103.0) and info["discount"] == 1.0)
+show("no move when already parked, under basket, or with END_STOW off",
+     stow_env("direct", at_park=True)._stow_at_end({}) == 0.0 and stow_env("basket")._stow_at_end({}) == 0.0
+     and (lambda q: (setattr(q, "END_STOW", False), q._stow_at_end({}))[1])(stow_env("direct")) == 0.0)
+src_h = inspect.getsource(H.step)
+show("hier step: when the tree is over (terminated), stow and charge its time in the reward",
+     "if terminated and self._END_STOW_IN_STEP:" in src_h
+     and "reward -= self._time_cost(self._stow_at_end(info))" in src_h)
+show("perception env stows after its post-option look and final look instead (not inside the hier step)",
+     PEnv._END_STOW_IN_STEP is False and H._END_STOW_IN_STEP is True
+     and "self._stow_at_end(info)" in inspect.getsource(PEnv.step))
+
 # ── 5. LEAVE when not legal -> the usual illegal no-op ──
 e = env(fruit=(False,))
 obs, r, term, trunc, info = e.step(N)
@@ -87,7 +109,6 @@ e = env(objective="discounted")
 show("discounted ablation: 10 * picks * gamma^(dt/T0), discount gamma^(dt/T0), LEAVE pays 0",
      np.isclose(e._option_reward(1, 36.0), 10 * 0.95 ** 3.6) and np.isclose(e._transition_discount(36.0), 0.95 ** 3.6)
      and e._time_cost(36.0) == 0.0)
-import inspect
 src = inspect.getsource(H.step)
 show("the option's reward uses _option_reward (after the escape time is added to dt)",
      "reward = self._option_reward(picked_after - picked_before, dt)" in src
@@ -126,6 +147,11 @@ try:
          f"(9 - 10*RHO*{move_s:.1f}) and the discount stays 1",
          info["final_look"] and np.isclose(r, 9.0 - 10 * RHO * move_s) and info["discount"] == 1.0
          and np.isclose(info["dt"], 20.0 + move_s))
+    p = penv(); p.FINAL_LOOK_FROM_PARK = False
+    obs, r, term, trunc, info = p.step(0)
+    show(f"final look off, tree over, arm in the canopy: the END stow is made and charged "
+         f"(9 - 10*RHO*{move_s:.1f}), counted as end_stow", term and info.get("end_stow_s") == move_s
+         and np.isclose(r, 9.0 - 10 * RHO * move_s) and p.spawn_stats.get("end_stow_ok") == 1)
 finally:
     H.step = real_step
 
@@ -200,26 +226,72 @@ show("no_fresh demonstrator: nearest while a never-failed fruit is selectable", 
 u.oranges[1]["n_fail"] = {"plan_fail": 1}; u.oranges[2]["n_fail"] = {"contact": 1}
 show("... and LEAVE once every selectable fruit has failed before", rh._nearest_leave_no_fresh(re, m) == N)
 
-# ── 12. throughput metric ──
+# ── 12. throughput metric (leaves at decision points, R52) ──
+PARK6 = [0.0] * 6
 c1 = dict(all_times=[20.0, 50.0, 90.0], reach_times=[20.0, 50.0, 90.0], n_reach=4, ep_time=150.0,
-          dec_t=[0.0, 20.0, 50.0, 90.0, 120.0], dec_legal=[3, 2, 2, 1, 1], dec_fresh=[3, 2, 1, 0, 0])
+          dec_t=[0.0, 20.0, 50.0, 90.0, 120.0], dec_legal=[3, 2, 2, 1, 1], dec_fresh=[3, 2, 1, 0, 0],
+          dec_q=[PARK6, [1.0] + [0] * 5, [0.5] + [0] * 5, [1.0] + [0] * 5, PARK6], park_q=PARK6,
+          park_moves=[dict(q=[x] + [0] * 5, s=2.0 + 2.0 * x, ok=True, stat=st_)        # s = 2 + 2 x
+                      for x, st_ in ((1.0, "escape"), (0.5, "end_stow"), (0.25, "escape"),
+                                     (0.75, "leave"), (1.5, "final_look"))]
+                     + [dict(q=[3.0] + [0] * 5, s=99.0, ok=False, stat="escape")])  # failed: ignored
 c2 = dict(all_times=[30.0], reach_times=[30.0], n_reach=1, ep_time=40.0,
-          dec_t=[0.0], dec_legal=[1], dec_fresh=[1])
+          dec_t=[0.0], dec_legal=[1], dec_fresh=[1], dec_q=[PARK6], park_q=PARK6, park_moves=[])
 cv = [c1, c2]
 show("until_done: 3600 * 4 picks / (150 + 40 + 2*30) s at tau 30", np.isclose(tp.fph(cv, "until_done", 30), 3600 * 4 / 250))
-show("oracle: leave at the last pick (90, 30 s)", np.isclose(tp.fph(cv, "oracle", 30), 3600 * 4 / (90 + 30 + 60)))
-show("no_fresh: tree 1 leaves at 90 s (first decision with no never-failed fruit), 3 picks",
+show("oracle: leave at the decision right after the last pick (90 s; tree 2 ended at its last pick: 40 s)",
+     np.isclose(tp.fph(cv, "oracle", 30), 3600 * 4 / (90 + 40 + 60)))
+show("no_fresh: tree 1 leaves at its decision at 90 s (no never-failed fruit), 3 picks",
      tp.tree_outcome(c1, "no_fresh")[:2] == (3, 90.0))
-show("cap 60 s: picks by 60 s, time min(60, end)", np.isclose(tp.fph(cv, "cap", 0, 60.0), 3600 * 3 / (60 + 40)))
-brute = max(np.arange(0, 151, 0.5), key=lambda T: tp.fph(cv, "cap", 30, T))
-show(f"best_cap T* = {tp.best_cap(cv, 30)} s matches a brute-force grid ({brute} s)",
-     np.isclose(tp.fph(cv, "cap", 30, tp.best_cap(cv, 30)), tp.fph(cv, "cap", 30, brute)))
-show("clearance per reachable at the operating point (cap 60 s: 2/4 and 1/1)",
-     np.isclose(tp.clearance(cv, "cap", 60.0), (0.5 + 1.0) / 2))
-d0, lo, hi = tp.paired_bootstrap(cv, "until_done", cv, "until_done", 30, n=200)
-show("paired bootstrap of a policy against itself = 0 (0 to 0)", d0 == 0 and lo == 0 and hi == 0)
+show("cap 60 s: leave at the FIRST DECISION at or after 60 s (90 s; an option is never cut short), "
+     "tree 2 never reaches 60 s",
+     tp.tree_outcome(c1, "cap", 60.0)[:2] == (3, 90.0) and np.isclose(tp.fph(cv, "cap", 0, 60.0), 3600 * 4 / (90 + 40)))
+old = {k: v for k, v in c1.items() if not k.startswith("dec_")}
+show("records without the decision log (env-v5): the cap leaves exactly at T (previous reading)",
+     tp.tree_outcome(old, "cap", 60.0)[:2] == (2, 60.0))
+st = tp.fit_stow(cv)
+show(f"stow model fitted to the measured successful park moves: {st} (4 s at 1 rad, 3 s at 0.5 rad)",
+     np.isclose(st(([1.0] + [0] * 5), PARK6), 4.0) and np.isclose(st(([0.5] + [0] * 5), PARK6), 3.0) and st.n == 5)
+show("an early leave in the canopy pays the stow (tree 1, no_fresh at 90 s: +4 s); parked = 0",
+     tp.tree_outcome(c1, "no_fresh", stow=st)[1] == 94.0 and st(PARK6, PARK6) == 0.0)
+show("until_done is never charged again (the simulator already stowed the arm, END_STOW)",
+     tp.tree_outcome(c1, "until_done", stow=st)[1] == 150.0)
+show("basket / pre-R52 records: no park moves -> no stow model -> charge 0",
+     tp.fit_stow([c2]) is None and tp.tree_outcome(c1, "no_fresh", stow=None)[1] == 90.0)
+cands, P, S, R = tp.cap_table(cv, st)
+brute = max(cands, key=lambda T: tp.fph(cv, "cap", 30, T, st))
+show(f"best cap T* = {tp.best_cap(cv, 30, st)} s matches a brute force over the decision times ({brute} s)",
+     np.isclose(tp.fph(cv, "cap", 30, tp.best_cap(cv, 30, st), st), tp.fph(cv, "cap", 30, brute, st)))
+show("clearance per reachable at the operating point (cap 60 s: 3/4 and 1/1)",
+     np.isclose(tp.clearance(cv, "cap", 60.0), (0.75 + 1.0) / 2))
+# matched tuning: cap_nominal keeps the T* chosen at the nominal tau; best_cap re-chooses it
+an, ab = tp.Arm(cv, "cap_nominal", st), tp.Arm(cv, "best_cap", st)
+Tn = an.curve([0.0, 30.0, 180.0])[2]
+Tb = ab.curve([0.0, 30.0, 180.0])[2]
+show(f"cap_nominal: one T* at every tau ({Tn.tolist()}) = best_cap's T* at {tp.NOMINAL_TAU:.0f} s ({Tb[1]})",
+     len(set(Tn.tolist())) == 1 and Tn[0] == Tb[1])
+show("best_cap >= cap_nominal at every tau (it is re-tuned: the reference, not the comparison)",
+     bool(np.all(ab.curve(tp.TAU_SWEEP)[0] >= an.curve(tp.TAU_SWEEP)[0] - 1e-9)))
+show("the sweep is analytic in tau: until_done = 3600 P / (S + m tau) on the whole 0-180 s grid",
+     np.allclose(tp.Arm(cv, "until_done").curve(tp.TAU_SWEEP)[0], 3600 * 4 / (190 + 2 * tp.TAU_SWEEP)))
+d0, lo, hi = tp.paired_bootstrap(tp.Arm(cv, "until_done"), tp.Arm(cv, "until_done"), [30.0], n=200)
+show("paired bootstrap of a policy against itself = 0 (0 to 0)", d0[0] == 0 and lo[0] == 0 and hi[0] == 0)
+taus = np.arange(0, 7.0)
+cx = tp.crossovers(taus, np.array([3, 2, 1, -1, -2, -3, -4.0]), np.array([1, 1, -1, -2, -3, -4, -5.0]),
+                   np.array([5, 4, 3, 1, -1, -1, -2.0]))
+show(f"crossovers: sign change at 2.5, A above for 0-1, below for 4-6 ({cx})",
+     cx["sign_changes"] == [2.5] and cx["above"] == [(0.0, 1.0)] and cx["below"] == [(4.0, 6.0)])
 show("records without the decision log are detected (no_fresh then skipped)",
-     tp.has_decisions(cv) and not tp.has_decisions([dict(c2, dec_t=None) if False else {k: v for k, v in c2.items() if k != "dec_t"}]))
+     tp.has_decisions(cv) and not tp.has_decisions([old]))
+
+# ── 12b. online leaving rules (run_hier_experiments.with_leave) ──
+u.oranges[1]["n_fail"], u.oranges[2]["n_fail"] = {}, {}
+u._ep_time = 50.0
+show("with_leave(cap, T=60): before 60 s -> the rule's fruit", rh.with_leave(rh._nearest_first, "cap", 60.0)(re, m) == 1)
+u._ep_time = 60.0
+show("... at/after 60 s -> LEAVE (at a decision point)", rh.with_leave(rh._nearest_first, "cap", 60.0)(re, m) == N)
+m0 = np.zeros(N + 1, bool)
+show("never LEAVE when nothing is selectable", not rh._leave_now(re, m0, "cap", 0.0))
 
 # ── 13. evaluate() writes the decision log and whether the policy left ──
 class U2:

@@ -73,7 +73,7 @@ from orange_rl.run_hier_experiments import (
     make_env, load_low_level, LOW_LEVEL_CKPT, EVAL_EPISODES, LAMBDA_EVAL, OUT_DIR,
     SEEDS, MODEL_PREFIX, SMOKE, TIME_BUDGET_S, BUDGET_TARGET, PERCEPTION, TOUCH,
     clearance_at, calibrate_budget, DIRECT, _tsp_first,
-    DISCOUNTED, TIME_CAP_S, NOMINAL_TAU_S,
+    DISCOUNTED, TIME_CAP_S, NOMINAL_TAU_S, with_leave,
 )
 from orange_rl import throughput as TP
 # NOTE: run with --smoke to evaluate the smoke model on 3 episodes per arm (the
@@ -464,64 +464,110 @@ def _compatible(model, env, ckpt):
     return True
 
 
-def throughput_report(rules, learned_curves):
-    """PRIMARY METRIC (R51): fruit per hour by travel time tau, with clearance per reachable at
-    the same operating point; and the trainer's settings read from the rules. Returns a dict
-    (saved with the curves)."""
-    out = dict(tau_grid=list(TP.TAU_GRID), nominal_tau=NOMINAL_TAU_S, rows={})
-    print(f'\n===== THROUGHPUT: fruit per hour (primary metric, R51) | clearance per reachable at '
+def throughput_report(rules, learned_curves, leave_arms=None):
+    """PRIMARY METRIC (R51, R52): fruit per hour by travel time tau, clearance per reachable at
+    the same operating point; rules with their leaving variants (throughput.py), learned models as
+    run. Headline comparisons use MATCHED TUNING (cap_nominal: the rules' dwell cap chosen once at
+    NOMINAL_TAU, like the learner). Sweeps tau 0-180 s against nearest-first and reports where a
+    ranking flips. Also the trainer's settings, and the online-vs-offline check of the leaving
+    rules (--leave-arms). Returns a dict (saved with the curves)."""
+    out = dict(tau_grid=list(TP.TAU_GRID), nominal_tau=NOMINAL_TAU_S, rows={}, sweeps={})
+    stow = TP.fit_stow([c for cv in list(rules.values()) + list(learned_curves.values()) for c in cv])
+    out['stow_model'] = None if stow is None else dict(a=stow.a, b=stow.b, n=stow.n)
+    print(f'\n===== THROUGHPUT: fruit per hour (primary metric, R51/R52) | clearance per reachable at '
           f'that operating point =====')
-    print('  rules: until_done = stay until nothing is selectable; best_cap = leave at the dwell T* '
-          'that maximises fruit/h (IN-SAMPLE on these trees: optimistic, choose T* on validation '
-          'trees for the final table); no_fresh = leave once every selectable fruit has failed; '
-          'oracle = leave at the last pick (bound, not a policy). learned = as run.')
-    print(f"  {'arm':>12} {'rule':>10} " + " ".join(f"{'tau ' + str(int(t)) + ' s':>17}" for t in TP.TAU_GRID))
+    print('  leaving rules (decision points only, like the learner): until_done = stay until nothing is '
+          'selectable; cap_nominal = leave at the first decision after the dwell T* chosen ONCE at '
+          f'tau {NOMINAL_TAU_S:.0f} s (matched with the learner: HEADLINE); best_cap = T* re-chosen at every '
+          'tau (reference only); no_fresh = leave once every selectable fruit has failed; oracle = leave '
+          'right after the last pick (bound). T* is IN-SAMPLE on these trees (choose it on validation '
+          'trees for the final tables). learned = as run.')
+    print(f'  early leaves are charged the move to park: {stow if stow is not None else "no measured park moves (basket, or records before R52): charge 0"}')
+    print(f"  {'arm':>12} {'rule':>11} " + " ".join(f"{'tau ' + str(int(t)) + ' s':>17}" for t in TP.TAU_GRID))
+    arms = {}
     def line(arm, curves, rule):
-        cells, rec = [], {}
-        for tau in TP.TAU_GRID:
-            f, c, T, _ins = TP.score(curves, rule, tau)
-            rec[str(int(tau))] = dict(fph=f, clearance=c, T=T)
-            cells.append(f"{f:6.1f} | {100 * c:4.0f}%" + (f" T{T:.0f}" if T is not None else "     "))
-        out['rows'][f'{arm}:{rule}'] = rec
-        print(f"  {arm:>12} {rule:>10} " + " ".join(f"{x:>17}" for x in cells))
+        a = TP.Arm(curves, rule, stow)
+        arms[(arm, rule)] = a
+        f, c, T = a.curve(TP.TAU_GRID)
+        out['rows'][f'{arm}:{rule}'] = {str(int(t)): dict(fph=float(f[i]), clearance=float(c[i]),
+                                                          T=None if T is None else float(T[i]))
+                                        for i, t in enumerate(TP.TAU_GRID)}
+        cells = [f"{f[i]:6.1f} | {100 * c[i]:4.0f}%" + (f" T{T[i]:.0f}" if T is not None and np.isfinite(T[i])
+                                                     else (" T- " if T is not None else "     "))
+                 for i in range(len(TP.TAU_GRID))]
+        print(f"  {arm:>12} {rule:>11} " + " ".join(f"{x:>17}" for x in cells))
     dec = {a: TP.has_decisions(cv) for a, cv in rules.items()}
     for arm, curves in rules.items():
         for rule in TP.RULES:
             if rule == 'no_fresh' and not dec[arm]:
                 continue
             line(arm, curves, rule)
+    for arm, curves in (leave_arms or {}).items():         # online leaving rules, as run
+        line(arm, curves, 'until_done')
     for arm, curves in learned_curves.items():
         line(arm, curves, 'until_done')
     if any(not v for v in dec.values()):
         print('  (no_fresh missing for arms whose records predate the decision log, R51)')
     tau = NOMINAL_TAU_S
-    cands = {a: cv for a, cv in rules.items() if a not in FLOOR_ARMS}
-    if 'nearest' in rules:
-        near = rules['nearest']
-        print(f'\n  paired difference in fruit per hour at tau {tau:.0f} s (95% bootstrap over trees, '
-              f'best_cap re-chosen per resample):')
-        for arm, curves in learned_curves.items():
-            if len(curves) == len(near):
-                d, lo, hi = TP.paired_bootstrap(curves, 'until_done', near, 'best_cap', tau)
-                print(f'  {arm:>12} - nearest(best_cap): {d:+6.1f} ({lo:+.1f} to {hi:+.1f})')
-        # ---- the trainer's settings (set them BEFORE demonstrations / training) ----
-        rho = max(TP.score(cv, 'best_cap', tau)[0] for cv in cands.values())
-        best = max(cands, key=lambda a: TP.score(cands[a], 'best_cap', tau)[0])
-        cap = 2.0 * max(float(c['ep_time']) for c in near)
-        sfx = '_DIRECT' if DIRECT else ''
-        print(f'\n===== SETTINGS FOR THE AVERAGE-REWARD TRAINER (R51; from the rules only) =====')
-        print(f'  RHO_FRUIT_PER_H{sfx} = {rho:.1f}   (best rule {best}, best_cap, tau {tau:.0f} s)')
-        print(f'  TIME_CAP_S{sfx} = {cap:.0f}   (2 x nearest-first\'s longest episode)')
-        rule = None
-        if dec['nearest']:
-            d, lo, hi = TP.paired_bootstrap(near, 'no_fresh', near, 'until_done', tau)
-            rule = 'no_fresh' if lo > 0 else 'never'
-            print(f"  DEMO_LEAVE_RULE{sfx} = '{rule}'   (nearest no_fresh - until_done: {d:+.1f} /h, "
-                  f"95% {lo:+.1f} to {hi:+.1f}; pre-set rule: no_fresh only if the interval is above 0)")
-        else:
-            print(f'  DEMO_LEAVE_RULE{sfx}: needs nearest-first records with the decision log (R51)')
-        out['settings'] = dict(rho_fruit_per_h=rho, rho_from=best, time_cap_s=cap, demo_leave_rule=rule)
+    if 'nearest' not in rules:
+        return out
+    near = arms[('nearest', 'cap_nominal')]
+    # ---- sweeps against nearest-first (matched tuning), where does the ranking flip? ----
+    print(f'\n  SWEEP tau 0-180 s, paired against nearest-first (cap_nominal), 95% bootstrap over trees:')
+    pairs = [(f'{a}:cap_nominal', arms[(a, 'cap_nominal')]) for a in rules if a != 'nearest']
+    pairs += [(f'{a}:as run', arms[(a, 'until_done')]) for a in learned_curves]
+    pairs += [(f'{a}:as run', arms[(a, 'until_done')]) for a in (leave_arms or {})]
+    for name, a in pairs:
+        if len(a.curves) != len(near.curves):
+            continue
+        d, lo, hi = TP.paired_bootstrap(a, near, TP.TAU_SWEEP, n=500)
+        out['sweeps'][name] = dict(tau=TP.TAU_SWEEP.tolist(), d=d.tolist(), lo=lo.tolist(), hi=hi.tolist())
+        k = int(np.argmin(np.abs(TP.TAU_SWEEP - tau)))
+        print(f'  {name:>22} - nearest: {d[k]:+6.1f} ({lo[k]:+.1f} to {hi[k]:+.1f}) at {tau:.0f} s; '
+              + TP.describe(name, 'nearest', TP.TAU_SWEEP, d, lo, hi))
+    # ---- the trainer's settings (set them BEFORE demonstrations / training) ----
+    cands = [a for a in rules if a not in FLOOR_ARMS]
+    rate = {a: arms[(a, 'cap_nominal')].curve([tau])[0][0] for a in cands}
+    best = max(rate, key=rate.get)
+    cap = 2.0 * max(float(c['ep_time']) for c in rules['nearest'])
+    sfx = '_DIRECT' if DIRECT else ''
+    print(f'\n===== SETTINGS FOR THE AVERAGE-REWARD TRAINER (R51; from the rules only) =====')
+    print(f'  RHO_FRUIT_PER_H{sfx} = {rate[best]:.1f}   (best rule {best}, cap_nominal, tau {tau:.0f} s)')
+    print(f'  TIME_CAP_S{sfx} = {cap:.0f}   (2 x nearest-first\'s longest episode)')
+    rule = None
+    if dec['nearest']:
+        d, lo, hi = TP.paired_bootstrap(arms[('nearest', 'no_fresh')], arms[('nearest', 'until_done')], [tau])
+        rule = 'no_fresh' if lo[0] > 0 else 'never'
+        print(f"  DEMO_LEAVE_RULE{sfx} = '{rule}'   (nearest no_fresh - until_done: {d[0]:+.1f} /h, "
+              f"95% {lo[0]:+.1f} to {hi[0]:+.1f}; pre-set rule: no_fresh only if the interval is above 0)")
+    else:
+        print(f'  DEMO_LEAVE_RULE{sfx}: needs nearest-first records with the decision log (R51)')
+    T_nom = near.curve([tau])[2][0]
+    print(f'  (for --leave-arms: nearest-first cap_nominal T* = {T_nom:.0f} s)')
+    out['settings'] = dict(rho_fruit_per_h=float(rate[best]), rho_from=best, time_cap_s=cap,
+                           demo_leave_rule=rule, nearest_cap_T=float(T_nom))
+    # ---- online leaving rules vs their offline reading (R52 validation) ----
+    for arm, curves in (leave_arms or {}).items():
+        base, rl = arm.split('+')[0], ('no_fresh' if 'no_fresh' in arm else 'cap_nominal')
+        if (base, rl) not in arms:
+            continue
+        on = arms[(arm, 'until_done')].curve([tau])[0][0]
+        off = arms[(base, rl)].curve([tau])[0][0]
+        ok = abs(on - off) <= LEAVE_CHECK_TOL * off
+        print(f'  [leave check] {arm} online {on:.1f} /h vs offline {base}:{rl} {off:.1f} /h '
+              f'({100 * (on - off) / off:+.1f}%; pre-set tolerance {100 * LEAVE_CHECK_TOL:.0f}%) -> '
+              + ('offline reading ACCEPTED' if ok else 'MISMATCH: report the online arm for this rule'))
+        out.setdefault('leave_check', {})[arm] = dict(online=float(on), offline=float(off), ok=bool(ok))
     return out
+
+
+# R52 pre-set rule: the offline reading of the leaving rules is accepted if each online leave arm
+# is within this fraction of it at the nominal tau (execution noise between two runs of the SAME
+# rule is a few percent, R40); otherwise the online arms are the ones reported.
+LEAVE_CHECK_TOL = 0.05
+# --leave-arms: also run nearest-first with its leaving rules ONLINE (needs the nearest-first
+# records first: T* = its cap_nominal at the nominal tau). Validates the offline reading (R52).
+LEAVE_ARMS = '--leave-arms' in sys.argv
 
 
 def main():
@@ -567,6 +613,18 @@ def main():
     for name, chooser in arms:
         base[name] = run_arm(env, name, chooser, have)
         _show(name, base[name])
+    # ---- online leaving rules (R52, --leave-arms): validate the offline reading ----
+    leave_res = {}
+    if LEAVE_ARMS and 'nearest' in base:
+        stow = TP.fit_stow(base['nearest']['curves'])
+        T_nom = TP.Arm(base['nearest']['curves'], 'cap_nominal', stow).curve([NOMINAL_TAU_S])[2][0]
+        near_fn = lambda e, m: _nearest_first(e, m)
+        larms = [('nearest+no_fresh', with_leave(near_fn, 'no_fresh'))]
+        if np.isfinite(T_nom):
+            larms.append((f'nearest+cap{T_nom:.0f}', with_leave(near_fn, 'cap', T_nom)))
+        for name, ch in larms:
+            leave_res[name] = run_arm(env, name, lambda e, o, m, _c=ch: _c(e, m), have)
+            _show(name, leave_res[name])
 
     # ---- TIME-BUDGET CALIBRATION from the heuristics' curves (floor arms excluded) ----
     heur = {arm: r['curves'] for arm, r in base.items()}
@@ -713,13 +771,13 @@ def main():
                   f"{(d > 0).sum()}/{(d < 0).sum()}/{(d == 0).sum()}")
 
     # PRIMARY METRIC (R51): fruit per hour by travel time, rules with their leaving variants
-    thr = throughput_report(heur, learned_curves)
+    thr = throughput_report(heur, learned_curves, {a: r['curves'] for a, r in leave_res.items()})
 
     # save all curves for plotting / re-calibration
     out = os.path.join(RUN_DIR, f"eval_curves{_V}{_TAG}.json")
     with open(out, 'w') as fh:
         json.dump({'budget_s': T, 'calibration': cal, 'throughput': thr,
-                   'curves': {**heur, **learned_curves}}, fh)
+                   'curves': {**heur, **learned_curves, **{a: r['curves'] for a, r in leave_res.items()}}}, fh)
     print(f'curves saved to {out}')
     n_alerts = sum(1 for _ in open(HEALTH.alerts)) if os.path.exists(HEALTH.alerts) else 0
     print(f'health: {HEALTH.n} trees logged to {HEALTH.csv}; MoveIt counts per arm in '

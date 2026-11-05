@@ -79,6 +79,7 @@ from orange_rl.cluster_full_tree_hier_env import ClusterFullTreeHierEnv
 
 class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
 
+    _END_STOW_IN_STEP = False      # R52: stows after the post-option look and final look (step)
     FOLIAGE = vm.FoliageParams()        # leaf size / density (PROVISIONAL; see vision_model)
     GRASP_TOL = 0.025                   # m; reported vs true position beyond this = miss
                                         # (PROVISIONAL: measure on the real gripper)
@@ -236,6 +237,8 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
         obs = self._get_observation()
         info["action_mask"] = self.action_masks().copy()
         terminated = self._hl_cleared()
+        if terminated:                                 # R52: the tree is over -> arm to park (if
+            reward -= self._time_cost(self._stow_at_end(info))   # the final look did not already)
         return obs, reward, terminated, truncated, self._percept_info(info)
 
     def _percept_info(self, info):
