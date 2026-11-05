@@ -78,6 +78,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R45 | 2026-11-04 | [direct] geometry (camera model + direct demo postures) | SUPERSEDED (numbers) by R49 | arm hides ~19% of visible fruit after a direct pick; a retrace leaves 14%; only moving toward park clears it |
 | R46 | 2026-11-04 | **env-v6 defined** (65 mm fruit), offline geometry only | VALID (definition) | ORANGE_RADIUS 0.04 → 0.0325, versioned names; tree statistics at 65 vs 80 mm; every env-v6 result is re-measured (ROBUSTNESS_PLAN, env-v6 re-baseline) |
 | R50 | 2026-11-05 | env-v6 first basket rules run (rules_v6), INVALID; offline geometry | INVALID run + VALID diagnosis | fruit spacing 7.5 cm < corridor fruit term 8.25 cm deadlocked fruit pairs; fixed (FRUIT_MIN_SEP = WRIST_RADIUS + ORANGE_RADIUS); outputs moved to `*_INVALID_minsep` |
+| R51 | 2026-11-05 | **method decision** (all conditions, env-v6 on); offline checks only | VALID (decision + verified implementation; no harvesting result yet) | primary metric = fruit per hour at the best leaving rule (clearance beside it); learner = average reward with a LEAVE action, replacing the γ discount; commit 6ce2256 |
 | **R24** | **2026-10-19** | **env-v4 (final)** | **CURRENT: the rules baseline for all v7 comparisons** | `experiment_results/eval_v4/` |
 | R24 | Rules in the FINAL environment (env-v4, 1 cm wood margin): nearest-first 78.8%, still the best rule; only easiest and random clearly worse; contact artefact almost gone except under random | VALID, one run per rule |
 | R25 | Remaining artefact in env-v4: start states in collision, mostly the gripper overlapping a fruit (72 of 90) or the scaffold margin (13), in about 5% of executions during demo top-up + v7i training | VALID (diagnostic, in progress) |
@@ -106,6 +107,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R45 | **[direct] Arm in the camera's view after a pick.** In-canopy post-pick postures hide 18.9% of visible fruit (max 60%); retracing the approach, even fully, leaves 14.4% (97% of direct approaches start at the previous fruit); ¾ of the way to park 1.9%; park 0%. A final look needs the park pose, not a retrace | PROVISIONAL (geometry, approximate arm model) |
 | R46 | **env-v6 = 65 mm fruit** (the 2FG7 grips ≤ 73 mm externally; user's oranges 50–60 mm). Fruit spacing, spheres, contact clearance follow the radius; names carry the version (eval_v6, hier_v9, demos v9, census key r0.0325). Offline, 200 layouts: 13.4 fruit per tree (80 mm: 12.3), 3.53 within 0.85 m (3.22). Also arm speed 60% planned at the real scaling (no rescaling) and the arm skeleton on the real tubes (54da3ef). Budgets reset; all comparisons re-measured within env-v6; R1–R45 stay as the 80 mm record | VALID (definition) |
 | R50 | **First env-v6 rules run INVALID: fruit pairs blocked each other forever.** My env-v6 spacing (fruit + 1 cm = 7.5 cm) was below the corridor's fruit term (gripper 5 cm + radius 3.25 cm = 8.25 cm, measured to the target's centre), so two fruit 7.5–8.25 cm apart block every approach to each other: 27% of fruit on 89% of trees (200 layouts). Nearest-first then cleared only 75.6% of reachable fruit with no time limit (env-v5: 96%), trees ending with unpicked fruit and an empty mask. Fixed: FRUIT_MIN_SEP = WRIST_RADIUS + ORANGE_RADIUS = 8.25 cm (0% such pairs; env-v5's 9 cm = 5 + 4 cm obeyed the same rule implicitly). V1 re-runs | INVALID run; fix VALID |
+| R51 | **Primary metric and objective changed (user decision).** The thesis asks which harvesting-cycle design gives the greatest throughput, so the primary metric is orchard throughput, fruit per hour = picks / (time on the tree + travel τ), at each policy's best leaving rule, over τ 0–180 s (headline 30 s), with clearance at that operating point beside it; clearance within a fixed budget becomes secondary. The learner's objective is now the matching one: average reward, 10·(picks − ρ·dt) per decision, no discount, plus a LEAVE action; the time budget is only a safety cap. The γ^(dt/T0) learner stays as an ablation. Toy check: the learner learns to leave (114.4 fruit/h vs oracle 115.2, never-leave 21.6) | VALID (decision + implementation) |
 
 **Rule from now on:** every entry states its measurement date, environment version, result folder and code commit. Each evaluation writes to its own folder (`experiment_results/eval_v<N>[_perception|_smoke]/`), never over an older one.
 
@@ -529,6 +531,86 @@ The ranking does not depend on the discount strength: lam1.0 ties nearest-first 
 | [direct] nearest / random | 26.2 / 40.5 s | 0 | 31.8 / 29.5 | 349 / 858 s | **14% / 19%** |
 
 **Reading.** On most trees nothing happens after the last pick, but under direct a minority of trees spend minutes on failed attempts after it (stuck in-canopy postures, retries up to the caps), 14–19% of all time. A time-discounted objective gives no incentive to cut this (no future pick to delay), and the within-budget metric does not see it either; a throughput (fruit per hour, orchard) objective would. Report it as a cost of the topology and as a limitation of the discounted objective; candidate remedy = average-reward formulation with a "move on" decision (not implemented).
+
+## R51. Primary metric = fruit per hour; learner objective = average reward with a LEAVE action (method decision, 2026-11-05)
+
+**Status: VALID as a decision and a verified implementation (commit 6ce2256; offline checks only, no harvesting result yet).** Decided by the user on 2026-11-05 after R47/R48 and the review of the time discount. Applies to every condition from env-v6 on: [basket], [direct], with and without perception. Nothing measured before is changed; env-v5 results stay as they were reported.
+
+**Decision.**
+1. **Primary metric:** orchard throughput in fruit per hour at each policy's best leaving rule, reported over τ = 0, 15, 30, 60, 120, 180 s (headline τ = 30 s). **Clearance per reachable fruit at the same operating point** is reported beside it. Clearance within a fixed budget (R28/R40 style) becomes secondary: kept for comparison with env-v5 and for the ablation.
+2. **Learner objective:** average reward (undiscounted). Per decision the reward is 10·(picks − ρ·dt), with dt the decision's modelled seconds and ρ the best achievable rate in fruit per second. There is no discount, and the robot gets a **LEAVE** action.
+3. **Time budget:** kept only as a safety cap, set to 2 × nearest-first's longest episode. It is a time-out that bootstraps, like the old budget, and should never bind a sensible policy.
+4. **γ-discounted learner:** kept as an optional ablation, `--discounted`, with a 'g' in its model names.
+
+**Why (the justification).**
+- **The question is a rate.** The thesis asks which harvesting-cycle design gives the greatest throughput. Over an orchard of independent trees, the long-run rate is E[picks per tree] / E[time per tree + τ] (renewal-reward theorem). A grower's cost per fruit is the robot's cost per hour divided by this number, so it is the quantity that decides whether the system pays for itself.
+- **The matching per-tree objective is average reward.** Maximising picks − ρ·(time + τ) on every tree, with ρ the optimal rate, maximises that long-run rate. This is Dinkelbach's method for ratio objectives, and in foraging terms the marginal value theorem (leave a patch when its intake rate drops below the habitat average; Charnov 1976, citation to verify). τ is paid once per tree whatever the policy does, so it enters only through ρ and is not in the reward.
+- **The exponential discount answers a different question.**
+  - It values a pick at 30 s more than one at 300 s even when the pick rate is the same.
+  - Its half-life of 135 s (γ = 0.95, T0 = 10 s) is a free parameter.
+  - With positive-only rewards, time after the last pick costs nothing. That is 14–19% of episode time under [direct] (R47), so the learner had no reason to stop failed retries or to leave.
+  - The rule ranking did not depend on the half-life (R47). But the discount is not the thesis metric, and an examiner would ask why 135 s.
+- **The fixed budget is a design assumption, not a measurement.**
+  - The ranking depended on the budget chosen: lam1.0's +8.3 under [direct] exists at 161 s only (R43).
+  - The 80%-point budgets leave trees earlier than is throughput-optimal: the best dwell picks about 94% of reachable fruit (R48).
+  - A fixed per-tree time is the right model only when the platform moves on a schedule (several arms on one platform, or continuous motion). This thesis models a **stop-and-go platform with one arm, which decides itself when to leave**. That assumption is stated in the thesis, and the fixed-budget clearance remains the metric for the other case.
+- **Clearance stays beside it:** fruit left on the tree is lost revenue or needs a human follow-up pass. R48: at the throughput-optimal dwell the two do not conflict on these trees.
+- **τ is a modelling parameter** (the rig has no platform). One sim tree is one base station, since the UR5e reaches about 0.85 m, so one station covers about 1 m of canopy face.
+  - Station to station on the same tree: about 10–20 s (autonomous; stopping and re-localising dominate).
+  - Tree to tree: about 30 s.
+  - Manual repositioning: a minute or more.
+
+  These are assumptions, so results are given over the sweep, and any measured τ can be plugged in without re-running anything.
+
+**Implementation (commit 6ce2256).**
+- **`cluster_full_tree_hier_env.py`:**
+  - OBJECTIVE `average_reward` (default) or `discounted`; RHO; LEAVE_ACTION.
+  - Action index N_MAX_FRUIT = LEAVE. It is legal iff a fruit is, so "nothing legal" still ends the episode.
+  - LEAVE costs T_DECISION plus, under [direct], the stow move to park (counters `leave_*`). It is terminal and makes the mask empty.
+  - `fruit_mask()` is the fruit part of the mask.
+  - With RHO None (rule evaluations) the time cost is 0.
+- **Perception env:** LEAVE ends the tree without another look. The final look's seconds are charged in the reward.
+- **`set_policy.py`:** Q(leave) comes from a head on the pooled set context, so the network stays permutation-equivariant. Models with N actions are unchanged.
+- **`masked_dqn.py`:** an exploratory move leaves with probability 0.05, set before any result. Uniform sampling over the legal actions would end about 1 in 6 exploratory moves' trees.
+- **`imitation.py`:**
+  - Demonstrations store dt and picks. `recompute_rewards` rebuilds the rewards for any ρ, so one demo file serves every Dinkelbach step.
+  - Augmented ranking examples rank fruit only.
+- **`run_hier_experiments.py`:**
+  - Rules choose among fruit only and never leave.
+  - `evaluate()` logs every decision (time, selectable fruit, how many of them never failed) and whether the policy left.
+  - New settings: NOMINAL_TAU_S 30, RHO_FRUIT_PER_H[_DIRECT], TIME_CAP_S[_DIRECT], DEMO_LEAVE_RULE[_DIRECT]. The trainer refuses to run until they are set.
+  - `--discounted` keeps the old objective and the old budget rule.
+- **`throughput.py`:** fruit per hour, a ratio of sums, under the leaving rules:
+  - `until_done`: as run;
+  - `best_cap`: T* chosen on a selection set;
+  - `no_fresh`: leave once every selectable fruit has failed;
+  - `oracle`: leave at the last pick; a bound, not a policy.
+
+  Also clearance at the operating point and a paired bootstrap (T* re-chosen per resample).
+- **`run_hier_eval_only.py`:**
+  - Prints the throughput table and the paired difference of each learned model from nearest-first's best_cap.
+  - Prints the trainer settings, read from the rules.
+  - Runs learned average-reward models under the safety cap.
+  - Refuses models with the wrong number of actions.
+- **`training_callbacks.py`:** logs hl/fruit_per_hour and hl/left_tree.
+
+**Pre-set rules (fixed before any env-v6 result).**
+- ρ (Dinkelbach step 1) = the best rule's best_cap fruit per hour at τ = 30 s on the validation trees, with random excluded.
+- Step 2: after training, set ρ to the learned policy's own fruit per hour and fine-tune once, under its own model name.
+- The demonstrator's leaving rule is `no_fresh` only if nearest+no_fresh beats nearest until_done at τ = 30 s with a paired 95% interval above 0; otherwise `never`.
+- The learner is trained at τ = 30 s and evaluated across the sweep.
+
+**Verification.**
+- `offline_checks/check_average_reward.py`: 36 checks covering the mask, LEAVE in basket/direct/perception, rewards and discounts under both objectives, the leave head's equivariance, exploration share, imitation, rules ignoring LEAVE, the throughput formulas against brute force, and the decision log.
+- `offline_checks/check_average_reward_learning.py`: a toy tree where quick picks are worth +4.4 and slow ones −73 at ρ = 100 fruit/h, trained with the same DDQN, network and buffer for 12,000 decisions. The learner reaches **114.4 fruit/h (oracle 115.2, never leaving 21.6)** and picks every quick fruit before leaving on 95% of trees.
+- The full offline suite (41 files) passes. Checks that test the discounted reward now set `OBJECTIVE = 'discounted'` on their stubs.
+
+**Caveats.**
+1. `best_cap` chosen and scored on the same trees is optimistic. For the final tables, T* is chosen on the validation trees and scored on the test trees, which needs review item (e), the 9100+ test switch.
+2. The rules' leaving variants do not pay the few-second stow move under [direct]; the learned LEAVE does. That bias favours the rules, so it is conservative for the learner.
+3. A learner is tuned to one ρ (τ = 30 s); at other τ the rules' T* is re-chosen per τ, which again favours the rules. A ρ-conditioned network would remove this (future work).
+4. The expected gain is modest: in env-v5 the order headroom was a tie, and the leave headroom was about 7%, under [direct] only (R48). The point is that the learner now optimises the thesis metric, so a tie becomes a clean result rather than a mismatch.
+5. With demonstrations that never leave, the DQfD-anchored recipe would hold "never leave" through its margin loss. The free-fine-tuning recipe (v8if/v8ifd) uses them only to initialise.
 
 ## R50. First env-v6 basket rules run invalid: mutually blocking fruit pairs (2026-11-05)
 

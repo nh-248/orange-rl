@@ -40,6 +40,18 @@ Shared on purpose, so A and B are paired by tree: trees, reachable-fruit census,
 
 Low level throughout: **v3 seed 0, frozen** (`lowlevel_v3_lambda0.0_seed0`).
 
+**Primary metric and learner objective from env-v6 on (R51, user decision 2026-11-05).**
+- **Primary metric:** orchard throughput, **fruit per hour** = picks / (time on the tree + τ), where τ is the travel time to the next tree.
+  - Each policy is scored at its best leaving rule.
+  - Results are given over τ = 0–180 s, with 30 s as the headline.
+  - **Clearance per reachable fruit at the same operating point** is reported beside it.
+- **Secondary:** clearance within a fixed budget, the env-v5 headline (R28, R40). Kept for comparison only.
+- **Learner:** average reward, 10·(picks − ρ·dt) per decision, no discount, plus a LEAVE action. ρ is the best achievable rate, starting from the best rule's rate.
+  - The time budget is only a safety cap.
+  - The γ^(dt/T0) learner is an ablation.
+- **Assumption to state in the thesis:** a stop-and-go platform with one arm, which decides itself when to leave. A platform on a fixed schedule would make clearance within the budget the right metric.
+- Full justification: ledger R51.
+
 ---
 
 ## 1. The simulated task (Methods / Experimental set-up)

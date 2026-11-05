@@ -1,0 +1,50 @@
+# Changelog 2026-11-05
+
+- **Primary metric = fruit per hour; learner objective = average reward with a LEAVE action.** User decision 2026-11-05; ledger R51 holds the justification; commit 6ce2256.
+  - **Why:** the thesis asks which harvesting-cycle design gives the greatest throughput. Over an orchard that is picks / (time on the tree + travel τ) (renewal-reward theorem), and a grower's cost per fruit follows from it.
+    - The previous γ^(dt/T0) discount values early picks over equal-rate late picks, and its 135 s half-life is a free parameter.
+    - It made time after the last pick free (14–19% of episode time under direct, R47).
+    - A fixed per-tree budget is a design assumption that changed the ranking (R43) and left trees early (R48).
+  - **Metric:** fruit per hour at each policy's best leaving rule, over τ = 0–180 s (headline 30 s), with clearance per reachable fruit at the same operating point beside it. Clearance within a budget is now secondary.
+- **`ClusterFullTreeHierEnv`:**
+  - `OBJECTIVE` = `average_reward` (default) or `discounted` (the old objective, ablation).
+  - `RHO` (fruit per second); `LEAVE_ACTION`.
+  - Action space N_MAX_FRUIT + 1, the last action = LEAVE.
+  - LEAVE is legal iff a fruit is, so an empty mask still ends the episode. It costs T_DECISION plus, fruit to fruit, the stow move to park (`leave_ok` / `leave_failed`). It is terminal and empties the mask.
+  - Reward per decision = 10·(picks − RHO·dt), discount 1. RHO None (rule evaluations) = no time cost.
+  - `fruit_mask()` = the fruit part of `action_masks()`.
+  - `TIME_BUDGET` is only a safety cap under average reward.
+- **`ClusterFullTreePerceptionEnv.step`:** LEAVE returns before the post-option look and the final look. The final look's seconds are charged in the reward. The percept counters moved into `_percept_info()`.
+- **`SetQNetwork`:**
+  - With N+1 actions, Q(leave) comes from a head on the pooled context (mean/max over the fruit plus arm state), so the network stays permutation-equivariant.
+  - With N actions it is unchanged (old models).
+- **`SequencerDDQN` exploration:** an exploratory move leaves with probability `LEAVE_EXPLORE_SHARE` = 0.05; otherwise it picks a uniform legal fruit.
+- **`imitation.py`:**
+  - Demonstrations also store `dt` and `picked`. `recompute_rewards(demos, rho, pick_reward)` rebuilds the rewards for any ρ.
+  - Pre-R51 demo files are refused for appending.
+  - Augmented ranking examples rank fruit only (LEAVE masked out).
+- **`run_hier_experiments.py`:**
+  - `--discounted` adds 'g' to model and demo names.
+  - New settings: `NOMINAL_TAU_S` 30, `RHO_FRUIT_PER_H[_DIRECT]`, `TIME_CAP_S[_DIRECT]`, `DEMO_LEAVE_RULE[_DIRECT]` (`never` / `no_fresh`), all None until read from the V1/V2 rules. The trainer refuses demos and training until they are set.
+  - Demo rewards are recomputed for the current ρ at load.
+  - Rules choose fruit only (`_legal_fruit`) and never leave. New demonstrator `_nearest_leave_no_fresh`.
+  - `evaluate()` logs per decision `dec_t`, `dec_legal`, `dec_fresh` and per tree `left`.
+  - `aggregate()` adds `fph_as_run` (τ 30 s) and `left_frac`.
+- **New `throughput.py`:**
+  - Fruit per hour (ratio of sums) under the leaving rules `until_done`, `cap`, `best_cap` (T* on a selection set), `no_fresh` and `oracle`.
+  - Clearance at the operating point; a paired bootstrap with T* re-chosen per resample.
+- **`run_hier_eval_only.py`:**
+  - THROUGHPUT table, with fruit/h and clearance for every rule × leaving rule and every learned model, by τ.
+  - Paired difference of each learned model from nearest-first's best cap.
+  - The trainer's settings printed from the rules, by the pre-set rules.
+  - Learned average-reward models run under the safety cap.
+  - Models with the wrong number of actions are refused.
+  - The fixed-budget calibration is now labelled secondary.
+- **`SequencerLogger`:** `hl/fruit_per_hour`, `hl/left_tree`; LEAVE is not counted as a failed option.
+- **Rule runs (V1/V2) are behaviour-identical.** No META change, so their partial records stay reusable. Their records gain the decision log.
+- **Offline checks:**
+  - New `check_average_reward.py` (36 checks).
+  - New `check_average_reward_learning.py`: toy tree, same DDQN, network and buffer. It learns to leave: 114.4 fruit/h vs oracle 115.2 and never-leave 21.6.
+  - `check_failure_handling` and `check_final_look` pin `OBJECTIVE = 'discounted'` on their stubs, since they test the discounted reward.
+  - Source and name tests updated in `check_direct_topology`, `check_env_v6`, `check_perception_env` (mask length N+1) and `check_touch_discovery` (counters in `_percept_info`).
+  - Whole suite (41 files) and `check_supervise.sh` pass. Install rebuilt and identical to src.
