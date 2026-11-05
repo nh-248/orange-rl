@@ -133,8 +133,13 @@ OBJECTIVE = 'discounted' if DISCOUNTED else 'average_reward'
 SEEDS            = ([int(v) for v in sys.argv[sys.argv.index('--seeds') + 1].split(',')]
                     if '--seeds' in sys.argv else [0, 1, 2])   # --seeds 0  /  --seeds 1,2
 FIXED_GAMMA      = 0.95
+# R55 (2026-11-05, user decision): 5,000 decisions per seed by default (was 3,000; the env-v5
+# runs used 2,500-3,000 ~ 150 trees, little for DQN). Gazebo wedges are handled by the
+# supervisor + checkpoint resume. EXTEND RULE (pre-set): after 5,000, resume to 10,000 with
+# --extend --steps 10000 if extend_check.py says training fruit/h is still rising.
 TOTAL_TIMESTEPS  = (int(sys.argv[sys.argv.index('--steps') + 1]) if '--steps' in sys.argv
-                    else 3_000)  # --steps N overrides
+                    else 5_000)  # --steps N overrides
+EXTEND = '--extend' in sys.argv   # resume FINISHED seeds from their kept end checkpoint to --steps
                                 # 3k: fits before the ~3344-step Gazebo wedge at 20 fruit
                                 # (5k can't finish a seed; denser env leaks memory ~3x faster).
                                 # Restart Gazebo per seed. For a true 5k, add checkpoint-resume.
@@ -175,12 +180,17 @@ TB_DIR = os.path.join(OUT_DIR, 'tb_hier_v5')
 HYPERPARAMS = dict(
     learning_rate=1e-3,
     batch_size=32,
-    buffer_size=5_000,
+    # R55: holds the demonstrations + a 10,000-decision run, so the demos are never evicted
+    # (was 5,000 for runs of <= 3,000 decisions)
+    buffer_size=20_000,
     learning_starts=200,
     exploration_fraction=0.3,
     exploration_final_eps=0.05,
-    target_update_interval=500,
-    train_freq=4,
+    # R55 (user decision): more learning per simulated decision and a fresher target --
+    # replay ratio 4 (4 gradient steps after EVERY decision; was 4 every 4 = 1 per decision)
+    # and the target network synced every 100 decisions (was 500 = ~5 syncs per run, review h)
+    target_update_interval=100,
+    train_freq=1,
     gradient_steps=4,
     # 2026-10-02 learner fixes: SMDP time discount + masked next-state target
     # (SMDPMaskedReplayBuffer) and a shared per-fruit Deep Sets Q-network
@@ -835,8 +845,11 @@ def main():
     done = set() if SMOKE else load_completed()
 
     for seed in SEEDS:
-        if seed in done:
+        if seed in done and not EXTEND:
             print(f'[skip -- already trained] seed={seed}')
+            continue
+        if EXTEND and seed not in done:
+            print(f'[skip -- --extend only continues FINISHED seeds] seed={seed}')
             continue
         final_stem = os.path.join(OUT_DIR, f'{MODEL_PREFIX}_seed{seed}')
         ckpt_stem  = os.path.join(OUT_DIR, f'{MODEL_PREFIX}_ckpt_seed{seed}')
@@ -860,10 +873,15 @@ def main():
                                             snapshot_stem=snap_stem),
                            SaveBestModel(final_stem, check_freq=SAVE_FREQ),
                            SequencerLogger(pose_log=os.path.join(
-                               OUT_DIR, f'pose_usage_{MODEL_PREFIX}_seed{seed}.json'))])
+                               OUT_DIR, f'pose_usage_{MODEL_PREFIX}_seed{seed}.json'),
+                               episode_csv=os.path.join(   # R55: per-episode log -> extend_check.py
+                                   OUT_DIR, f'episodes_{MODEL_PREFIX}_seed{seed}.csv'))])
                            # TensorBoard: hl/* (clearance in budget, ...), ll_pose/* (pose shares)
         t0 = time.time()
 
+        if EXTEND and not os.path.exists(ckpt_file):
+            raise SystemExit(f'--extend: no kept end checkpoint {ckpt_file} (seeds finished before R55 '
+                             f'deleted theirs)')
         if os.path.exists(ckpt_file):
             # imitation runs fine-tune with DQfD's margin loss on the demos (SequencerDQfD);
             # n_demos / demo_masks are restored with the model, the demos with the buffer.
@@ -928,11 +946,12 @@ def main():
         # ALSO keep the END-OF-TRAINING model: 'best by training reward' is partly tree
         # luck (low-level v3: best and final were indistinguishable), so both are evaluated
         model.save(os.path.join(OUT_DIR, f'{MODEL_PREFIX}_final_seed{seed}.zip'))
-        for p in (ckpt_file, buf_file,               # seed done -> drop its checkpoint
-                  final_stem + '_bestreward.txt'):   #  ... and the best-reward sidecar
-            if os.path.exists(p):
-                os.remove(p)
-        append_row({'seed': seed, 'train_seconds': round(train_s, 1)})
+        # R55: the end checkpoint, its replay buffer and the best-reward sidecar are KEPT, so the
+        # seed can be extended (--extend --steps N) exactly where it stopped
+        model.save(ckpt_file)
+        model.save_replay_buffer(buf_file)
+        append_row({'seed': seed, 'train_seconds': round(train_s, 1),
+                    'decisions': int(model.num_timesteps)})
         env.close()
         print(f'[seed {seed}] TRAINED in {train_s/60:.1f} min -> {final_stem}.zip')
 

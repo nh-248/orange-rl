@@ -49,9 +49,10 @@ kw = rh.make_policy_kwargs(stub)
 show(f"policy gets prior_weight={kw.get('prior_weight')} on feature {kw.get('prior_index')} "
      f"(dist_to_tool); alive flag still last", kw.get('prior_weight') == 6.0 and kw.get('prior_index') == 12
      and kw['alive_index'] == F - 1)
-show("hyperparameters other than the prior are v5's (exploration, steps, buffer, network)",
-     rh.HYPERPARAMS['exploration_fraction'] == 0.3 and rh.TOTAL_TIMESTEPS == 3000
-     and rh.HYPERPARAMS['buffer_size'] == 5000 and kw['net_arch'] == [128])
+show("hyperparameters other than the prior: the current recipe (exploration 0.3, network [128]; since R55 "
+     "5,000 decisions and a 20,000 memory, checked in check_training_recipe.py)",
+     rh.HYPERPARAMS['exploration_fraction'] == 0.3 and rh.TOTAL_TIMESTEPS == 5000
+     and rh.HYPERPARAMS['buffer_size'] == 20_000 and kw['net_arch'] == [128])
 
 # 2. the prior is exactly an additive fixed term
 env = SetEnv()

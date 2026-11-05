@@ -71,7 +71,9 @@ class HarvestTimeLogger(BaseCallback):
                                         info["ik_goal_dist"])
             if not info.get("skipped"):
                 self._attempts[i] += 1
-                if r >= 9.0:
+                # the env's own pick flag (R55: under the v4 reward a pick earns 10*(1 - rho*dt),
+                # so 'reward >= 9' would miss it); envs without the flag: as before
+                if info.get("picked", r >= 9.0):
                     self._picks[i] += 1
             if done:
                 t, p, a = self._t[i], self._picks[i], self._attempts[i]
@@ -109,9 +111,10 @@ class SequencerLogger(BaseCallback):
     crash (since the last checkpoint) are counted twice, a small overcount."""
     NAMES = [f"p{k}" for k in range(12)] + ["skip"]
 
-    def __init__(self, pose_log=None, verbose=0):
+    def __init__(self, pose_log=None, verbose=0, episode_csv=None):
         super().__init__(verbose)
         self.pose_log = pose_log
+        self.episode_csv = episode_csv     # R55: one row per training episode (extend_check.py)
 
     def _pose_envs(self):
         envs = getattr(self.training_env, "envs", None)       # DummyVecEnv
@@ -185,6 +188,12 @@ class SequencerLogger(BaseCallback):
                 self.logger.record_mean("hl/ep_time_s", t)
                 self.logger.record_mean("hl/fruit_per_hour", 3600.0 * p / (t + NOMINAL_TAU))
                 self.logger.record_mean("hl/left_tree", float(lv > 0))
+                if self.episode_csv:              # appended, so it continues across a resume
+                    new = not os.path.exists(self.episode_csv)
+                    with open(self.episode_csv, "a") as fh:
+                        if new:
+                            fh.write("decision,picks,ep_time_s,left,options\n")
+                        fh.write(f"{int(self.model.num_timesteps)},{p},{t:.2f},{int(lv > 0)},{o}\n")
                 self.logger.record_mean("hl/unlocked_picks", float(info.get("unlocked_picks", 0)))
                 if info.get("n_reach"):
                     self.logger.record_mean("hl/reach_clearance",
