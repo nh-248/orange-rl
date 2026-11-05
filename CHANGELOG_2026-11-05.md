@@ -97,3 +97,13 @@
     - New `check_lowlevel_v4.py` (25 checks) and `check_lowlevel_v4_learning.py` (toy: learns to drop a fruit not worth its time).
     - `check_lowlevel_v2.py` and `check_hier_baselines.py` updated for the v4 names.
     - Suite passes (44 files); install rebuilt and identical to src.
+
+- **R55 (commit 561bffd): high-level training recipe** (user decisions 2026-11-05).
+  - **`run_hier_experiments.py`:**
+    - `train_freq` 1 / `gradient_steps` 4 (replay ratio 4), `target_update_interval` 100, `buffer_size` 20,000, `TOTAL_TIMESTEPS` 5,000.
+    - Finished seeds keep their end checkpoint, buffer and best-reward sidecar; `--extend --steps N` resumes them. Result rows record `decisions`.
+  - **`training_callbacks.py`:**
+    - `SequencerLogger(episode_csv=...)` writes one row per training episode.
+    - `HarvestTimeLogger` counts picks from `info['picked']` (envs without it: `reward >= 9`, as before).
+  - **New `orange_rl/extend_check.py`:** the pre-set extend rule (last vs previous 1,000 decisions, bootstrap P(rising) ≥ 0.8).
+  - **Checks:** new `check_training_recipe.py`; `check_residual_prior` recipe expectation updated; suite passes (45 files); install rebuilt and identical to src (no Gazebo or training running).

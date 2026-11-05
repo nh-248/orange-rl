@@ -82,6 +82,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R52 | 2026-11-05 | **method decisions** (stop-and-go assumption, τ sweep, matched tuning, leaving rules, end-of-tree stow) + offline re-analysis of env-v5 [basket]/[direct] records | VALID (decisions + verified implementation); env-v5 numbers ILLUSTRATIVE (10% speed, in-sample T*, no decision log) | commit d638b35; fair comparison of rules and learner over τ 0–180 s |
 | R53 | 2026-11-05 | **method decision** (sequencer input) + indicative measurement from the invalid env-v6 basket run's option logs | VALID (decision + verified implementation); measurement INDICATIVE (R50 run) | commit f41e8a9; the pose selector's forecast per fruit feeds the sequencer; failed low-level attempts cost < 1% of tree time |
 | R54 | 2026-11-05 | **method decision** (low level retrained, v4) + two evaluation bugs fixed; offline checks only | VALID (decision + verified implementation; v4 not trained yet) | commit dc1b682; one currency at both levels; one pose selector per cycle design; V1/V2 wait for v4 |
+| R55 | 2026-11-05 | **method decision** (high-level training recipe) + tree-realism notes | VALID (decision + verified implementation) | commit 561bffd; replay ratio 4, target sync 100, 5,000 decisions, pre-set extend rule to 10,000 |
 | **R24** | **2026-10-19** | **env-v4 (final)** | **CURRENT: the rules baseline for all v7 comparisons** | `experiment_results/eval_v4/` |
 | R24 | Rules in the FINAL environment (env-v4, 1 cm wood margin): nearest-first 78.8%, still the best rule; only easiest and random clearly worse; contact artefact almost gone except under random | VALID, one run per rule |
 | R25 | Remaining artefact in env-v4: start states in collision, mostly the gripper overlapping a fruit (72 of 90) or the scaffold margin (13), in about 5% of executions during demo top-up + v7i training | VALID (diagnostic, in progress) |
@@ -114,6 +115,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R52 | **Fair comparison over τ (user decisions).** The thesis states a stop-and-go platform with one arm. Rules are swept over τ 0–180 s with the τ ranges where a ranking is significant or flips. Headline = MATCHED TUNING: the rules' dwell cap chosen once at τ 30 s, like the learner (re-tuned per τ = reference only). Leaving rules are real decision rules at decision points. Every [direct] tree ends with the arm at park; offline early leaves are charged the stow. env-v5 illustration: [direct] − [basket] (nearest, matched) +37.1 (+28.1 to +48.4) fruit/h at 30 s, significant for every τ 0–180 s, no crossover; [direct] lam1.0 − nearest +10.1 (+0.4 to +20.7) at 30 s, significant only for τ 0–49 s, and its replicate quickest +5.8 n.s. | VALID (decisions); env-v5 numbers illustrative |
 | R53 | **Lower → upper feedback in the main learner (user decision).** Before every choice the sequencer sees, per fruit, the frozen pose selector's own forecast: its best Q over the poses still available from the current arm posture (slot feature 13; HL obs 289 → 309). This was ROBUSTNESS_PLAN E11's feature; now standard, and E11 becomes the ablation without it. Within-option persistence is cheap: in the (invalid, R50) env-v6 basket run, failed low-level attempts inside options cost 0.4% of tree time and options without a pick another 0.3–0.4% (nearest, lam1.0, random); the costly persistence is across options, which the sequencer owns and now prices in seconds (R51) | VALID (decision); measurement indicative |
 | R54 | **Low level v4: one currency at both levels (user decision: "retrain to align everything").** The pose selector is retrained in env-v6 with the sequencer's reward 10·(pick − ρ·dt), its return per attempt (no bootstrap past the attempt), skip = "drop this fruit" always legal, and ρ learned from its own rolling fruit/h (start 160 /h). One selector per cycle design (lowlevel_v4 basket starts, lowlevel_v4d fruit-to-fruit starts; covers E7). V1/V2 wait for v4. Fixed: the LL evaluation read env-v5's census cache and counted picks as reward ≥ 9. Toy check: the selector drops a fruit worth −12 per attempt (Q skip −0.2) and attempts one worth +4.9 (learned 5.5) | VALID (decision); v4 not trained |
+| R55 | **High-level training recipe (user decisions).** 4 gradient steps after every decision (was 1), target network synced every 100 decisions (was 500 = ~5 syncs per run), 5,000 decisions per seed (was 2,500–3,000 ≈ 150 trees), replay memory 20,000 so the demonstrations are never evicted. Pre-set extend rule: resume to 10,000 if training fruit/h over the last 1,000 decisions beats the previous 1,000 with bootstrap probability ≥ 0.8 (`extend_check.py`). Found: the first 200 decisions of every run are fully random (learning_starts), also after imitation; changing that is undecided. E8 (denser trees) pinned | VALID (decision) |
 
 **Rule from now on:** every entry states its measurement date, environment version, result folder and code commit. Each evaluation writes to its own folder (`experiment_results/eval_v<N>[_perception|_smoke]/`), never over an older one.
 
@@ -537,6 +539,47 @@ The ranking does not depend on the discount strength: lam1.0 ties nearest-first 
 | [direct] nearest / random | 26.2 / 40.5 s | 0 | 31.8 / 29.5 | 349 / 858 s | **14% / 19%** |
 
 **Reading.** On most trees nothing happens after the last pick, but under direct a minority of trees spend minutes on failed attempts after it (stuck in-canopy postures, retries up to the caps), 14–19% of all time. A time-discounted objective gives no incentive to cut this (no future pick to delay), and the within-budget metric does not see it either; a throughput (fruit per hour, orchard) objective would. Report it as a cost of the topology and as a limitation of the discounted objective; candidate remedy = average-reward formulation with a "move on" decision (not implemented).
+
+## R55. High-level training recipe: more learning per decision, longer runs, a pre-set extend rule (method decision, 2026-11-05)
+
+**Status: VALID as a decision and a verified implementation (commit 561bffd).** It applies to every env-v6 high-level training run. The env-v5 runs (v8*) used the old recipe and stay as they were reported.
+
+**Question (user):** "what are our timesteps now and when do we switch from exploration to exploitation, I want to make sure our DRL network has sufficient time to actually learn."
+
+**The recipe before.**
+- 2,500–3,000 decisions per seed, about 150 trees.
+- ε fell 0.2 → 0.05 over the first 30% (imitation runs; 1.0 → 0.05 from scratch).
+- 1 gradient step per decision (train_freq 4 × 4 steps), batch 32.
+- Target sync every 500 decisions, so about 5 syncs per run (review item h).
+- Replay memory of 5,000.
+- In env-v5 the learned sequencer tied nearest-first with flat Q values (R39, R41). That is consistent both with "no headroom" (R38, R42) and with "not trained enough".
+
+**Decisions (user).**
+1. **Replay ratio 4:** 4 gradient steps after every decision (`train_freq` 1, `gradient_steps` 4). This gives four times the learning per simulated second.
+2. **Target network synced every 100 decisions:** 50 syncs in 5,000 decisions.
+3. **5,000 decisions per seed** (about 22 h per seed at ~11 h per 2,500): the user has overnight hours. The replay memory is raised to 20,000 so the demonstrations (~1,000) stay in it for a run of up to 10,000 decisions.
+4. **Pre-set extend rule** (`orange_rl/extend_check.py`): fruit per hour (τ = 30 s, ratio of sums) over the training episodes ending in the last 1,000 decisions vs the 1,000 before. EXTEND to 10,000 (`--extend --steps 10000`, resuming from the kept end checkpoint) if a bootstrap over episodes puts the last window above the previous one with probability ≥ 0.8; otherwise STOP. Exploration is at its floor in both windows, and episodes replayed after a Gazebo-wedge resume are counted once.
+   - The user agreed to "resume if still rising"; the threshold is mine, fixed before any env-v6 training.
+   - Finished seeds now keep their end checkpoint, buffer and best-reward sidecar so they can be extended. Every run writes `episodes_<prefix>_seed<N>.csv`.
+5. The low level keeps v3's recipe (5,000 primitives, 1 gradient step per decision); v3 reached 97% of reachable fruit with it (R2).
+
+**Initialisation (answered, unchanged).**
+- Both networks start from PyTorch's default initialisation: uniform weights and biases scaled by 1/√fan-in. SB3's DQN policy applies no orthogonal init.
+- The sequencer is then pretrained on nearest-first demonstrations: 6,000 steps of TD + large-margin loss, plus augmented ranking examples. It starts nearest-first, with values calibrated to the demonstrations' returns. Fine-tuning is free (no margin loss), with the target net copied after pretraining.
+- The LEAVE head starts below the demonstrated choices, because the demonstrations do not leave unless the pre-set rule picks `no_fresh`. Its terminal value is learned in fine-tuning.
+- The v4 low level trains from scratch.
+
+**Found, open:** during the first `learning_starts` = 200 decisions every action is uniformly random (`SequencerDDQN._sample_action`), also in imitation runs whose documented exploration starts at 0.2. Whether imitation runs should start at 0 is for the user to decide; the justification was given 2026-11-05.
+
+**Tree realism notes (user, 2026-11-05; pinned, nothing changed).**
+- **E8 (denser trees) PINNED:** the main condition stays matched to the lab tree, and E8 is a later density sweep.
+- **Lab tree:** at most 20 fruit (= `MAX_TOTAL_FRUIT`). The arm reaches every fruit on the near half of the canopy and some at the back. The simulated trees carry 12.9 fruit on average (R50), of which about 49% are reachable from the base (R7, env-v4 census). The lab tree is probably fuller and more reachable than the simulated average; to calibrate the generator, the lab tree's numbers are needed.
+- **Photo of a small sweet-orange tree** (user, 2026-11-05):
+  - The foliage is dense, with small leaves.
+  - The fruit hang mostly on the outer shell of the canopy, often in touching clusters of 2–4.
+- **Two consequences.**
+  1. **Foliage density:** `FoliageParams` (35 leaves per fruit, 10 × 5 cm leaves) is PROVISIONAL. Its calibration belongs to the real-rig detection calibration (Q16, which includes leaf density), measured on the lab tree from the camera mount.
+  2. **Touching clusters are impossible in the simulator.** The spacing rule FRUIT_MIN_SEP = 8.25 cm follows from the conservative approach corridor, a 5 cm tube to the fruit centre (R50's open modelling point). Real clusters are where picking order matters most, since the outer fruit must go first. Allowing them needs a finer gripper-end model (the 2FG7 fingers closing around the fruit, the neighbour touched or brushed). This is proposed as a realism item, to be decided after the lab tree is measured.
 
 ## R54. Low level v4: one currency at both levels, one pose selector per cycle design (method decision, 2026-11-05)
 

@@ -58,7 +58,8 @@ Low level throughout: **v3 seed 0, frozen** (`lowlevel_v3_lambda0.0_seed0`).
   - env-v5 illustration: fruit to fruit − basket +37 fruit/h at τ 30 s, significant for every τ 0–180 s.
 - **Lower → upper feedback (R53):** the sequencer's input includes, per fruit, the frozen pose selector's own forecast: its best Q over the poses still available from the current arm posture. The E11 ablation removes it. Within-option failed attempts cost < 1% of tree time (indicative, basket); persistence across options is the sequencer's decision.
 - **One currency at both levels (R54):** the pose selector (low level v4) is retrained in env-v6 with the sequencer's reward 10·(pick − ρ·dt), scored per attempt, with "drop this fruit" always allowed and ρ learned from its own rate. There is one selector per cycle design (basket / fruit to fruit).
-- Full justification: ledger R51 (metric, objective), R52 (τ sweep, fairness), R53 (feedback) and R54 (low level v4).
+- **Training recipe (R55):** 4 gradient steps per decision, target sync every 100, 5,000 decisions per seed (extended to 10,000 by a pre-set rule if still improving), replay memory 20,000.
+- Full justification: ledger R51 (metric, objective), R52 (τ sweep, fairness), R53 (feedback), R54 (low level v4) and R55 (training recipe).
 
 ---
 
