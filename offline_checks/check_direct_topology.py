@@ -63,6 +63,7 @@ b.calls = []; b._joint_positions = np.full(6, 0.3)
 show("basket: never escapes (0 s, no move)", b._escape_to_park() == 0.0 and b.calls == [])
 d.calls = []; d._joint_positions = np.full(6, 0.3)
 d._move_to_joints = lambda j, vel=1.0: (d.calls.append("carry"), (False, 0.4, 0.0))[1]
+d.ESCAPE_BACKOUT = False       # the plain failed escape; the R61 back-out has its own check (check_escape_backout)
 show("a failed escape is counted and charged its planning time",
      np.isclose(d._escape_to_park(), 0.4) and d.spawn_stats.get("escape_failed") == 1)
 

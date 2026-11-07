@@ -200,7 +200,7 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
     # BEFORE any run: every reused artefact (census, partial evaluations, done-markers, checkpoints,
     # models, demos, pose-selector meta, option logs) carries it, and loaders refuse another revision.
     # History: 6-R46 (65 mm) -> R50 (spacing) -> R56 (clusters) -> R58 (obs 329) -> R59 (no escape after a drop).
-    from orange_rl.env_revision import ENV_REVISION   # "6-R59"; one place (env_revision.py, R60)
+    from orange_rl.env_revision import ENV_REVISION   # "6-R61"; one place (env_revision.py, R60)
     ESCAPE_TOL       = 0.05     # rad; arm counts as parked if every joint is this close
     # ── ARM SPEED (env-v6, 2026-11-04; user: 10% too slow -> 60%) ──
     # The real picker runs MoveIt with velocity AND acceleration scaling REAL_VEL_SCALE. The sim
@@ -269,6 +269,16 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
     RECOVERY_DISTS   = (0.04, 0.08, 0.12)   # m
     RETRACE_MARGIN   = 2                    # consecutive valid waypoints = clear of the fold
     RETRACE_MAX_JUMP = 1.0                  # rad (sum over joints) from the path: farther -> no retrace
+    # ESCAPE BACK-OUT (2026-11-07, user decision, ledger R61). Fruit to fruit, a move to the park pose
+    # (escape after a failed attempt, end-of-tree stow, final look) planned straight from a folded
+    # in-canopy posture failed 23/88 times in the first direct smoke run, leaving the arm stuck in
+    # the canopy. A real arm would back out the way it came in: the approach paths it EXECUTED since
+    # it last left the park pose (the trail) were collision-free on the way in. If the direct move to
+    # park fails, retrace the trail newest first, trying park after each; then the validated
+    # straight back-out (RECOVERY_DISTS); otherwise the arm stays. All motion and planning time is
+    # charged. Basket never escapes (its carry has its own recovery).
+    ESCAPE_BACKOUT   = True
+    ESCAPE_TRAIL_MAX = 8                    # executed approach paths kept since the arm left park
 
     # ── SMDP TIME MODEL (2026-10-02 in the high level; moved here 2026-10-06 so the LOW
     #    level is trained on the same clock) ──
@@ -431,7 +441,9 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         # calls our OVERRIDDEN _spawn_cluster() at the right point, then
         # _select_next_target(), then _update_planning_scene().
         self._reset_seed = seed            # for the census cache (evaluation trees)
+        self._park_trail = []              # R61: executed approach paths since the arm left park
         obs, info = ClusterOrangeApproachEnv.reset(self, seed=seed, options=options)
+        self._park_trail = []
         self._ensure_basket()
         self._ensure_camera_marker()
         if self.DEPOSIT_ENABLED and self._deposit_joints is None:
@@ -825,19 +837,65 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         park uses final_look_*); nothing happens if the arm is already parked."""
         if self.TOPOLOGY != "direct" or getattr(self, "_deposit_joints", None) is None \
                 or self._at_park():
+            self._park_trail = []
             return 0.0
         q0 = [float(v) for v in np.asarray(self._joint_positions, dtype=float)]
         ok, plan_s, traj_s = self._move_to_joints(self._deposit_joints, vel=self.DEPOSIT_VEL)
+        retrace_s, n_back = 0.0, 0
+        if not ok and self.ESCAPE_BACKOUT:                    # R61: back out the way it came in
+            ok, p2, traj_s, retrace_s, n_back = self._escape_backout()
+            plan_s = float(plan_s) + p2
+            if ok:
+                self._spawn_stat(f"{stat}_backout_ok")
         self._spawn_stat(f"{stat}_ok" if ok else f"{stat}_failed")
-        if not ok:
-            self._node.get_logger().warn(f'[direct] {stat}: move to the park pose failed -> arm stays')
-        sec = float(plan_s) + float(traj_s) * float(self.DEPOSIT_VEL) / self.REAL_VEL_SCALE
+        if ok:
+            self._park_trail = []
+        else:
+            self._node.get_logger().warn(f'[direct] {stat}: move to the park pose failed'
+                                         f'{" (also after backing out)" if self.ESCAPE_BACKOUT else ""}'
+                                         f' -> arm stays')
+        sec = (float(plan_s) + float(traj_s) * float(self.DEPOSIT_VEL) / self.REAL_VEL_SCALE
+               + float(retrace_s) * float(self.APPROACH_VEL) / self.REAL_VEL_SCALE)
         # every move to park of this tree, with its start posture and modelled seconds (R52): the
         # evaluation fits stow time vs posture from them, to charge the rules' offline early leaves
         moves = getattr(self, "_park_moves", None)
         if moves is not None:
-            moves.append(dict(q=q0, s=sec, ok=bool(ok), stat=str(stat)))
+            moves.append(dict(q=q0, s=sec, ok=bool(ok), stat=str(stat), backout=int(n_back)))
         return sec
+
+    def _escape_backout(self):
+        """R61: after a failed direct move to park, retrace the executed approach paths since the arm
+        left park (newest first), trying park after each; then the validated straight back-out along
+        the last approach line. Returns (ok, planning_s, park_traj_s, retrace_traj_s, n_backouts)."""
+        plan_tot, retr, n = 0.0, 0.0, 0
+        log = self._node.get_logger()
+        for path, times in reversed(list(getattr(self, "_park_trail", None) or [])):
+            if len(path) < 2 or len(path) != len(times):
+                continue
+            ok_r, t_r, _reached = self._retrace_once(path, times, partial=False)
+            if t_r is None:                                  # not near this path: try the older one
+                continue
+            if not ok_r:
+                break
+            retr += float(t_r); n += 1
+            ok, p, t = self._move_to_joints(self._deposit_joints, vel=self.DEPOSIT_VEL)
+            plan_tot += float(p)
+            log.warn(f'[direct] back-out {n}: retraced {t_r:.1f} s, move to park {"ok" if ok else "failed"}')
+            if ok:
+                return True, plan_tot, float(t), retr, n
+        if getattr(self, "_last_approach_quat", None) is not None:
+            for d in self.RECOVERY_DISTS:
+                ok_b, b_plan, b_traj, _p = self._validated_back_out(d)
+                plan_tot += float(b_plan)
+                if ok_b:
+                    retr += float(b_traj); n += 1
+                    ok, p, t = self._move_to_joints(self._deposit_joints, vel=self.DEPOSIT_VEL)
+                    plan_tot += float(p)
+                    log.warn(f'[direct] straight back-out {d:.2f} m, move to park {"ok" if ok else "failed"}')
+                    if ok:
+                        return True, plan_tot, float(t), retr, n
+                    break
+        return False, plan_tot, 0.0, retr, n
 
     # ── primitive step + SMDP time model ──
     def step(self, action):
@@ -864,6 +922,14 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         info["dropped"] = bool(info.get("skipped") and t_before is not None and t_before < len(self.oranges)
                                and self.oranges[t_before].get("last_outcome") == "dropped")
         _ex = self._last_exec or {}
+        # R61: keep the executed approach path (the arm really moved along it) for the escape back-out
+        if (self.TOPOLOGY == "direct" and _ex.get("error_code") == 1 and _ex.get("path")
+                and _ex.get("path_t") and len(_ex["path"]) == len(_ex["path_t"])):
+            trail = getattr(self, "_park_trail", None)
+            if trail is None:
+                trail = self._park_trail = []
+            trail.append(([list(q) for q in _ex["path"]], list(_ex["path_t"])))
+            del trail[:-self.ESCAPE_TRAIL_MAX]
         info["moved"] = bool(picked or float(_ex.get("exec_s", _ex.get("traj_s", 0.0)) or 0.0) > 0.0)
         info["attempt_end"] = bool(picked or terminated or (t_before is not None and (
             self.target_idx != t_before or (t_before < len(self.oranges) and
