@@ -3,12 +3,12 @@
 Written 2026-11-07 (ledger R60). It is kept current with every change to the environment revision.
 
 ## Results: one folder per environment definition
-- **Everything the current pipeline writes goes to `~/agri_ws/experiment_results/env6-R59/`:** models, checkpoints, evaluations, census caches, demonstrations, option logs, supervisor logs and TensorBoard.
+- **Everything the current pipeline writes goes to `~/agri_ws/experiment_results/env6-R61/` (env<ENV_REVISION>/; the folder `env6-R59/` holds only the two pose-selector smoke runs of 2026-11-07):** models, checkpoints, evaluations, census caches, demonstrations, option logs, supervisor logs and TensorBoard.
   - The folder name is `ENV_REVISION` (`orange_rl/env_revision.py`); see `orange_rl/paths.py`.
   - `MANIFEST.md` in it records when it was started and at which code commit. `RUNS.log` has one line per run (time, script, arguments, commit).
 - **Everything older stays in the flat `~/agri_ws/experiment_results/`:** env-v1 … env-v5, the NILES paper, and the invalid first env-v6 run (`*_INVALID_minsep`). The current scripts never read or write there; the only exception is `run_fulltree_diagnostic.py --legacy`, which reproduces v3.
 - **A change to the environment definition means bumping `ENV_REVISION` before any run.** The next run then starts a new, empty folder. Every reused file also carries the revision (`orange_rl/provenance.py`), and a file of another revision is refused unless `--cross-version`.
-- **Code:** git tag `env6-R59` marks the commit from which these results are produced.
+- **Code:** git tag `env6-R61` marks the commit from which these results are produced (`env6-R59` the previous revision).
 
 ## The 23 modules of the current pipeline (import closure of its runners)
 
