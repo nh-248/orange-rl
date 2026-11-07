@@ -37,3 +37,5 @@
   - Guard: every legacy file imports `orange_rl.legacy`, which refuses unless `ORANGE_RL_ALLOW_LEGACY=1`; `setup.py` installs the subpackage.
   - `planner_benchmark.py` / `plot_planner_benchmark.py` default to the revision's results folder.
   - `docs/PIPELINE.md` updated; new `check_legacy.py`.
+
+- **R61 escape back-out (fruit to fruit; user decision):** when the direct move to park fails (escape, end stow, final look), retrace the approach paths executed since the arm left park (newest first, park after each), then the validated straight back-out; time charged; basket unchanged. `ESCAPE_BACKOUT`, `ESCAPE_TRAIL_MAX` 8, counters `<stat>_backout_ok`. ENV_REVISION 6-R61 (folder env6-R61). New `check_escape_backout.py` (11). Evidence: direct smoke (env6-R59) 23/88 escapes and 3/24 stows failed.
