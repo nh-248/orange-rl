@@ -24,8 +24,8 @@ import time
 
 
 def current():
-    from orange_rl.cluster_full_tree_env import ClusterFullTreeEnv
-    return str(ClusterFullTreeEnv.ENV_REVISION)
+    from orange_rl.env_revision import ENV_REVISION
+    return str(ENV_REVISION)
 
 
 def allowed_cross():

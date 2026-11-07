@@ -66,7 +66,8 @@ def decide(rows, window=WINDOW, n_boot=2000, seed=0):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--prefix", required=True); ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--dir", default=os.path.expanduser("~/agri_ws/experiment_results"))
+    from orange_rl.paths import results_root      # R60: the current revision's results folder
+    ap.add_argument("--dir", default=results_root())
     a = ap.parse_args()
     path = os.path.join(a.dir, f"episodes_{a.prefix}_seed{a.seed}.csv")
     if not os.path.exists(path):

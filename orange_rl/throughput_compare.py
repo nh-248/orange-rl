@@ -6,9 +6,9 @@ ranking flips (R52). Typical use: the two cycle designs, basket vs fruit to frui
 best rule, on the same validation trees (the census is shared, so trees pair by seed).
 
   python3 throughput_compare.py \
-      --a ~/agri_ws/experiment_results/eval_v6_direct/eval_curves_v6_direct.json:nearest:cap_nominal \
-      --b ~/agri_ws/experiment_results/eval_v6/eval_curves_v6.json:nearest:cap_nominal \
-      --name-a "fruit to fruit" --name-b basket --out ~/agri_ws/experiment_results/throughput_v6
+      --a ~/agri_ws/experiment_results/env6-R59/eval_v6_direct/eval_curves_v6_direct.json:nearest:cap_nominal \
+      --b ~/agri_ws/experiment_results/env6-R59/eval_v6/eval_curves_v6.json:nearest:cap_nominal \
+      --name-a "fruit to fruit" --name-b basket --out ~/agri_ws/experiment_results/env6-R59/throughput
 
 Each side is FILE:ARM:RULE (RULE from throughput.RULES; 'until_done' = as run, for learned
 models and the online leave arms). Early leaves are charged the move to park with a stow model

@@ -200,7 +200,7 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
     # BEFORE any run: every reused artefact (census, partial evaluations, done-markers, checkpoints,
     # models, demos, pose-selector meta, option logs) carries it, and loaders refuse another revision.
     # History: 6-R46 (65 mm) -> R50 (spacing) -> R56 (clusters) -> R58 (obs 329) -> R59 (no escape after a drop).
-    ENV_REVISION = "6-R59"
+    from orange_rl.env_revision import ENV_REVISION   # "6-R59"; one place (env_revision.py, R60)
     ESCAPE_TOL       = 0.05     # rad; arm counts as parked if every joint is this close
     # ── ARM SPEED (env-v6, 2026-11-04; user: 10% too slow -> 60%) ──
     # The real picker runs MoveIt with velocity AND acceleration scaling REAL_VEL_SCALE. The sim

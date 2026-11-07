@@ -155,7 +155,11 @@ REACHABILITY     = 'proxy'      # 'proxy' (cheap) or 'ik' (accurate/slow)
 LAMBDA_EVAL      = [0.5, 1.0]    # heuristic-baseline arms (score = dist - lam*occlusion),
                                  # EVAL-ONLY on the frozen low level (nearest-first == lam=0)
 
-OUT_DIR = os.path.expanduser('~/agri_ws/experiment_results')
+# R60 (user: never combine environment versions): every output of this pipeline goes to the results
+# folder of the CURRENT environment revision, experiment_results/env<ENV_REVISION>/ (paths.py); older
+# results stay in the flat experiment_results/. Created when a run starts, not on import.
+from orange_rl import paths as _paths
+OUT_DIR = _paths.results_root()
 # FROZEN LOW LEVEL = v3 seed 0 (2026-10-12): the first pose selector trained on the fixed
 # env (run_fulltree_diagnostic.py; best-by-rollout-reward model). Eval on 30 held-out
 # trees: 97% of reachable fruit, 42 s per pick, plan success 95%.
@@ -327,8 +331,6 @@ if SMOKE:
     MODEL_PREFIX = f'hier_smoke{_p}'      # never overwrite real models
     print('### SMOKE: 1 seed, 60 high-level steps, learning_starts=20, 3 eval episodes ###')
 
-os.makedirs(OUT_DIR, exist_ok=True)
-os.makedirs(TB_DIR, exist_ok=True)
 
 
 def load_low_level(path):
@@ -828,6 +830,8 @@ def main():
     """TRAIN ONLY (checkpoint-resumable). Evaluation is decoupled into
     run_hier_eval_only.py so training and eval never share a Gazebo churn budget --
     critical because the memory-wedge is driven by episode-reset count."""
+    _paths.log_run()                        # R60: results folder (+ MANIFEST.md) and RUNS.log
+    os.makedirs(TB_DIR, exist_ok=True)
     if not rclpy.ok():
         rclpy.init()
     cond = "direct" if DIRECT else "basket"

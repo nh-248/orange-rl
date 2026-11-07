@@ -610,6 +610,8 @@ LEAVE_ARMS = '--leave-arms' in sys.argv
 
 def main():
     global HEALTH
+    from orange_rl import paths as _paths
+    _paths.log_run()                        # R60: results folder (+ MANIFEST.md) and RUNS.log
     if not rclpy.ok():
         rclpy.init()
     os.makedirs(RUN_DIR, exist_ok=True)

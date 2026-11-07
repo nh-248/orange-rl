@@ -157,8 +157,10 @@ HYPERPARAMS = dict(
     verbose=0,
 )
 
-OUT_DIR = os.path.expanduser('~/agri_ws/experiment_results')
-os.makedirs(OUT_DIR, exist_ok=True)
+# R60: the current pipeline writes to the results folder of the CURRENT environment revision
+# (paths.py); --legacy (v3 reproduction) keeps the flat experiment_results/. Created at run start.
+from orange_rl import paths as _paths
+OUT_DIR = _paths.BASE if LEGACY else _paths.results_root()
 MODEL_PREFIX = 'lowlevel_v3' if LEGACY else ('lowlevel_v4' + ('d' if DIRECT else ''))
 assert not (LEGACY and DIRECT), "--legacy reproduces v3 (basket only)"
 CSV_NAME     = f'results_{MODEL_PREFIX}.csv'
@@ -174,7 +176,6 @@ if SMOKE:
     CSV_NAME, JSON_NAME = f'results_{MODEL_PREFIX}.csv', f'results_{MODEL_PREFIX}.json'
     TB_DIR = os.path.join(OUT_DIR, f'tb_{MODEL_PREFIX}')
     print('### SMOKE MODE: seed 0, lambda=0.0, 300 steps, 3 eval trees (fresh) ###')
-os.makedirs(TB_DIR, exist_ok=True)
 
 
 # ─────────────────────── helpers ──────────────────────
@@ -772,6 +773,10 @@ def eval_only(kind, model_path):
 
 # ─────────────────────────── main ─────────────────────────────
 def main():
+    if not LEGACY:
+        _paths.log_run()                  # R60: results folder (+ MANIFEST.md) and RUNS.log
+    os.makedirs(OUT_DIR, exist_ok=True)
+    os.makedirs(TB_DIR, exist_ok=True)
     if '--baseline' in sys.argv or '--eval-model' in sys.argv:
         kind = _arg('--baseline', None)
         if kind not in (None, 'random'):

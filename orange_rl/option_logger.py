@@ -41,7 +41,15 @@ import time
 import gymnasium as gym
 import numpy as np
 
-DEFAULT_ROOT = os.path.expanduser('~/agri_ws/experiment_results/option_logs')
+def default_root():
+    """R60: option logs live in the results folder of the current environment revision."""
+    if DEFAULT_ROOT:                               # set explicitly (e.g. by a check)
+        return DEFAULT_ROOT
+    from orange_rl.paths import results_root
+    return os.path.join(results_root(), 'option_logs')
+
+
+DEFAULT_ROOT = None            # resolved by default_root() (kept for callers that pass root=)
 
 
 def condition_name(topology, perception, smoke=False, touch=False):
@@ -56,7 +64,8 @@ def default_run_name():
 
 
 class OptionLogWrapper(gym.Wrapper):
-    def __init__(self, env, condition, root=DEFAULT_ROOT, run=None, arm='untagged'):
+    def __init__(self, env, condition, root=None, run=None, arm='untagged'):
+        root = root or default_root()
         super().__init__(env)
         self.dir = os.path.join(root, condition, run or default_run_name())
         self.arm = arm
@@ -160,7 +169,7 @@ def set_log_arm(env, arm):
 def load_option_logs(pattern):
     """All trees matching `pattern` (a glob under the root, e.g. 'direct/*/nearest'), the last
     file per (arm folder, seed). Returns a list of dicts (one per tree) with 'arm' and 'run'."""
-    files = sorted(glob.glob(os.path.join(DEFAULT_ROOT, pattern, 'ep_*.npz')))
+    files = sorted(glob.glob(os.path.join(default_root(), pattern, 'ep_*.npz')))
     last = {}
     for f in files:
         arm_dir = os.path.dirname(f)

@@ -9,7 +9,7 @@
 #   scripts/supervise.sh <run-name> <command ...>
 #   e.g.  scripts/supervise.sh train_v7 python3 ~/agri_ws/src/orange_rl/orange_rl/run_hier_experiments.py --steps 2500
 #
-# Logs: ~/agri_ws/experiment_results/supervise/<run-name>/
+# Logs: ~/agri_ws/experiment_results/env<ENV_REVISION>/supervise/<run-name>/  (R60)
 #   job.log (the job's output, all attempts appended), gazebo_<n>.log, moveit_<n>.log,
 #   supervisor.log (what the supervisor did and when).
 # Env overrides: MAX_RESTARTS (default 6), STALL_MIN (default 30), READY_TIMEOUT_S (180),
@@ -30,11 +30,6 @@ export PYTHONUNBUFFERED=1                    # the job's prints reach job.log at
 DRY="${SUPERVISE_DRY:-0}"
 GUI=$([ "${SUPERVISE_GUI:-0}" = "1" ] && echo true || echo false)    # watch in the Gazebo window
 RVIZ=$([ "${SUPERVISE_RVIZ:-0}" = "1" ] && echo true || echo false)  # watch in MoveIt's RViz
-LOGDIR="${SUPERVISE_LOGDIR:-$HOME/agri_ws/experiment_results/supervise/$NAME}"
-mkdir -p "$LOGDIR"
-SUP="$LOGDIR/supervisor.log"; JOB="$LOGDIR/job.log"
-log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*" | tee -a "$SUP"; }
-
 if [ "$DRY" != "1" ]; then
   # the same environment as an interactive terminal (ROS, workspace, loopback DDS)
   set +u
@@ -45,6 +40,13 @@ if [ "$DRY" != "1" ]; then
   export CYCLONEDDS_URI="file://$HOME/cyclonedds_lo.xml"
   unset ROS_LOCALHOST_ONLY
 fi
+# R60: logs go to the results folder of the CURRENT environment revision (orange_rl/paths.py),
+# experiment_results/env<ENV_REVISION>/supervise/<run-name>/ (flat folder if it cannot be read)
+RESULTS_ROOT="$(python3 -m orange_rl.paths 2>/dev/null)"
+LOGDIR="${SUPERVISE_LOGDIR:-${RESULTS_ROOT:-$HOME/agri_ws/experiment_results}/supervise/$NAME}"
+mkdir -p "$LOGDIR"
+SUP="$LOGDIR/supervisor.log"; JOB="$LOGDIR/job.log"
+log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*" | tee -a "$SUP"; }
 
 kill_sim() {
   if [ "$DRY" = "1" ]; then return; fi
