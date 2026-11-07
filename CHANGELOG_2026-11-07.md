@@ -24,3 +24,10 @@
   - Evaluator: unknown model generations refused.
   - No escape to park after a drop without motion (`info["dropped"]`, `info["moved"]`).
   - New `check_provenance.py`; suite 48/48; install rebuilt.
+
+- **R60 (commit 2ba1745, tag `env6-R59`): one results folder per environment revision.**
+  - `env_revision.py` and `paths.py` (`experiment_results/env6-R59/`, `MANIFEST.md`, `RUNS.log`).
+  - The runners, option logs, `extend_check` and `supervise.sh` write there; folders are made at run start.
+  - Removed 16 empty TensorBoard folders from the flat folder.
+  - Added `docs/PIPELINE.md` and `experiment_results/README_FOLDERS.md`.
+  - New `check_results_folder.py`; suite 49/49.

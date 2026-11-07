@@ -87,6 +87,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R57 | 2026-11-07 | **audit before any env-v6 run** (time discount, lower→upper feedback, update schedule, class hierarchy) | VALID (code review + offline checks) | commit b5e0676; 2 bugs fixed (stale post-escape observation in the v4 trainer; forecast ignored the free skip); 5 items open for the user |
 | R58 | 2026-11-07 | **audit follow-ups** (user agreed items 1–5 of R57) | VALID (verified implementation; offline checks) | commit fb8eebe; HL cap 60, IK-aware census deadlock counter, test-tree switch, v4 kept by fruit/h, 'dropped' outcome |
 | R59 | 2026-11-07 | **provenance + drop cost** (user request: no old environments loaded; does a drop cost differently) | VALID (verified implementation; offline checks) | commit cc62e40; ENV_REVISION 6-R59 stamped on every reused artefact; no escape to park after a drop |
+| R60 | 2026-11-07 | **results layout** (user request: never combine environment versions; new scripts and results clean) | VALID (verified implementation) | commit 2ba1745, tag env6-R59; all current outputs in experiment_results/env6-R59/ |
 | **R24** | **2026-10-19** | **env-v4 (final)** | **CURRENT: the rules baseline for all v7 comparisons** | `experiment_results/eval_v4/` |
 | R24 | Rules in the FINAL environment (env-v4, 1 cm wood margin): nearest-first 78.8%, still the best rule; only easiest and random clearly worse; contact artefact almost gone except under random | VALID, one run per rule |
 | R25 | Remaining artefact in env-v4: start states in collision, mostly the gripper overlapping a fruit (72 of 90) or the scaffold margin (13), in about 5% of executions during demo top-up + v7i training | VALID (diagnostic, in progress) |
@@ -124,6 +125,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R57 | **Audit (user request).** The time costs are charged once and where they occur at both levels; the update schedule matches the decision count; the class chain is intact. Fixed: (1) the v4 trainer's direct-topology wrapper returned the observation and next mask from BEFORE the escape to park; (2) the sequencer's forecast applied the old skip rule instead of v4's free drop. Open: high-level decision cap 30, census-level deadlocks (IK), test-tree switch, v4 best-model selection under a moving ρ, a separate 'dropped' outcome | VALID |
 | R58 | **Audit follow-ups (user agreed).** (1) High-level decision cap 30 → 60. (2) After the census, an IK-aware count of reachable fruit that can never be freed (health alert, measurement only). (3) `--test`: test trees 9100–9189, own folder, and the rules' dwell caps chosen on the validation records (`--select-from`, required). (4) The v4 trainer evaluates its best and end-of-training selector and keeps the higher fruit/h (`_selected`). (5) A fruit the v4 pose selector declines with a pose available is recorded as 'dropped' (own flag, slot 14; HL obs 329) instead of 'plan_fail' | VALID |
 | R59 | **No old environments, and the cost of a drop.** Every artefact a script reuses (census, partial evaluations, done-markers, checkpoints, models, demos, the pose selector's meta, option logs) carries the env-v6 DEFINITION (`ENV_REVISION` 6-R59), and loaders refuse another or a missing one (`--cross-version` on purpose). The low-level trainer gets the stale-install guard it lacked; unknown model generations are refused. A drop has no extra penalty: in the one currency its cost is its time (one decision, 0.5 s), already far below a failed try's; but fruit to fruit it no longer triggers the escape to park, since no attempt moved the arm | VALID |
+| R60 | **One results folder per environment definition.** Every output of the current pipeline goes to `experiment_results/env6-R59/` (MANIFEST.md with start + commit, RUNS.log per run); a revision bump starts a new folder by itself; all older results stay in the flat folder, untouched. Code: git tag `env6-R59`; docs/PIPELINE.md lists the 23 modules of the pipeline (import closure of its runners) and the 41 that are not | VALID |
 
 **Rule from now on:** every entry states its measurement date, environment version, result folder and code commit. Each evaluation writes to its own folder (`experiment_results/eval_v<N>[_perception|_smoke]/`), never over an older one.
 
@@ -547,6 +549,24 @@ The ranking does not depend on the discount strength: lam1.0 ties nearest-first 
 | [direct] nearest / random | 26.2 / 40.5 s | 0 | 31.8 / 29.5 | 349 / 858 s | **14% / 19%** |
 
 **Reading.** On most trees nothing happens after the last pick, but under direct a minority of trees spend minutes on failed attempts after it (stuck in-canopy postures, retries up to the caps), 14–19% of all time. A time-discounted objective gives no incentive to cut this (no future pick to delay), and the within-budget metric does not see it either; a throughput (fruit per hour, orchard) objective would. Report it as a cost of the topology and as a limitation of the discounted objective; candidate remedy = average-reward formulation with a "move on" decision (not implemented).
+
+## R60. One results folder per environment definition; which code belongs to the pipeline (2026-11-07)
+
+**Status: VALID (verified implementation; commit 2ba1745; git tag `env6-R59`).** User request: "make sure that we don't combine different versions of the environment as there have been separate iterations, I need to keep both new scripts and results in a clean folder or at least we should be aware of where the new results start".
+
+**Results.**
+- **`orange_rl/paths.py`:** `OUT_DIR = experiment_results/env<ENV_REVISION>/`, now `env6-R59/`, for `run_hier_experiments.py`, `run_hier_eval_only.py`, `run_fulltree_diagnostic.py` (not `--legacy`), the option logs, `extend_check.py` and `scripts/supervise.sh` (via `python3 -m orange_rl.paths`).
+  - It holds models, checkpoints, evaluations, the census cache, demonstrations, option logs, supervisor logs and TensorBoard.
+  - The folder is created when a run starts, not on import. `MANIFEST.md` records the revision, when the folder was started and the code commit. `RUNS.log` gets one line per run.
+- **A revision bump starts a new, empty folder by itself.** Together with the provenance stamp (R59), nothing of another definition can be picked up by path or by content.
+- **`ENV_REVISION` now lives in `orange_rl/env_revision.py`,** a small module, so the shell can read it.
+- **Old results:** everything before stays in the flat `experiment_results/`, untouched; `README_FOLDERS.md` there says what is where. 16 EMPTY `tb_hier_v9*` / `tb_lowlevel_v4*` folders that earlier imports had created there were removed; no file was deleted.
+
+**Code.**
+- **Git tag `env6-R59`** marks the commit the new results start from.
+- **`docs/PIPELINE.md`** lists the 23 modules of the current pipeline (the import closure of its runners, computed, not guessed) and the 41 that are not part of it (standalone tools, and paper-era runners and envs kept as the record). Moving the legacy files into a subfolder was not done; it is offered to the user (the six environment classes the pipeline inherits from must stay).
+
+**Checks:** new `offline_checks/check_results_folder.py` covers the paths of all runners, no folders created on import, `--legacy`, option logs, MANIFEST/RUNS.log and supervise.sh. `check_option_logger` honours an explicit root. Suite 49/49 (run with `ORANGE_RL_RESULTS` pointing to a temp dir, so the real folder stays empty until the first run).
 
 ## R59. Not loading old environments; what a dropped fruit costs (2026-11-07)
 
