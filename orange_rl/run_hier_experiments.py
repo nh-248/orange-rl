@@ -345,11 +345,14 @@ def make_env(seed, ll_model, perception=None):
         from orange_rl.cluster_full_tree_perception_env import ClusterFullTreePerceptionEnv as Env
     else:
         Env = ClusterFullTreeHierEnv
+    meta = low_level_meta()                  # R54: run the pose selector as it was trained
+    from orange_rl import provenance         # R59: trained in THIS env definition -- checked
+    provenance.require(meta.get('env_revision'), f'pose selector {os.path.basename(LOW_LEVEL_CKPT)}',
+                       is_revision=True)     # before anything (ROS, Gazebo) is set up
     env = Env(
         use_ik_mask=True, with_foliage=True,
         low_level_model=ll_model, reachability=REACHABILITY)
     env.TOPOLOGY = 'direct' if DIRECT else 'basket'
-    meta = low_level_meta()                  # R54: run the pose selector as it was trained
     env.LL_FREE_SKIP = bool(meta.get('free_skip', False))
     if meta and meta.get('topology') not in (None, env.TOPOLOGY) and '--cross-topology' not in sys.argv:
         raise SystemExit(f'[low level] {os.path.basename(LOW_LEVEL_CKPT)} was trained for '
@@ -786,12 +789,19 @@ def _ratio_key(pc, num, den):
 
 
 def load_completed():
+    """Seeds with a finished-training row of THIS environment revision (R59: a row from another
+    env definition does not count as done -- that seed is trained afresh, with a warning)."""
+    from orange_rl import provenance
     path = os.path.join(OUT_DIR, CSV_NAME)
     done = set()
     if os.path.exists(path):
         with open(path) as f:
             for row in csv.DictReader(f):
-                done.add(int(row['seed']))
+                if provenance.mismatch(row.get('env_revision') or None) is None:
+                    done.add(int(row['seed']))
+                else:
+                    print(f"[env revision] {CSV_NAME}: seed {row['seed']} was trained in another env "
+                          f"definition ({row.get('env_revision') or 'none recorded'}); not counted as done")
     return done
 
 
@@ -839,6 +849,11 @@ def main():
     ll_model = load_low_level(LOW_LEVEL_CKPT)
     if COLLECT_DEMOS:
         from orange_rl.imitation import collect_demos
+        from orange_rl import provenance
+        if os.path.exists(DEMO_FILE):        # R59: only append to demonstrations of THIS env definition
+            provenance.require(DEMO_FILE[:-4], f'demonstrations {os.path.basename(DEMO_FILE)}')
+        else:
+            provenance.stamp(DEMO_FILE[:-4], low_level=os.path.basename(LOW_LEVEL_CKPT))
         env = make_env(DEMO_SEED_BASE, ll_model)
         chooser = _nearest_leave_no_fresh if (not DISCOUNTED and DEMO_LEAVE_RULE == 'no_fresh') \
             else _nearest_first
@@ -890,6 +905,13 @@ def main():
         if EXTEND and not os.path.exists(ckpt_file):
             raise SystemExit(f'--extend: no kept end checkpoint {ckpt_file} (seeds finished before R55 '
                              f'deleted theirs)')
+        from orange_rl import provenance
+        if os.path.exists(ckpt_file):        # R59: never resume a checkpoint of another env definition
+            provenance.require(final_stem, f'checkpoint {os.path.basename(ckpt_file)}')
+        else:                                # fresh: record this seed's env definition (models + snapshots)
+            provenance.stamp(final_stem, prefix=MODEL_PREFIX, seed=seed, objective=OBJECTIVE,
+                             low_level=os.path.basename(LOW_LEVEL_CKPT), obs_dim=int(env.observation_space.shape[0]),
+                             n_actions=int(env.action_space.n))
         if os.path.exists(ckpt_file):
             # imitation runs fine-tune with DQfD's margin loss on the demos (SequencerDQfD);
             # n_demos / demo_masks are restored with the model, the demos with the buffer.
@@ -927,6 +949,8 @@ def main():
                 from orange_rl.imitation import load_demos, dqfd_pretrain, demos_into_buffer
                 if not os.path.exists(DEMO_FILE):
                     raise FileNotFoundError(f'{DEMO_FILE}: run with --collect-demos N first')
+                from orange_rl import provenance
+                provenance.require(DEMO_FILE[:-4], f'demonstrations {os.path.basename(DEMO_FILE)}')   # R59
                 demos = load_demos(DEMO_FILE)
                 u = env.unwrapped
                 if not DISCOUNTED:   # R51: rewards for THIS rho (demos store dt and picks)
@@ -964,8 +988,9 @@ def main():
         # seed can be extended (--extend --steps N) exactly where it stopped
         model.save(ckpt_file)
         model.save_replay_buffer(buf_file)
+        from orange_rl import provenance
         append_row({'seed': seed, 'train_seconds': round(train_s, 1),
-                    'decisions': int(model.num_timesteps)})
+                    'decisions': int(model.num_timesteps), 'env_revision': provenance.current()})
         env.close()
         print(f'[seed {seed}] TRAINED in {train_s/60:.1f} min -> {final_stem}.zip')
 

@@ -589,7 +589,12 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
 
         picked_after = sum(1 for o in self.oranges if o["picked"])
         escape_dt = 0.0
-        if picked_after == picked_before:
+        # R59: no escape after a DROP -- the pose selector declined the fruit without trying, so the
+        # arm never left its posture; the escape exists to re-plan from a clear posture after a FAILED try
+        dropped = (self.oranges[idx].get("last_outcome") == "dropped" and bool(self._option_primitives)
+                   and self._option_primitives[-1]["ll_action"] == self.N_POSES)
+        moved = any(np.isfinite(p["ll_exec_s"]) and p["ll_exec_s"] > 0 for p in self._option_primitives)
+        if picked_after == picked_before and not (dropped and not moved):
             escape_dt = self._escape_to_park()    # TOPOLOGY "direct" only (else 0)
             dt += escape_dt
         self._option_escape_dt = float(escape_dt)  # for the option log

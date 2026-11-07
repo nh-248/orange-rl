@@ -205,9 +205,10 @@ assert _CFTE.ENV_VERSION == EVAL_VERSION, \
 _MODEL_ENV = {8: 5, 9: 6}
 for _p in [MODELS] + ALSO:
     _mv = __import__('re').match(r'^hier_v(\d+)', _p)
-    if _mv and _MODEL_ENV.get(int(_mv.group(1))) not in (None, EVAL_VERSION) \
+    # R59: an UNKNOWN generation (e.g. hier_v6r, env-v4 era) is refused too, not only a known other one
+    if _mv and _MODEL_ENV.get(int(_mv.group(1))) != EVAL_VERSION \
             and '--cross-version' not in sys.argv:
-        raise SystemExit(f'[env version] {_p} was trained in env-v{_MODEL_ENV[int(_mv.group(1))]} but this '
+        raise SystemExit(f'[env version] {_p} was trained in env-v{_MODEL_ENV.get(int(_mv.group(1)), "?")} but this '
                          f'evaluation runs env-v{EVAL_VERSION}. Refused so the environments are not mixed; '
                          f'add --cross-version if this cross-version test is intended.')
 # Everything one evaluation writes goes to its OWN folder (2026-10-18): per-tree results,
@@ -217,7 +218,10 @@ PARTIAL = os.path.join(RUN_DIR, f"eval_baselines_partial{_V}{_TAG}.json")
 N_TREES = 90 if TEST_TREES else EVAL_EPISODES   # test trees 9100-9189 (decided 2026-10-13: 90)
 if '--trees' in sys.argv and not SMOKE:
     N_TREES = int(sys.argv[sys.argv.index('--trees') + 1])
-META = {'low_level': os.path.basename(LOW_LEVEL_CKPT), 'eval_version': EVAL_VERSION}
+from orange_rl import provenance as _prov
+# env_revision (R59): records of another env-v6 DEFINITION are never reused (load_partial compares META)
+META = {'low_level': os.path.basename(LOW_LEVEL_CKPT), 'eval_version': EVAL_VERSION,
+        'env_revision': _prov.current()}
 if DIRECT:   # only when direct: basket records (written without the key) stay valid
     META['topology'] = 'direct'
 if TEST_TREES:   # only on the test trees: validation records (written without the key) stay valid
@@ -458,9 +462,20 @@ def run_arm(env, name, chooser, have):
     return aggregate(have[name][:N_TREES])
 
 
+def _require_revision(ckpt):
+    """R59: a saved sequencer (best, final, snapshot) must come from a seed trained in THIS env
+    definition: its seed's sidecar <prefix>_seed<N>_env.json (written when training started)."""
+    import re
+    m = re.match(r'^(.*?)_(?:final_|snap_)?seed(\d+)', os.path.basename(ckpt))
+    stem = os.path.join(os.path.dirname(ckpt), f'{m.group(1)}_seed{m.group(2)}') if m else ckpt
+    return _prov.require(stem, f'model {os.path.basename(ckpt)}') is None
+
+
 def _compatible(model, env, ckpt):
     """A saved sequencer must match the env's observation layout AND action space (R51: the
-    LEAVE action makes it N_MAX_FRUIT + 1; earlier models have N_MAX_FRUIT actions)."""
+    LEAVE action makes it N_MAX_FRUIT + 1; earlier models have N_MAX_FRUIT actions), and (R59) come
+    from this env definition."""
+    _require_revision(ckpt)
     if model.observation_space.shape != env.observation_space.shape:
         print(f'[skip] {ckpt}: trained on obs {model.observation_space.shape}, env is '
               f'{env.observation_space.shape} (obsolete model)')
@@ -479,6 +494,8 @@ def _select_curves():
     if SELECT_FROM is None:
         return None
     d = json.load(open(os.path.expanduser(SELECT_FROM)))
+    _prov.require((d.get('meta') or {}).get('env_revision'), f'--select-from {os.path.basename(SELECT_FROM)}',
+                  is_revision=True)        # R59: the validation records of THIS env definition
     return d.get('curves', {})
 
 
@@ -800,7 +817,7 @@ def main():
     # save all curves for plotting / re-calibration
     out = os.path.join(RUN_DIR, f"eval_curves{_V}{_TAG}.json")
     with open(out, 'w') as fh:
-        json.dump({'budget_s': T, 'calibration': cal, 'throughput': thr,
+        json.dump({'meta': META, 'budget_s': T, 'calibration': cal, 'throughput': thr,
                    'curves': {**heur, **learned_curves, **{a: r['curves'] for a, r in leave_res.items()}}}, fh)
     print(f'curves saved to {out}')
     n_alerts = sum(1 for _ in open(HEALTH.alerts)) if os.path.exists(HEALTH.alerts) else 0

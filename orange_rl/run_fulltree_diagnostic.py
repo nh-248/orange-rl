@@ -77,6 +77,30 @@ import numpy as np
 import rclpy
 import torch
 
+def _check_installed_package():
+    """As run_hier_experiments (2026-10-23): these scripts run from the source tree but import the
+    package from the colcon install tree. Refuse to start if any installed module differs from its
+    source file (R59: this trainer had no such guard)."""
+    import filecmp
+    import importlib.util
+    here = os.path.dirname(os.path.abspath(__file__))
+    spec = importlib.util.find_spec('orange_rl')
+    if spec is None or not spec.submodule_search_locations:
+        return
+    inst = list(spec.submodule_search_locations)[0]
+    if os.path.exists(inst) and os.path.samefile(inst, here):
+        return
+    stale = [f for f in sorted(os.listdir(here)) if f.endswith('.py')
+             and os.path.exists(os.path.join(inst, f))
+             and not filecmp.cmp(os.path.join(here, f), os.path.join(inst, f), shallow=False)]
+    if stale:
+        raise SystemExit(f'[stale install] the installed orange_rl differs from the source in: '
+                         f'{", ".join(stale)}\n  run:  cd ~/agri_ws && colcon build --packages-select '
+                         f'orange_rl && source install/setup.bash')
+
+
+_check_installed_package()
+
 from stable_baselines3.common.callbacks import CallbackList
 from stable_baselines3.common.monitor import Monitor
 
@@ -177,6 +201,7 @@ class AlignedLowLevel(gym.Wrapper):
         self.reward_fn = RhoReward(rho0_per_h / 3600.0, pick_reward=10.0)
         self.frozen, self.trees = False, []          # (picks, seconds) per finished tree
         self._picks = self._time = 0.0
+        self._moved = False                          # did the current attempt move the arm (R59)
 
     @property
     def rho_per_h(self):
@@ -184,6 +209,7 @@ class AlignedLowLevel(gym.Wrapper):
 
     def reset(self, **kw):
         self._picks = self._time = 0.0
+        self._moved = False
         return self.env.reset(**kw)
 
     def step(self, action):
@@ -191,7 +217,12 @@ class AlignedLowLevel(gym.Wrapper):
         u = self.env.unwrapped
         dt = float(info.get("dt", 0.0))
         if getattr(u, "TOPOLOGY", "basket") == "direct":
-            if info.get("attempt_end") and not info.get("picked") and not (term or trunc):
+            moved = self._moved or bool(info.get("moved"))
+            self._moved = False if info.get("attempt_end") else moved
+            # R59: no escape when the attempt moved nothing (a drop, or plan failures only)... the arm
+            # is where it was; the escape is for re-planning from a clear posture after a MOVE
+            if info.get("attempt_end") and not info.get("picked") and not (info.get("dropped") and not moved) \
+                    and not (term or trunc):
                 esc = float(u._escape_to_park())                   # as the hierarchical env
                 dt += esc
                 if esc > 0.0:
@@ -250,7 +281,9 @@ def write_meta(stem, env, extra=None):
                 free_skip=a is not None, topology='direct' if DIRECT else 'basket',
                 rho_fruit_per_h=None if a is None else a.rho_per_h, rho0_fruit_per_h=RHO0_FRUIT_PER_H,
                 nominal_tau=NOMINAL_TAU, rho_window=RHO_WINDOW, env_version=int(
-                    getattr(env.unwrapped, 'ENV_VERSION', 0)), **(extra or {}))
+                    getattr(env.unwrapped, 'ENV_VERSION', 0)),
+                env_revision=str(getattr(env.unwrapped, 'ENV_REVISION', '')) or None,   # R59
+                **(extra or {}))
     with open(stem + '_meta.json', 'w') as fh:
         json.dump(meta, fh, indent=1)
     return meta
@@ -510,6 +543,11 @@ def train_and_eval(occlusion_lambda, seed):
                        RhoLogger()])              # v4: ll/rho_fruit_per_h (the learned rate)
 
     t0 = time.time()
+    from orange_rl import provenance
+    if os.path.exists(ckpt_file):        # R59: never resume a checkpoint of another env definition
+        provenance.require(best_stem, f'checkpoint {os.path.basename(ckpt_file)}')
+    else:
+        provenance.stamp(best_stem, prefix=MODEL_PREFIX, seed=seed, legacy=LEGACY, direct=DIRECT)
     if os.path.exists(ckpt_file):
         model = MaskedDQN.load(ckpt_file, env=env, tensorboard_log=TB_DIR)
         if os.path.exists(buf_file):
@@ -577,6 +615,7 @@ def train_and_eval(occlusion_lambda, seed):
         evaluated = 'final' if chosen == final_stem else 'best'
         metrics = cm
         print(f'  SELECTED: the {evaluated} model -> {os.path.basename(sel_stem)}.zip (+ _meta.json)')
+    metrics['env_revision'] = str(getattr(env.unwrapped, 'ENV_REVISION', ''))   # R59
     metrics.update(occlusion_lambda=occlusion_lambda, seed=seed, model=MODEL_PREFIX,
                    evaluated=evaluated, gamma_fallback=FIXED_GAMMA,
                    smdp_gamma=env.unwrapped.SMDP_GAMMA, smdp_t0=env.unwrapped.SMDP_T0,
@@ -689,6 +728,11 @@ def eval_only(kind, model_path):
                                       + ('_test' if TEST_TREES else ''))
     else:
         path = os.path.expanduser(model_path)
+        from orange_rl import provenance   # R59: a pose selector of THIS env definition (its meta)
+        stem = path[:-4] if path.endswith('.zip') else path
+        mp = stem + '_meta.json'
+        provenance.require((json.load(open(mp)) if os.path.exists(mp) else {}).get('env_revision'),
+                           f'pose selector {os.path.basename(path)}', is_revision=True)
         act, name = greedy_policy(MaskedDQN.load(path, env=env)), os.path.basename(path) + ('_test' if TEST_TREES else '')
     print(f'=== EVAL ONLY: {name} on {EVAL_EPISODES} held-out trees (seeds '
           f'{EVAL_SEED_BASE}-{EVAL_SEED_BASE + EVAL_EPISODES - 1}) ===')
@@ -735,7 +779,10 @@ def main():
         return eval_only('random' if kind else 'model', _arg('--eval-model', None))
     rclpy.init()
     results = [] if SMOKE else load_existing_rows()
-    done = {(float(r['occlusion_lambda']), int(r['seed'])) for r in results}
+    from orange_rl import provenance
+    # R59: a finished row of another env definition does not count as done
+    done = {(float(r['occlusion_lambda']), int(r['seed'])) for r in results
+            if provenance.mismatch(r.get('env_revision') or None) is None}
     if done:
         print(f'[resume] {len(done)} cell(s) already completed -- will skip them.')
     print(f'[tensorboard] tensorboard --logdir {TB_DIR}')

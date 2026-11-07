@@ -72,7 +72,7 @@ step = hier.split("    def step(self, action):")[1]
 i_esc = step.index("dt += escape_dt")
 show("hierarchical step: escape only after an option WITHOUT a pick, before the reward, the "
      "truncation test and the SMDP info (so its time is in the option's dt)",
-     "if picked_after == picked_before:\n            escape_dt = self._escape_to_park()" in step
+     "if picked_after == picked_before and not (dropped and not moved):\n            escape_dt = self._escape_to_park()" in step
      and step.index("escape_dt = self._escape_to_park()") < i_esc
      and i_esc < step.index("reward = self._option_reward(") < step.index("self._out_of_time(dt)")
      < step.index("**self._smdp_info(dt, tau)"))

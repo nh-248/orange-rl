@@ -2,7 +2,8 @@
 paired-difference printout (2026-10-15), with Gazebo, ROS and the models stubbed."""
 import sys
 sys.path.insert(0, '/home/eue/agri_ws/src/orange_rl')
-sys.argv += ['--prior', '--snapshots', '--snapshot-steps', '1500,2000', '--also', 'hier_v5']
+sys.argv += ['--prior', '--snapshots', '--snapshot-steps', '1500,2000', '--also', 'hier_v5',
+             '--cross-version']   # R59: hier_v5 (env-v4) is refused without it; this tests the plumbing
 import io, os, json, tempfile, types, contextlib
 import numpy as np
 import orange_rl.run_hier_eval_only as ev

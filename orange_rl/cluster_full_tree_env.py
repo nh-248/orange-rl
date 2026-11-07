@@ -195,6 +195,12 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
     # ENVIRONMENT VERSION (2026-11-04): 6 = 65 mm fruit (ORANGE_RADIUS 0.0325). Results, models,
     # demos, census caches and option logs of different versions are never mixed (names carry it).
     ENV_VERSION      = 6
+    # ENV_REVISION (2026-11-07, R59; provenance.py): the exact env-v6 DEFINITION. Bump it with ANY change
+    # to the trees, geometry, blocking rules, time model, observation / action layout or reward meaning,
+    # BEFORE any run: every reused artefact (census, partial evaluations, done-markers, checkpoints,
+    # models, demos, pose-selector meta, option logs) carries it, and loaders refuse another revision.
+    # History: 6-R46 (65 mm) -> R50 (spacing) -> R56 (clusters) -> R58 (obs 329) -> R59 (no escape after a drop).
+    ENV_REVISION = "6-R59"
     ESCAPE_TOL       = 0.05     # rad; arm counts as parked if every joint is this close
     # ── ARM SPEED (env-v6, 2026-11-04; user: 10% too slow -> 60%) ──
     # The real picker runs MoveIt with velocity AND acceleration scaling REAL_VEL_SCALE. The sim
@@ -853,6 +859,12 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         # R54: did this primitive END the attempt on its target (picked, skipped/dropped,
         # deferred or abandoned)? The v4 pose selector's return is per attempt (its option).
         info["picked"] = int(picked)
+        # R59: the pose selector DROPPED the target (v4 free skip with a pose available): no attempt
+        # was made, so fruit to fruit the arm stays where it is (no escape to park)
+        info["dropped"] = bool(info.get("skipped") and t_before is not None and t_before < len(self.oranges)
+                               and self.oranges[t_before].get("last_outcome") == "dropped")
+        _ex = self._last_exec or {}
+        info["moved"] = bool(picked or float(_ex.get("exec_s", _ex.get("traj_s", 0.0)) or 0.0) > 0.0)
         info["attempt_end"] = bool(picked or terminated or (t_before is not None and (
             self.target_idx != t_before or (t_before < len(self.oranges) and
                                             int(self.oranges[t_before].get("n_defer", 0)) != d_before))))
@@ -2347,6 +2359,7 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         return (f"{self.APPROACH_FRAME}|{self.APPROACH_ROLL}|{self.GRIPPER_LEN}|"
                 f"{self.GRASP_INSET}|{self.N_POSES}|{self.TWO_STAGE}|lat2"
                 + ("|clusters" if getattr(self, "GRIPPER_ENVELOPE", False) else "")   # R56: cluster trees
+                + f"|rev{self.ENV_REVISION}"                                     # R59: env definition
                 + (f"|r{self.ORANGE_RADIUS:g}" if self.ORANGE_RADIUS != 0.04 else "")   # radius in the key from env-v6
                 + (f"|wood{self.WOOD_MARGIN:g}" if self.WOOD_MARGIN else "")
                 + (f"|fruit{self.FRUIT_MARGIN:g}" if self.FRUIT_MARGIN else ""))

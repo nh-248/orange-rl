@@ -123,6 +123,11 @@ class OptionLogWrapper(gym.Wrapper):
             d = os.path.join(self.dir, self.arm)
             os.makedirs(d, exist_ok=True)
             out = {}
+            try:                                       # R59: env definition of this log
+                from orange_rl.provenance import current
+                out['env_revision'] = np.asarray(current())
+            except Exception:
+                pass
             for key in ep['opt'][0]:
                 out[key] = np.asarray([x[key] for x in ep['opt']])
             if ep['ll']:
