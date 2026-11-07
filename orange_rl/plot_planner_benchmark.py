@@ -6,7 +6,7 @@ eligible first, then by expected seconds per pick).
 
   python3 plot_planner_benchmark.py [path/to/planner_benchmark_<tag>.csv] [--min-clearance 0.01]
 
-With no path, the newest planner_benchmark_*.csv in ~/agri_ws/experiment_results is used.
+With no path, the newest planner_benchmark_*.csv in experiment_results/env<ENV_REVISION>/ is used.
 Writes <csv>.png next to the CSV.
 
 Encoding: blue = eligible (0 dense-recheck collisions and 10th-percentile transit
@@ -50,8 +50,13 @@ def main():
     ap.add_argument("--gate-clearance", action="store_true",
                     help="clearance p10 also gates eligibility (as in planner_benchmark.py)")
     a = ap.parse_args()
-    path = a.csv or max((p for p in glob.glob(os.path.expanduser(
-        "~/agri_ws/experiment_results/planner_benchmark_*.csv"))), key=os.path.getmtime)
+    # R62: default = newest CSV in the current revision's folder; the old (flat-folder) CSVs by path
+    from orange_rl import paths as _paths
+    found = glob.glob(os.path.join(_paths.results_root(), "planner_benchmark_*.csv"))
+    if not a.csv and not found:
+        raise SystemExit(f"no planner_benchmark_*.csv in {_paths.results_root()}; give the CSV path "
+                         f"(older benchmarks are in the flat ~/agri_ws/experiment_results/)")
+    path = a.csv or max(found, key=os.path.getmtime)
     rows = load(path)
     summ = summarize(rows, a.min_clearance, a.gate_clearance)
     multi_t = len({s["time_limit"] for s in summ}) > 1

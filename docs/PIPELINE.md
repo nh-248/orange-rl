@@ -23,12 +23,15 @@ Written 2026-11-07 (ledger R60). It is kept current with every change to the env
 
 Offline checks: `offline_checks/check_*.py`. All must pass before any run.
 
-## Not part of the current pipeline (41 modules)
-- **Standalone tools, still usable:**
-  - `planner_benchmark.py`, `plot_planner_benchmark.py`, `ompl_comparison.py` (planner study);
-  - `view_perception_scene.py`, `measure_wood_margin.py`, `measure_tau.py`, `diag_trees.py`, `test_moveit_motion.py`;
-  - `backup_results.py` (archives `experiment_results/`).
-- **Paper-era and earlier environments (kept as the record, not used):**
-  - **Runners and trainers:** `ablation_*`, `baseline_*`, `evaluate_dqn.py`, `run_experiments.py`, `run_foliage*.py`, `run_obstacle_experiments.py`, `run_seqbias_experiments.py`, `run_fulltree_seqbias_experiments.py`, `train_*.py`.
-  - **Envs:** `obstacle_approach_env.py`, `orange_approach_env.py`, `cluster_obstacle_env.py`, `cluster_sequencing_env.py`, `cluster_foliage_seqbias_env.py`, `cluster_full_tree_vis_env.py`.
-  - **Sanity and analysis scripts:** `sanity_*.py`, `analyze_eval_v4.py`, `analyze_rules_v5.py`, `plot_*` (training curves), `show_results.py`.
+## Not part of the current pipeline
+- **Six standalone tools that run on the current environment** (in `orange_rl/`):
+  - `planner_benchmark.py` and `plot_planner_benchmark.py`, the planner study. By default they write to, and read from, the current revision's results folder (R62).
+  - `view_perception_scene.py`, `measure_wood_margin.py`, `measure_tau.py`, `diag_trees.py`.
+- **Code whose results are obsolete (35 modules), in `orange_rl/legacy/`** (R62; list and reasons in `orange_rl/legacy/README.md`):
+  - first-environment and obstacle studies;
+  - the NILES paper runners and environments;
+  - the first full-tree and hierarchical drafts;
+  - analysis of env-v4/v5;
+  - the old OMPL harness.
+
+  Nothing current imports them (`offline_checks/check_legacy.py`). Each refuses to run unless `ORANGE_RL_ALLOW_LEGACY=1` is set, because several use today's environment classes but write into the flat folder of the old record.

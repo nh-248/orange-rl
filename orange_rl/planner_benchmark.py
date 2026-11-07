@@ -38,6 +38,8 @@ import sys
 import time
 
 import numpy as np
+
+from orange_rl import paths as _paths
 try:        # ROS only needed to RUN the benchmark; the pure helpers (summarize, ...) are
             # also imported by plot_planner_benchmark.py, which must work without ROS
     import rclpy
@@ -431,7 +433,8 @@ def main():
     ap.add_argument("--recheck-step", type=float, default=0.05, help="dense recheck joint step (rad)")
     ap.add_argument("--fk-step", type=float, default=0.10, help="clearance sampling joint step (rad)")
     ap.add_argument("--min-clearance", type=float, default=0.01, help="m, 10th-percentile threshold")
-    ap.add_argument("--out-dir", default=os.path.expanduser("~/agri_ws/experiment_results"))
+    # R62: the results folder of the current environment revision (paths.py), not the flat old record
+    ap.add_argument("--out-dir", default=None, help="default: experiment_results/env<ENV_REVISION>/")
     ap.add_argument("--quick", action="store_true", help="3 trees, shortlist planners, 1 repeat")
     ap.add_argument("--gate-clearance", action="store_true",
                     help="also require clearance p10 >= --min-clearance for eligibility "
@@ -447,6 +450,8 @@ def main():
                     help="direct = plan straight to the pre-grasp (as the env executes, "
                          "TWO_STAGE=False); two_stage = plan to a stand-off then straight in")
     a = ap.parse_args()
+    if a.out_dir is None:
+        a.out_dir = _paths.results_root()
     if a.from_csv:
         from orange_rl.plot_planner_benchmark import load
         rows = load(a.from_csv)
@@ -531,6 +536,8 @@ def main():
         return
 
     os.makedirs(a.out_dir, exist_ok=True)
+    if a.out_dir == _paths.results_root():
+        _paths.log_run()
     raw = os.path.join(a.out_dir, f"planner_benchmark_{tag}_{a.mode}_{a.approach_frame}_"
                                   f"{a.approach_roll}.csv")
     with open(raw, "w", newline="") as fh:

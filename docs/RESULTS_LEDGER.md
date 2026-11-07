@@ -88,6 +88,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R58 | 2026-11-07 | **audit follow-ups** (user agreed items 1–5 of R57) | VALID (verified implementation; offline checks) | commit fb8eebe; HL cap 60, IK-aware census deadlock counter, test-tree switch, v4 kept by fruit/h, 'dropped' outcome |
 | R59 | 2026-11-07 | **provenance + drop cost** (user request: no old environments loaded; does a drop cost differently) | VALID (verified implementation; offline checks) | commit cc62e40; ENV_REVISION 6-R59 stamped on every reused artefact; no escape to park after a drop |
 | R60 | 2026-11-07 | **results layout** (user request: never combine environment versions; new scripts and results clean) | VALID (verified implementation) | commit 2ba1745, tag env6-R59; all current outputs in experiment_results/env6-R59/ |
+| R62 | 2026-11-07 | **code layout** (user decision: move the old scripts "if they yielded obsolete results") | VALID (verified implementation; offline checks) | 35 modules → `orange_rl/legacy/` (git mv), guarded by `ORANGE_RL_ALLOW_LEGACY=1`; planner benchmark defaults to the revision folder |
 | **R24** | **2026-10-19** | **env-v4 (final)** | **CURRENT: the rules baseline for all v7 comparisons** | `experiment_results/eval_v4/` |
 | R24 | Rules in the FINAL environment (env-v4, 1 cm wood margin): nearest-first 78.8%, still the best rule; only easiest and random clearly worse; contact artefact almost gone except under random | VALID, one run per rule |
 | R25 | Remaining artefact in env-v4: start states in collision, mostly the gripper overlapping a fruit (72 of 90) or the scaffold margin (13), in about 5% of executions during demo top-up + v7i training | VALID (diagnostic, in progress) |
@@ -126,6 +127,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R58 | **Audit follow-ups (user agreed).** (1) High-level decision cap 30 → 60. (2) After the census, an IK-aware count of reachable fruit that can never be freed (health alert, measurement only). (3) `--test`: test trees 9100–9189, own folder, and the rules' dwell caps chosen on the validation records (`--select-from`, required). (4) The v4 trainer evaluates its best and end-of-training selector and keeps the higher fruit/h (`_selected`). (5) A fruit the v4 pose selector declines with a pose available is recorded as 'dropped' (own flag, slot 14; HL obs 329) instead of 'plan_fail' | VALID |
 | R59 | **No old environments, and the cost of a drop.** Every artefact a script reuses (census, partial evaluations, done-markers, checkpoints, models, demos, the pose selector's meta, option logs) carries the env-v6 DEFINITION (`ENV_REVISION` 6-R59), and loaders refuse another or a missing one (`--cross-version` on purpose). The low-level trainer gets the stale-install guard it lacked; unknown model generations are refused. A drop has no extra penalty: in the one currency its cost is its time (one decision, 0.5 s), already far below a failed try's; but fruit to fruit it no longer triggers the escape to park, since no attempt moved the arm | VALID |
 | R60 | **One results folder per environment definition.** Every output of the current pipeline goes to `experiment_results/env6-R59/` (MANIFEST.md with start + commit, RUNS.log per run); a revision bump starts a new folder by itself; all older results stay in the flat folder, untouched. Code: git tag `env6-R59`; docs/PIPELINE.md lists the 23 modules of the pipeline (import closure of its runners) and the 41 that are not | VALID |
+| R62 | **Code with obsolete results moved to `orange_rl/legacy/`.** 35 modules (first-environment and obstacle studies, NILES paper runners/envs, first full-tree and hierarchical drafts, env-v4/v5 analysis, old OMPL harness); nothing current imports them, and they refuse to run unless `ORANGE_RL_ALLOW_LEGACY=1`. Six standalone tools on the current environment stay; the planner benchmark now writes to the revision folder | VALID |
 
 **Rule from now on:** every entry states its measurement date, environment version, result folder and code commit. Each evaluation writes to its own folder (`experiment_results/eval_v<N>[_perception|_smoke]/`), never over an older one.
 
@@ -549,6 +551,39 @@ The ranking does not depend on the discount strength: lam1.0 ties nearest-first 
 | [direct] nearest / random | 26.2 / 40.5 s | 0 | 31.8 / 29.5 | 349 / 858 s | **14% / 19%** |
 
 **Reading.** On most trees nothing happens after the last pick, but under direct a minority of trees spend minutes on failed attempts after it (stuck in-canopy postures, retries up to the caps), 14–19% of all time. A time-discounted objective gives no incentive to cut this (no future pick to delay), and the within-budget metric does not see it either; a throughput (fruit per hour, orchard) objective would. Report it as a cost of the topology and as a limitation of the discounted objective; candidate remedy = average-reward formulation with a "move on" decision (not implemented).
+
+## R62. Code whose results are obsolete moved to orange_rl/legacy/ (2026-11-07)
+
+**Status: VALID (verified implementation; offline checks).** User decision on the R60 question "move the old scripts into a legacy folder?": "yes if they yielded obsolete results".
+
+**What moved (35 modules, `git mv`, history kept).** The list with reasons is in `orange_rl/legacy/README.md`:
+- the first-environment and obstacle studies;
+- the NILES paper runners and environments;
+- the first full-tree and hierarchical drafts (`cluster_sequencing_env`, `cluster_full_tree_vis_env`, the flat full-tree λ ablation);
+- the env-v4/v5 analysis scripts;
+- the old fixed-pose OMPL harness, replaced by `planner_benchmark`;
+- `test_moveit_motion` and `backup_results` (both paper era).
+
+Their imports of one another now read `orange_rl.legacy.*`.
+
+**What stayed.**
+- **The 23 modules of the current pipeline.** This includes the three paper-era base classes of the current environment: `cluster_orange_approach_env`, `cluster_foliage_env` and `cluster_full_tree_seqbias_env`. The three "legacy" environments the current ones mention are named only in docstrings, never imported (checked on the import tree).
+- **Six standalone tools that run on the current environment:** `planner_benchmark`, `plot_planner_benchmark`, `view_perception_scene`, `measure_wood_margin`, `measure_tau`, `diag_trees`.
+
+**Guard (why not just move).** Several legacy runners use today's environment classes but write into the flat `experiment_results/`, the old record. Run by accident, they would mix current-environment data into the old results. Every legacy file therefore imports `orange_rl.legacy` first, and it refuses to run unless `ORANGE_RL_ALLOW_LEGACY=1` is set. `setup.py` installs the subpackage, so the record can still be reproduced on purpose.
+
+**Same rule applied to the kept tools.** `planner_benchmark.py` wrote to the flat folder by default. Its default is now the current revision's folder, and it logs to `RUNS.log`. `plot_planner_benchmark.py` reads from there by default; older CSVs are read by giving their path.
+
+**Checks:** new `offline_checks/check_legacy.py` checks:
+- 35 modules moved, 30 left;
+- no current module or check imports `orange_rl.legacy`;
+- all imports resolve;
+- every legacy file carries the guard;
+- running or importing a legacy file is refused, and allowed with the variable set;
+- `setup.py` installs the subpackage;
+- the planner benchmark's default folder.
+
+The 35 stale copies were removed from `install/` after the rebuild.
 
 ## R60. One results folder per environment definition; which code belongs to the pipeline (2026-11-07)
 

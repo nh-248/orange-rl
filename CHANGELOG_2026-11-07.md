@@ -31,3 +31,9 @@
   - Removed 16 empty TensorBoard folders from the flat folder.
   - Added `docs/PIPELINE.md` and `experiment_results/README_FOLDERS.md`.
   - New `check_results_folder.py`; suite 49/49.
+
+- **R62: code with obsolete results moved to `orange_rl/legacy/`.**
+  - 35 modules moved with `git mv`; their imports of one another now read `orange_rl.legacy.*`; `legacy/README.md` lists them with reasons.
+  - Guard: every legacy file imports `orange_rl.legacy`, which refuses unless `ORANGE_RL_ALLOW_LEGACY=1`; `setup.py` installs the subpackage.
+  - `planner_benchmark.py` / `plot_planner_benchmark.py` default to the revision's results folder.
+  - `docs/PIPELINE.md` updated; new `check_legacy.py`.
