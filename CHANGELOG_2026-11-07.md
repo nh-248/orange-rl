@@ -4,3 +4,11 @@
   - **`run_fulltree_diagnostic.AlignedLowLevel` (direct topology):** after the escape to park, the returned observation and next pose mask were the pre-move ones. They are now recomputed at park.
   - **`ClusterFullTreeHierEnv._ll_pose_mask_for`:** the forecast's mask used the old skip rule. Under v4 (`LL_FREE_SKIP`) drop is always legal, so the forecast is max(best pose, drop). The skip rule is now part of the forecast cache key.
 - **Checks:** `check_lowlevel_v4.py` (+1), `check_ll_forecast.py` (+1). Suite passes (46). Install rebuilt and identical to src (nothing running).
+
+- **R58 (commit fb8eebe): audit follow-ups** (user agreed R57 items 1–5).
+  - `HL_MAX_STEPS` 60.
+  - IK-aware `_census_deadlock_count` (flag + `census_deadlock_fruit` + evaluator health alert).
+  - `--test` / `--select-from` (test trees 9100–9189; dwell caps chosen on the validation records).
+  - The v4 trainer keeps the best or the final selector by fruit/h as `_selected`; the high level loads `_selected`.
+  - New sequencer outcome `dropped` (slot 14, cap 3; `HL_FEATURES` 16, obs 329); the pose selector's skip is classified as blocked / dropped / plan_fail.
+  - New `check_audit_r58.py`; suite 47/47; install rebuilt.

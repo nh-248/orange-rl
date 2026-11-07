@@ -85,6 +85,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R55 | 2026-11-05 | **method decision** (high-level training recipe) + tree-realism notes | VALID (decision + verified implementation) | commit 561bffd; replay ratio 4, target sync 100, 5,000 decisions, pre-set extend rule to 10,000 |
 | R56 | 2026-11-05 | **env-v6 definition** (fruit clusters + gripper envelope) + offline geometry on sampled trees; learning_starts 0 for imitation (pinned) | VALID (definition + verified implementation); geometry numbers PROVISIONAL (cluster share, finger slabs to be measured) | commit d33be3b; fruit fully blocked by other fruit 0.23 → 1.25 per tree; no deadlocks |
 | R57 | 2026-11-07 | **audit before any env-v6 run** (time discount, lower→upper feedback, update schedule, class hierarchy) | VALID (code review + offline checks) | commit b5e0676; 2 bugs fixed (stale post-escape observation in the v4 trainer; forecast ignored the free skip); 5 items open for the user |
+| R58 | 2026-11-07 | **audit follow-ups** (user agreed items 1–5 of R57) | VALID (verified implementation; offline checks) | commit fb8eebe; HL cap 60, IK-aware census deadlock counter, test-tree switch, v4 kept by fruit/h, 'dropped' outcome |
 | **R24** | **2026-10-19** | **env-v4 (final)** | **CURRENT: the rules baseline for all v7 comparisons** | `experiment_results/eval_v4/` |
 | R24 | Rules in the FINAL environment (env-v4, 1 cm wood margin): nearest-first 78.8%, still the best rule; only easiest and random clearly worse; contact artefact almost gone except under random | VALID, one run per rule |
 | R25 | Remaining artefact in env-v4: start states in collision, mostly the gripper overlapping a fruit (72 of 90) or the scaffold margin (13), in about 5% of executions during demo top-up + v7i training | VALID (diagnostic, in progress) |
@@ -120,6 +121,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R55 | **High-level training recipe (user decisions).** 4 gradient steps after every decision (was 1), target network synced every 100 decisions (was 500 = ~5 syncs per run), 5,000 decisions per seed (was 2,500–3,000 ≈ 150 trees), replay memory 20,000 so the demonstrations are never evicted. Pre-set extend rule: resume to 10,000 if training fruit/h over the last 1,000 decisions beats the previous 1,000 with bootstrap probability ≥ 0.8 (`extend_check.py`). Found: the first 200 decisions of every run are fully random (learning_starts), also after imitation; changing that is undecided. E8 (denser trees) pinned | VALID (decision) |
 | R56 | **Fruit clusters (user: botanically correct, and where sequencing matters).** Fruit-fruit blocking now uses a gripper envelope (MoveIt's body box + two finger slabs closing sideways around the target) instead of a 5 cm tube to the target's centre, so touching fruit are allowed; clusters of 2–3 at about a third of the fruit, and a guard keeps every tree clearable in some order. On sampled trees: 14.2 fruit per tree (old 12.2), 39% in clusters, 4.4 touching pairs per tree, approaches blocked by other fruit 49% (old 30.5%), **fruit with every approach blocked by other fruit 1.25 per tree (old 0.23)**, deadlocked trees 0. Camera (with leaves): cluster fruit are not more hidden than single ones (39% vs 43% mostly hidden): from this camera the leaves dominate | VALID (definition); PROVISIONAL geometry |
 | R57 | **Audit (user request).** The time costs are charged once and where they occur at both levels; the update schedule matches the decision count; the class chain is intact. Fixed: (1) the v4 trainer's direct-topology wrapper returned the observation and next mask from BEFORE the escape to park; (2) the sequencer's forecast applied the old skip rule instead of v4's free drop. Open: high-level decision cap 30, census-level deadlocks (IK), test-tree switch, v4 best-model selection under a moving ρ, a separate 'dropped' outcome | VALID |
+| R58 | **Audit follow-ups (user agreed).** (1) High-level decision cap 30 → 60. (2) After the census, an IK-aware count of reachable fruit that can never be freed (health alert, measurement only). (3) `--test`: test trees 9100–9189, own folder, and the rules' dwell caps chosen on the validation records (`--select-from`, required). (4) The v4 trainer evaluates its best and end-of-training selector and keeps the higher fruit/h (`_selected`). (5) A fruit the v4 pose selector declines with a pose available is recorded as 'dropped' (own flag, slot 14; HL obs 329) instead of 'plan_fail' | VALID |
 
 **Rule from now on:** every entry states its measurement date, environment version, result folder and code commit. Each evaluation writes to its own folder (`experiment_results/eval_v<N>[_perception|_smoke]/`), never over an older one.
 
@@ -543,6 +545,27 @@ The ranking does not depend on the discount strength: lam1.0 ties nearest-first 
 | [direct] nearest / random | 26.2 / 40.5 s | 0 | 31.8 / 29.5 | 349 / 858 s | **14% / 19%** |
 
 **Reading.** On most trees nothing happens after the last pick, but under direct a minority of trees spend minutes on failed attempts after it (stuck in-canopy postures, retries up to the caps), 14–19% of all time. A time-discounted objective gives no incentive to cut this (no future pick to delay), and the within-budget metric does not see it either; a throughput (fruit per hour, orchard) objective would. Report it as a cost of the topology and as a limitation of the discounted objective; candidate remedy = average-reward formulation with a "move on" decision (not implemented).
+
+## R58. Audit follow-ups (2026-11-07)
+
+**Status: VALID (verified implementation; commit fb8eebe).** The user agreed to all five open items of R57.
+
+1. **`HL_MAX_STEPS` 30 → 60:** a pure safety cap (env-v5 max 19 decisions per tree; cluster trees carry more fruit).
+2. **IK-aware census deadlock counter** (`ClusterFullTreeEnv._census_deadlock_count`, run right after the census). Among the reachable fruit, it repeatedly removes one with an IK-feasible, workspace-valid, wood-clear approach not blocked by the remaining fruit (gripper envelope). Whatever is left can never be freed given IK.
+   - These fruit are flagged (`o["census_deadlocked"]`) and counted (`spawn_stats["census_deadlock_fruit"]`), and the evaluator's health log raises an alert per tree.
+   - Measurement only: nothing is removed or masked. If V1 shows a material number, the reachable denominator and the guard will be revisited by a pre-set rule.
+3. **Test-tree switch** (review item e):
+   - `--test` selects seeds 9100–9189 (90 trees), its own folder (`eval_v6_test…`) and META `trees: test`, so validation records stay valid.
+   - The evaluator refuses `--test` without `--select-from <validation eval_curves json>`. The rules' dwell caps T* (cap_nominal / best_cap) and the online leave arm's T* are then chosen on the validation records, so test scores are out of sample.
+   - `run_fulltree_diagnostic.py --test` evaluates on the test trees (RQ1 final).
+4. **v4 kept by fruit per hour.** ρ moves during training, so "best by training reward" compares rewards at different exchange rates. The trainer now evaluates the best AND the end-of-training selector on the validation trees and keeps the one with the higher fruit per hour (tie → final) as `<stem>_selected` with its meta. The high level loads `lowlevel_v4[d]_lambda0.0_seed0_selected`.
+5. **'dropped' outcome.** When a v4 pose selector skips while a pose is available, the attempt is recorded as `dropped`, not `plan_fail`: the fruit was judged not worth its time at ρ.
+   - It is the sequencer's third last-failure flag, at slot 14. Slots 0–13 keep their positions and alive moves to 15 (`HL_FEATURES` 16, observation 329).
+   - It is revived like a plan failure (arm moved / scene changed) and capped like one (3), so no new free parameter.
+   - Evaluation records count dropped options.
+   - With v3 (restricted skip) nothing changes.
+
+**Checks:** new `offline_checks/check_audit_r58.py` (16 checks); expectations updated in `check_ll_forecast`, `check_hier_baselines` and `check_lowlevel_v4`. Suite 47/47, `check_supervise.sh` passes; install rebuilt and identical to src (nothing running).
 
 ## R57. Audit before the first env-v6 run: time discount, lower → upper feedback, update schedule, class hierarchy (2026-11-07)
 
