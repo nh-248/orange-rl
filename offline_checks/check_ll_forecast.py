@@ -89,6 +89,17 @@ e._ll_pose_mask_for = _m
 show("no pose available -> only skip is legal -> forecast = Q(skip)/10 = -0.3",
      np.isclose(e._ll_forecasts([0])[0], -0.3))
 e.oranges[0]["ik_mask"] = np.array([1] * 6 + [0] * 6, bool); e.oranges[0]["failed_cfg"] = None
+# v4 pose selector: dropping is always legal, so the forecast is max(best pose, drop)
+e.oranges.append(dict(pos=P(-0.5, 0.1, 0.7), picked=False, ik_mask=np.array([1] + [0] * 11, bool)))   # pose 0 worth -5
+e.LL_FREE_SKIP = False
+f_restricted = e._ll_forecasts([3])[3]
+e.LL_FREE_SKIP = True
+m_free = e._ll_pose_mask_for(3)
+show(f"v4 free skip: the forecast's mask has drop legal next to the poses ({m_free[12]}), so a fruit whose "
+     f"best pose is worth less than dropping gets the drop value ({e._ll_forecasts([3])[3]:.2f} vs "
+     f"{f_restricted:.2f} with the old skip rule)",
+     m_free[12] and m_free[0] and np.isclose(e._ll_forecasts([3])[3], -0.3) and np.isclose(f_restricted, -0.5))
+e.LL_FREE_SKIP = False; e.oranges.pop()
 
 # the observation built for the forecast = the pose selector's own observation
 e.target_idx, e.orange_position = 1, e.oranges[1]["pos"].copy()

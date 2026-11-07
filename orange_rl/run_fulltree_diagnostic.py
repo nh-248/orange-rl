@@ -191,7 +191,16 @@ class AlignedLowLevel(gym.Wrapper):
         dt = float(info.get("dt", 0.0))
         if getattr(u, "TOPOLOGY", "basket") == "direct":
             if info.get("attempt_end") and not info.get("picked") and not (term or trunc):
-                dt += float(u._escape_to_park())                   # as the hierarchical env
+                esc = float(u._escape_to_park())                   # as the hierarchical env
+                dt += esc
+                if esc > 0.0:
+                    # the arm moved: the observation and the next pose mask the env returned were
+                    # computed BEFORE the move; the next decision (and its masked TD target) must
+                    # see the arm at park (found in the 2026-11-07 audit)
+                    obs = u._get_observation()
+                    info["action_mask"] = (u._pose_masks().copy()
+                                           if u.target_idx is not None and u.orange_position is not None
+                                           else np.ones(u.N_POSES + 1, dtype=bool))
             if term or trunc:
                 dt += float(u._escape_to_park(stat="end_stow"))     # the tree ends parked
         info["dt"] = dt

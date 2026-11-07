@@ -383,7 +383,9 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
                 and o.get("failed_version") == self._scene_version):
             for k in o.get("failed_poses", ()):
                 m[int(k)] = False
-        m[self.N_POSES] = not m[:self.N_POSES].any()          # skip legal iff no pose is
+        # skip ("drop") as the pose selector has it: always legal for v4 (LL_FREE_SKIP, R54), else
+        # only when no pose is (audit 2026-11-07: the forecast ignored the free skip)
+        m[self.N_POSES] = True if getattr(self, "LL_FREE_SKIP", False) else not m[:self.N_POSES].any()
         return m
 
     def _ll_obs_for(self, i, pose_mask):
@@ -409,7 +411,8 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
         if not self.LL_FORECAST or getattr(self, "_ll_model", None) is None or not idxs:
             return {}
         # cached per decision state (the observation is built more than once per step)
-        key = (self._scene_version, tuple(idxs), np.asarray(self._joint_positions, np.float32).tobytes(),
+        key = (self._scene_version, bool(getattr(self, "LL_FREE_SKIP", False)), tuple(idxs),
+               np.asarray(self._joint_positions, np.float32).tobytes(),
                tuple((tuple(sorted(self.oranges[i].get("failed_poses") or ())),
                       None if self.oranges[i].get("failed_cfg") is None else
                       np.asarray(self.oranges[i]["failed_cfg"], np.float32).tobytes(),

@@ -62,8 +62,13 @@ class Fake(gym.Env):
     action_space = gym.spaces.Discrete(13)
     def __init__(self, topology, script):
         self.TOPOLOGY, self.script, self.k, self.escapes = topology, script, 0, []
+    target_idx, orange_position, N_POSES = None, None, 12
     def _escape_to_park(self, stat="escape"):
         self.escapes.append(stat); return 4.0
+    def _get_observation(self):
+        return np.zeros(3, np.float32)
+    def _pose_masks(self):
+        return np.ones(13, bool)
     def reset(self, seed=None, options=None):
         return np.zeros(3, np.float32), {}
     def step(self, a):
@@ -87,6 +92,15 @@ show("fruit to fruit: an attempt ending WITHOUT a pick escapes to park (+4 s, ch
      "ends with the arm stowed (end_stow)",
      w2.env.escapes == ["escape", "end_stow"] and o2[2][4]["dt"] == 4.5 and o2[3][4]["dt"] == 16.0
      and np.isclose(o2[2][1], 10 * (0 - RHO * 4.5)))
+# audit 2026-11-07: after the escape the observation / next mask must be the ones AT PARK
+fk = Fake("direct", [(2.0, 0, True, False)])
+fk.target_idx, fk.orange_position, fk.N_POSES = 1, np.zeros(3), 12
+fk._get_observation = lambda: np.full(3, float(len(fk.escapes)), np.float32)      # changes after a move
+fk._pose_masks = lambda: np.array([len(fk.escapes) > 0] * 13)
+wf = rfd.AlignedLowLevel(fk); wf.reset()
+o_f, _, _, _, i_f2 = wf.step(0)
+show("fruit to fruit: after the escape to park the returned observation and next pose mask are "
+     "recomputed at park (not the pre-move ones)", fk.escapes == ["escape"] and o_f[0] == 1.0 and i_f2["action_mask"].all())
 w3 = rfd.AlignedLowLevel(Fake("basket", []))
 for k in range(rfd.RHO_MIN_TREES + 5):                         # trees of 2 picks in 50 s
     w3.env.script, w3.env.k = [(25.0, 1, True, False), (25.0, 1, True, True)], 0
