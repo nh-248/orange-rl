@@ -84,6 +84,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R54 | 2026-11-05 | **method decision** (low level retrained, v4) + two evaluation bugs fixed; offline checks only | VALID (decision + verified implementation; v4 not trained yet) | commit dc1b682; one currency at both levels; one pose selector per cycle design; V1/V2 wait for v4 |
 | R55 | 2026-11-05 | **method decision** (high-level training recipe) + tree-realism notes | VALID (decision + verified implementation) | commit 561bffd; replay ratio 4, target sync 100, 5,000 decisions, pre-set extend rule to 10,000 |
 | R56 | 2026-11-05 | **env-v6 definition** (fruit clusters + gripper envelope) + offline geometry on sampled trees; learning_starts 0 for imitation (pinned) | VALID (definition + verified implementation); geometry numbers PROVISIONAL (cluster share, finger slabs to be measured) | commit d33be3b; fruit fully blocked by other fruit 0.23 → 1.25 per tree; no deadlocks |
+| R57 | 2026-11-07 | **audit before any env-v6 run** (time discount, lower→upper feedback, update schedule, class hierarchy) | VALID (code review + offline checks) | commit b5e0676; 2 bugs fixed (stale post-escape observation in the v4 trainer; forecast ignored the free skip); 5 items open for the user |
 | **R24** | **2026-10-19** | **env-v4 (final)** | **CURRENT: the rules baseline for all v7 comparisons** | `experiment_results/eval_v4/` |
 | R24 | Rules in the FINAL environment (env-v4, 1 cm wood margin): nearest-first 78.8%, still the best rule; only easiest and random clearly worse; contact artefact almost gone except under random | VALID, one run per rule |
 | R25 | Remaining artefact in env-v4: start states in collision, mostly the gripper overlapping a fruit (72 of 90) or the scaffold margin (13), in about 5% of executions during demo top-up + v7i training | VALID (diagnostic, in progress) |
@@ -118,6 +119,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R54 | **Low level v4: one currency at both levels (user decision: "retrain to align everything").** The pose selector is retrained in env-v6 with the sequencer's reward 10·(pick − ρ·dt), its return per attempt (no bootstrap past the attempt), skip = "drop this fruit" always legal, and ρ learned from its own rolling fruit/h (start 160 /h). One selector per cycle design (lowlevel_v4 basket starts, lowlevel_v4d fruit-to-fruit starts; covers E7). V1/V2 wait for v4. Fixed: the LL evaluation read env-v5's census cache and counted picks as reward ≥ 9. Toy check: the selector drops a fruit worth −12 per attempt (Q skip −0.2) and attempts one worth +4.9 (learned 5.5) | VALID (decision); v4 not trained |
 | R55 | **High-level training recipe (user decisions).** 4 gradient steps after every decision (was 1), target network synced every 100 decisions (was 500 = ~5 syncs per run), 5,000 decisions per seed (was 2,500–3,000 ≈ 150 trees), replay memory 20,000 so the demonstrations are never evicted. Pre-set extend rule: resume to 10,000 if training fruit/h over the last 1,000 decisions beats the previous 1,000 with bootstrap probability ≥ 0.8 (`extend_check.py`). Found: the first 200 decisions of every run are fully random (learning_starts), also after imitation; changing that is undecided. E8 (denser trees) pinned | VALID (decision) |
 | R56 | **Fruit clusters (user: botanically correct, and where sequencing matters).** Fruit-fruit blocking now uses a gripper envelope (MoveIt's body box + two finger slabs closing sideways around the target) instead of a 5 cm tube to the target's centre, so touching fruit are allowed; clusters of 2–3 at about a third of the fruit, and a guard keeps every tree clearable in some order. On sampled trees: 14.2 fruit per tree (old 12.2), 39% in clusters, 4.4 touching pairs per tree, approaches blocked by other fruit 49% (old 30.5%), **fruit with every approach blocked by other fruit 1.25 per tree (old 0.23)**, deadlocked trees 0. Camera (with leaves): cluster fruit are not more hidden than single ones (39% vs 43% mostly hidden): from this camera the leaves dominate | VALID (definition); PROVISIONAL geometry |
+| R57 | **Audit (user request).** The time costs are charged once and where they occur at both levels; the update schedule matches the decision count; the class chain is intact. Fixed: (1) the v4 trainer's direct-topology wrapper returned the observation and next mask from BEFORE the escape to park; (2) the sequencer's forecast applied the old skip rule instead of v4's free drop. Open: high-level decision cap 30, census-level deadlocks (IK), test-tree switch, v4 best-model selection under a moving ρ, a separate 'dropped' outcome | VALID |
 
 **Rule from now on:** every entry states its measurement date, environment version, result folder and code commit. Each evaluation writes to its own folder (`experiment_results/eval_v<N>[_perception|_smoke]/`), never over an older one.
 
@@ -541,6 +543,46 @@ The ranking does not depend on the discount strength: lam1.0 ties nearest-first 
 | [direct] nearest / random | 26.2 / 40.5 s | 0 | 31.8 / 29.5 | 349 / 858 s | **14% / 19%** |
 
 **Reading.** On most trees nothing happens after the last pick, but under direct a minority of trees spend minutes on failed attempts after it (stuck in-canopy postures, retries up to the caps), 14–19% of all time. A time-discounted objective gives no incentive to cut this (no future pick to delay), and the within-budget metric does not see it either; a throughput (fruit per hour, orchard) objective would. Report it as a cost of the topology and as a limitation of the discounted objective; candidate remedy = average-reward formulation with a "move on" decision (not implemented).
+
+## R57. Audit before the first env-v6 run: time discount, lower → upper feedback, update schedule, class hierarchy (2026-11-07)
+
+**Status: VALID (code review + offline checks; commit b5e0676).** User request: "do we have the timing discount set correctly? is there a feedback loop from the lower to the higher level? is the gradient descent update aligned with our timesteps? are the dependencies between parent and child classes correct? what else do we need to double check". Nothing had run since R56.
+
+**1. Time discount and time cost (average reward, R51/R54): correct.**
+- **High level:** reward per decision = 10·(picks − ρ·dt) with discount 1, where dt = the sum of the option's primitive seconds. That includes the carry and deposit (basket), the escape to park after a failed option and the end-of-tree stow (direct), the final look from park (perception), and LEAVE's decision time plus stow. The time is added before the reward is computed, or subtracted afterwards for the final look and stow (checked).
+- **Every high-level transition carries `info["discount"]`,** so the 0.95 fallback is never used. A time-out bootstraps (SB3 DummyVecEnv sets `TimeLimit.truncated`, and the buffer uses dones·(1 − timeouts)). τ is not in the reward (constant per tree).
+- **Low level (v4):** reward per primitive = 10·(pick − ρ·dt), discount 1 within an attempt and 0 at its end. The escape after a failed attempt and the end stow are charged to the primitive that caused them, as at the high level.
+- **Demonstrations:** rewards recomputed from the stored dt / picks, discount 1.
+- **The `--discounted` ablation** keeps γ^(dt/T0), with LEAVE paying 0.
+
+**2. Lower → upper feedback: present.**
+- **Before a choice:** the pose selector's forecast per fruit (R53), in the shared units (R54).
+- **After an option:** outcome (picked / plan_fail / contact), its seconds (reward), failure type and retries left per fruit, arm posture, and the revive rules.
+- **Top-down:** the target, and the same currency ρ. A dropped fruit (v4 skip while poses remain) is recorded as `plan_fail`; see open item 5.
+- **FIXED:** the forecast rebuilt the selector's mask with the OLD skip rule (skip only when no pose is left). Under v4 dropping is always legal, so the forecast is now max(best pose, drop), as the selector sees it. The rule is in the forecast cache key. Check: `check_ll_forecast` (+1).
+
+**3. Updates vs timesteps (SB3 2.3.0 source read): aligned.**
+- **High level:** 4 gradient steps after EVERY decision (train_freq 1, gradient_steps 4). Target sync every 100 decisions (`_n_calls` counts env steps), i.e. about 400 gradient steps per sync. ε 0.2 → 0.05 over the first 1,500 of 5,000 decisions, from overall progress.
+  - On `--extend` to 10,000, progress resumes at 0.5, so ε stays at its floor and no second exploration phase starts.
+  - Imitation runs learn from the first decision (learning_starts 0); about 1,000 demonstrations are in the buffer.
+- **Each update is one SMDP transition** with its own dt in its reward, so variable option lengths are priced correctly.
+- **Low level:** 1 gradient step per primitive, target every 500, ε 1.0 → 0.05 over 1,500 of 5,000, learning starts at 200 (as v3).
+
+**4. Class hierarchy: intact.**
+- MRO: Perception → Hier → SeqBias → FullTree → Foliage → OrangeApproach.
+- No base-class code calls `self.action_masks()`, which inside the hierarchical env is the high-level mask (the 2026-10-02 bug class).
+- The hierarchical env builds the pose selector's observation explicitly (`ClusterFullTreeEnv._get_observation`).
+- The seqbias target selector keeps the temporal-skip filter (the earlier shadowing bug is fixed).
+- **Cost note:** the base primitive step returns `self._get_observation()`, which inside the hierarchical env builds the full high-level observation, forecast included, after every primitive. It is discarded, at about 64 ms per primitive. That is an efficiency cost only.
+- **FIXED:** `run_fulltree_diagnostic.AlignedLowLevel` (direct topology). After an attempt without a pick it moved the arm to park but returned the observation and next pose mask computed BEFORE the move. The next pose decision and its masked TD target therefore used a stale posture. Both are now recomputed at park. Check: `check_lowlevel_v4` (+1).
+- **Also verified:** Gazebo fruit are static (touching clusters cannot jostle). The old "reward ≥ 9 = pick" test remains only in paper-era scripts that env-v6 does not use.
+
+**5. Open items (for the user).**
+1. **High-level decision cap `HL_MAX_STEPS` = 30.** Never reached so far (env-v5 max 19 decisions per tree), but cluster trees carry more fruit (14.2 vs 12.2). A cut-off rule episode would understate the rules. Raise it to 60 (a pure safety cap).
+2. **Census-level deadlocks:** the R56 guard uses wood-clear approaches without IK. Two fruit whose only IK-feasible approaches block each other are still possible. Add a health counter after the census (reachable fruit that can never be freed, given IK).
+3. **Test-tree switch** (review item e, seeds 9100+) is still not coded. It is needed for the final tables (T* and ρ chosen on validation trees, scored on test trees).
+4. **v4 best-model selection:** `SaveBestModel` keeps the highest training reward, but ρ changes during training, so rewards from different points are scored at different exchange rates. Evaluate both the best and the end-of-training selector on the validation trees and keep the higher fruit per hour.
+5. **The high level cannot tell "the pose selector dropped it (not worth its time)" from "planning failed".** Both are recorded as `plan_fail` and count toward the same cap. The forecast carries the difference; a separate outcome would change the observation, so decide before demos.
 
 ## R56. Fruit clusters and the gripper envelope (env-v6 definition, offline geometry; 2026-11-05)
 
