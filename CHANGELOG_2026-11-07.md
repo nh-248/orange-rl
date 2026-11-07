@@ -12,3 +12,15 @@
   - The v4 trainer keeps the best or the final selector by fruit/h as `_selected`; the high level loads `_selected`.
   - New sequencer outcome `dropped` (slot 14, cap 3; `HL_FEATURES` 16, obs 329); the pose selector's skip is classified as blocked / dropped / plan_fail.
   - New `check_audit_r58.py`; suite 47/47; install rebuilt.
+
+- **R59 (commit cc62e40): no old environments; drop cost.**
+  - New `orange_rl/provenance.py` and `ClusterFullTreeEnv.ENV_REVISION = "6-R59"`. Stamped on and checked for:
+    - the census key, evaluation META and `eval_curves` meta (`--select-from`);
+    - HL results rows, checkpoints, model sidecars and demonstrations;
+    - the pose selector's meta (checked before the env is built), LL results rows, resume and `--eval-model`;
+    - option logs.
+  - `--cross-version` overrides.
+  - `run_fulltree_diagnostic.py`: stale-install guard.
+  - Evaluator: unknown model generations refused.
+  - No escape to park after a drop without motion (`info["dropped"]`, `info["moved"]`).
+  - New `check_provenance.py`; suite 48/48; install rebuilt.

@@ -86,6 +86,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R56 | 2026-11-05 | **env-v6 definition** (fruit clusters + gripper envelope) + offline geometry on sampled trees; learning_starts 0 for imitation (pinned) | VALID (definition + verified implementation); geometry numbers PROVISIONAL (cluster share, finger slabs to be measured) | commit d33be3b; fruit fully blocked by other fruit 0.23 → 1.25 per tree; no deadlocks |
 | R57 | 2026-11-07 | **audit before any env-v6 run** (time discount, lower→upper feedback, update schedule, class hierarchy) | VALID (code review + offline checks) | commit b5e0676; 2 bugs fixed (stale post-escape observation in the v4 trainer; forecast ignored the free skip); 5 items open for the user |
 | R58 | 2026-11-07 | **audit follow-ups** (user agreed items 1–5 of R57) | VALID (verified implementation; offline checks) | commit fb8eebe; HL cap 60, IK-aware census deadlock counter, test-tree switch, v4 kept by fruit/h, 'dropped' outcome |
+| R59 | 2026-11-07 | **provenance + drop cost** (user request: no old environments loaded; does a drop cost differently) | VALID (verified implementation; offline checks) | commit cc62e40; ENV_REVISION 6-R59 stamped on every reused artefact; no escape to park after a drop |
 | **R24** | **2026-10-19** | **env-v4 (final)** | **CURRENT: the rules baseline for all v7 comparisons** | `experiment_results/eval_v4/` |
 | R24 | Rules in the FINAL environment (env-v4, 1 cm wood margin): nearest-first 78.8%, still the best rule; only easiest and random clearly worse; contact artefact almost gone except under random | VALID, one run per rule |
 | R25 | Remaining artefact in env-v4: start states in collision, mostly the gripper overlapping a fruit (72 of 90) or the scaffold margin (13), in about 5% of executions during demo top-up + v7i training | VALID (diagnostic, in progress) |
@@ -122,6 +123,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R56 | **Fruit clusters (user: botanically correct, and where sequencing matters).** Fruit-fruit blocking now uses a gripper envelope (MoveIt's body box + two finger slabs closing sideways around the target) instead of a 5 cm tube to the target's centre, so touching fruit are allowed; clusters of 2–3 at about a third of the fruit, and a guard keeps every tree clearable in some order. On sampled trees: 14.2 fruit per tree (old 12.2), 39% in clusters, 4.4 touching pairs per tree, approaches blocked by other fruit 49% (old 30.5%), **fruit with every approach blocked by other fruit 1.25 per tree (old 0.23)**, deadlocked trees 0. Camera (with leaves): cluster fruit are not more hidden than single ones (39% vs 43% mostly hidden): from this camera the leaves dominate | VALID (definition); PROVISIONAL geometry |
 | R57 | **Audit (user request).** The time costs are charged once and where they occur at both levels; the update schedule matches the decision count; the class chain is intact. Fixed: (1) the v4 trainer's direct-topology wrapper returned the observation and next mask from BEFORE the escape to park; (2) the sequencer's forecast applied the old skip rule instead of v4's free drop. Open: high-level decision cap 30, census-level deadlocks (IK), test-tree switch, v4 best-model selection under a moving ρ, a separate 'dropped' outcome | VALID |
 | R58 | **Audit follow-ups (user agreed).** (1) High-level decision cap 30 → 60. (2) After the census, an IK-aware count of reachable fruit that can never be freed (health alert, measurement only). (3) `--test`: test trees 9100–9189, own folder, and the rules' dwell caps chosen on the validation records (`--select-from`, required). (4) The v4 trainer evaluates its best and end-of-training selector and keeps the higher fruit/h (`_selected`). (5) A fruit the v4 pose selector declines with a pose available is recorded as 'dropped' (own flag, slot 14; HL obs 329) instead of 'plan_fail' | VALID |
+| R59 | **No old environments, and the cost of a drop.** Every artefact a script reuses (census, partial evaluations, done-markers, checkpoints, models, demos, the pose selector's meta, option logs) carries the env-v6 DEFINITION (`ENV_REVISION` 6-R59), and loaders refuse another or a missing one (`--cross-version` on purpose). The low-level trainer gets the stale-install guard it lacked; unknown model generations are refused. A drop has no extra penalty: in the one currency its cost is its time (one decision, 0.5 s), already far below a failed try's; but fruit to fruit it no longer triggers the escape to park, since no attempt moved the arm | VALID |
 
 **Rule from now on:** every entry states its measurement date, environment version, result folder and code commit. Each evaluation writes to its own folder (`experiment_results/eval_v<N>[_perception|_smoke]/`), never over an older one.
 
@@ -545,6 +547,44 @@ The ranking does not depend on the discount strength: lam1.0 ties nearest-first 
 | [direct] nearest / random | 26.2 / 40.5 s | 0 | 31.8 / 29.5 | 349 / 858 s | **14% / 19%** |
 
 **Reading.** On most trees nothing happens after the last pick, but under direct a minority of trees spend minutes on failed attempts after it (stuck in-canopy postures, retries up to the caps), 14–19% of all time. A time-discounted objective gives no incentive to cut this (no future pick to delay), and the within-budget metric does not see it either; a throughput (fruit per hour, orchard) objective would. Report it as a cost of the topology and as a limitation of the discounted objective; candidate remedy = average-reward formulation with a "move on" decision (not implemented).
+
+## R59. Not loading old environments; what a dropped fruit costs (2026-11-07)
+
+**Status: VALID (verified implementation; commit cc62e40).**
+
+**Question 1 (user): "dropped should have a different penalty than a failure, correct?"**
+- **In the one-currency objective (R51/R54) there are no fixed penalties at either level:** every outcome costs its own seconds at rate ρ.
+  - A **drop** costs one decision (T_DECISION 0.5 s).
+  - A **plan failure** costs the decision plus its planning time (seconds), and any executed motion.
+  - A **contact** costs the motion actually executed.
+  - Under fruit to fruit, both a plan failure and a contact are followed by the escape to park (several seconds).
+- **The costs therefore already differ,** by the time each one really takes. A separate fixed penalty would be reward shaping, a second, hand-set exchange rate. It would also distort the pose selector's own drop decision, which weighs exactly these times against the expected pick.
+- **The one real difference was missing:** under fruit to fruit a drop triggered the same escape to park as a failure, although the arm had not moved. It now does not, both in the hierarchical step and in the v4 trainer's wrapper. The exception is when the attempt moved the arm before the drop (e.g. after a contact); then it escapes as before. The primitive step reports `info["dropped"]` and `info["moved"]`.
+- **The retry rules stay those of a plan failure** (revive when the arm moved or the scene changed; cap 3, R58). The forecast (R53) tells the sequencer how unattractive the fruit is.
+
+**Question 2 (user): "make sure we're not loading old environments with our updated scripts".**
+- **On disk today:** no env-v6 artefact except empty TensorBoard folders and the renamed invalid V1 run (R50). So nothing old could be loaded now.
+- **The gaps were in the guards.** env-v6 was redefined four times before its first valid result (R50 spacing, R56 clusters, R58 observation, R59 drop). A file from an earlier definition can have the right names and shapes and still be wrong.
+- **`ClusterFullTreeEnv.ENV_REVISION` (`orange_rl/provenance.py`, now "6-R59")** is the exact definition. Rule: bump it with ANY change to trees, geometry, blocking rules, time model, observation/action layout or reward meaning, before any run. It is stamped and checked on:
+
+  | artefact | how a mismatch is handled |
+  |---|---|
+  | census cache | the key carries `|rev…` → recomputed |
+  | partial evaluation records | `META["env_revision"]` → not reused |
+  | `eval_curves` (for `--select-from`) | meta stored; refused |
+  | HL "already trained" rows | the seed is not counted as done (warning) |
+  | HL checkpoint | resume refused |
+  | HL models / snapshots | sidecar `<prefix>_seed<N>_env.json` (written when the seed started); evaluation refused |
+  | demonstrations | sidecar; appending and training refused |
+  | pose selector | its `_meta.json`; the HL env refuses it before ROS / Gazebo are set up (e.g. v3) |
+  | LL results rows, checkpoint, `--eval-model` | not done / refused |
+  | option logs | `env_revision` field |
+
+  `--cross-version` overrides any of these on purpose.
+- **Existing guards kept:** EVAL_VERSION == ENV_VERSION, model generation → env version, contact-rule names, topology. Changed: an UNKNOWN model generation (e.g. `hier_v6r`, env-v4 era) is now refused as well.
+- **`run_fulltree_diagnostic.py` gets the stale-install guard it lacked,** so the low-level trainer can no longer run old installed code after a source edit.
+
+**Checks:** new `offline_checks/check_provenance.py` covers stamp/refuse/missing/override; HL done-rows, checkpoint and demo checks; the pose-selector meta check before env construction; evaluator META, model sidecars, unknown generations and `--select-from`; LL trainer; option logs; and the drop escape rule. `check_eval_snapshots` passes `--cross-version` for its env-v4 model; `check_direct_topology` uses the new escape rule. Suite 48/48; install rebuilt and identical to src.
 
 ## R58. Audit follow-ups (2026-11-07)
 
