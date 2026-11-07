@@ -171,7 +171,7 @@ def hl(*argv):
     return subprocess.run([sys.executable, '-c', code], capture_output=True, text=True).stdout.strip().splitlines()[-2:]
 h0, hd = hl(), hl('--direct')
 show(f"high level loads lowlevel_v4 (basket) / lowlevel_v4d (direct) by default ({h0[0]}, {hd[0]})",
-     h0[0] == 'lowlevel_v4_lambda0.0_seed0' and hd[0] == 'lowlevel_v4d_lambda0.0_seed0'
+     h0[0] == 'lowlevel_v4_lambda0.0_seed0_selected' and hd[0] == 'lowlevel_v4d_lambda0.0_seed0_selected'
      and "'free_skip': True" in h0[1])
 src = open(SRC + 'run_hier_experiments.py').read()
 show("make_env runs the selector as trained (free skip from its meta) and refuses the other "

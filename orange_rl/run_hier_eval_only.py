@@ -73,7 +73,7 @@ from orange_rl.run_hier_experiments import (
     make_env, load_low_level, LOW_LEVEL_CKPT, EVAL_EPISODES, LAMBDA_EVAL, OUT_DIR,
     SEEDS, MODEL_PREFIX, SMOKE, TIME_BUDGET_S, BUDGET_TARGET, PERCEPTION, TOUCH,
     clearance_at, calibrate_budget, DIRECT, _tsp_first,
-    DISCOUNTED, TIME_CAP_S, NOMINAL_TAU_S, with_leave,
+    DISCOUNTED, TIME_CAP_S, NOMINAL_TAU_S, with_leave, TEST_TREES, EVAL_SEED_BASE,
 )
 from orange_rl import throughput as TP
 # NOTE: run with --smoke to evaluate the smoke model on 3 episodes per arm (the
@@ -122,7 +122,13 @@ def _show(tag, r):
 # (eval_v5_perception_touch/, eval_v5_direct_perception_touch/); the old-rule folders are never
 # reused or overwritten (--old-contact-rule writes there, as before)
 _TAG = (('_perception' + ('_touch' if TOUCH else '')) if PERCEPTION else '') \
-    + ('_direct' if DIRECT else '') + ('_smoke' if SMOKE else '')
+    + ('_direct' if DIRECT else '') + ('_test' if TEST_TREES else '') + ('_smoke' if SMOKE else '')
+# --select-from PATH (R58): the VALIDATION run's eval_curves json; the rules' dwell caps T* (and the
+# online leave arm's T*) are chosen on those records, so the test-tree scores are out of sample
+SELECT_FROM = sys.argv[sys.argv.index('--select-from') + 1] if '--select-from' in sys.argv else None
+if TEST_TREES and SELECT_FROM is None and not SMOKE:
+    raise SystemExit('--test needs --select-from <validation eval_curves json>: the dwell caps must be '
+                     'chosen on the validation trees, not on the test trees')
 # the reachability census does not depend on the topology -> --direct SHARES the basket census
 # cache (same reachable fruit per tree, so basket and direct results are paired by tree)
 _CENSUS_TAG = ('_perception' if PERCEPTION else '') + ('_smoke' if SMOKE else '')
@@ -208,12 +214,14 @@ for _p in [MODELS] + ALSO:
 # curves, the per-tree health log, MoveIt-log counts per arm, alerts and a TensorBoard log.
 RUN_DIR = os.path.join(OUT_DIR, f"eval{_V}{_TAG}")
 PARTIAL = os.path.join(RUN_DIR, f"eval_baselines_partial{_V}{_TAG}.json")
-N_TREES = EVAL_EPISODES
+N_TREES = 90 if TEST_TREES else EVAL_EPISODES   # test trees 9100-9189 (decided 2026-10-13: 90)
 if '--trees' in sys.argv and not SMOKE:
     N_TREES = int(sys.argv[sys.argv.index('--trees') + 1])
 META = {'low_level': os.path.basename(LOW_LEVEL_CKPT), 'eval_version': EVAL_VERSION}
 if DIRECT:   # only when direct: basket records (written without the key) stay valid
     META['topology'] = 'direct'
+if TEST_TREES:   # only on the test trees: validation records (written without the key) stay valid
+    META['trees'] = 'test'
 if TOUCH:    # only under the touch rule: old-rule records (written without the key) stay valid
     META['contact_rule'] = 'severity'   # Q17: brush vs firm contact, firm contacts discover
 if PERCEPTION:                                  # which camera mount these results were made with
@@ -333,7 +341,7 @@ class Health:
         if self.tb is not None:
             for k in ('clear_budget', 'failed_plans', 'start_rejected', 'retry_gave_up', 'deposit_failed',
                       'failed_option_frac', 'wall_s'):
-                self.tb.add_scalar(f'{self.arm}/{k}', row[k], rec['seed'] - 9000)
+                self.tb.add_scalar(f'{self.arm}/{k}', row[k], rec['seed'] - EVAL_SEED_BASE)
                 self.tb.add_scalar(f'all_trees/{k}', row[k], self.n)
             self.tb.flush()
         bad = []
@@ -345,6 +353,8 @@ class Health:
             bad.append(f'{row["deposit_failed"]} failed carries')
         if row['tree_fallback']:
             bad.append('flat-cluster FALLBACK (not a tree)')
+        if h.get('census_deadlock_fruit'):              # R58: fruit blocked by fruit forever, given IK
+            bad.append(f"{h['census_deadlock_fruit']} reachable fruit can never be freed (census deadlock)")
         if fo >= self.TREE_ALERTS['failed_option_frac'] and rec.get('options', 0) >= 4:
             bad.append(f'{100 * fo:.0f}% of options failed')
         if bad:
@@ -464,6 +474,14 @@ def _compatible(model, env, ckpt):
     return True
 
 
+def _select_curves():
+    """{arm: validation records} from --select-from (None without it)."""
+    if SELECT_FROM is None:
+        return None
+    d = json.load(open(os.path.expanduser(SELECT_FROM)))
+    return d.get('curves', {})
+
+
 def throughput_report(rules, learned_curves, leave_arms=None):
     """PRIMARY METRIC (R51, R52): fruit per hour by travel time tau, clearance per reachable at
     the same operating point; rules with their leaving variants (throughput.py), learned models as
@@ -480,13 +498,16 @@ def throughput_report(rules, learned_curves, leave_arms=None):
           'selectable; cap_nominal = leave at the first decision after the dwell T* chosen ONCE at '
           f'tau {NOMINAL_TAU_S:.0f} s (matched with the learner: HEADLINE); best_cap = T* re-chosen at every '
           'tau (reference only); no_fresh = leave once every selectable fruit has failed; oracle = leave '
-          'right after the last pick (bound). T* is IN-SAMPLE on these trees (choose it on validation '
+          'right after the last pick (bound). T* is IN-SAMPLE on these trees unless --select-from (choose it on validation '
           'trees for the final tables). learned = as run.')
     print(f'  early leaves are charged the move to park: {stow if stow is not None else "no measured park moves (basket, or records before R52): charge 0"}')
     print(f"  {'arm':>12} {'rule':>11} " + " ".join(f"{'tau ' + str(int(t)) + ' s':>17}" for t in TP.TAU_GRID))
     arms = {}
+    sel = _select_curves()
+    if sel is not None:
+        print(f'  dwell caps T* chosen on the VALIDATION records ({os.path.basename(SELECT_FROM)}): out of sample')
     def line(arm, curves, rule):
-        a = TP.Arm(curves, rule, stow)
+        a = TP.Arm(curves, rule, stow, select=(sel.get(arm) if sel and rule in ('cap_nominal', 'best_cap') else None))
         arms[(arm, rule)] = a
         f, c, T = a.curve(TP.TAU_GRID)
         out['rows'][f'{arm}:{rule}'] = {str(int(t)): dict(fph=float(f[i]), clearance=float(c[i]),
@@ -617,7 +638,9 @@ def main():
     leave_res = {}
     if LEAVE_ARMS and 'nearest' in base:
         stow = TP.fit_stow(base['nearest']['curves'])
-        T_nom = TP.Arm(base['nearest']['curves'], 'cap_nominal', stow).curve([NOMINAL_TAU_S])[2][0]
+        sel = _select_curves()           # R58: on the test trees, T* comes from the validation run
+        T_nom = TP.Arm(base['nearest']['curves'], 'cap_nominal', stow,
+                       select=(sel or {}).get('nearest')).curve([NOMINAL_TAU_S])[2][0]
         near_fn = lambda e, m: _nearest_first(e, m)
         larms = [('nearest+no_fresh', with_leave(near_fn, 'no_fresh'))]
         if np.isfinite(T_nom):
@@ -748,7 +771,8 @@ def main():
               f"{r['picks_per_min']:>10.2f} {r['t80_mean']:>8.0f} {r['unlocked_picks_mean']:>7.2f} "
               f"{r['option_len_mean']:>8.2f}")
     print('========================================================================================================')
-    print(f'{N_TREES} held-out trees (reset seeds 9000-{9000 + N_TREES - 1}).')
+    print(f'{N_TREES} held-out {"TEST" if TEST_TREES else "validation"} trees (reset seeds '
+          f'{EVAL_SEED_BASE}-{EVAL_SEED_BASE + N_TREES - 1}).')
     print(f'{hdr_T} (per-reachable clearance within the time budget) is the comparison metric; '
           f'PER-REACHABLE = unlimited time. Compare learned vs EVERY heuristic arm.')
 

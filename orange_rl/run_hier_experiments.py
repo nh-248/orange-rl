@@ -145,7 +145,12 @@ EXTEND = '--extend' in sys.argv   # resume FINISHED seeds from their kept end ch
                                 # (5k can't finish a seed; denser env leaks memory ~3x faster).
                                 # Restart Gazebo per seed. For a true 5k, add checkpoint-resume.
 EVAL_EPISODES    = 30
-EVAL_SEED_BASE   = 9_000        # fixed held-out trees -> paired comparison
+# --test (R58, review item e): the TEST trees 9100-9189 instead of the validation trees 9000-9029.
+# Everything chosen from data (rho, dwell caps T*, snapshots, the demo leaving rule) is chosen on the
+# validation trees; the final tables score on the test trees (run_hier_eval_only.py --test
+# --select-from <validation eval_curves json>).
+TEST_TREES       = '--test' in sys.argv
+EVAL_SEED_BASE   = 9_100 if TEST_TREES else 9_000   # fixed held-out trees -> paired comparison
 REACHABILITY     = 'proxy'      # 'proxy' (cheap) or 'ik' (accurate/slow)
 LAMBDA_EVAL      = [0.5, 1.0]    # heuristic-baseline arms (score = dist - lam*occlusion),
                                  # EVAL-ONLY on the frozen low level (nearest-first == lam=0)
@@ -160,7 +165,9 @@ LOW_LEVEL_CKPT = os.path.join(OUT_DIR, 'lowlevel_v3_lambda0.0_seed0')
 # ONE PER CYCLE DESIGN: lowlevel_v4 (basket starts) / lowlevel_v4d (fruit-to-fruit starts).
 # Its <model>_meta.json says how to run it (free skip, learned rho). --low-level PATH overrides
 # (e.g. the v3 checkpoint above, on purpose).
-LOW_LEVEL_CKPT = os.path.join(OUT_DIR, 'lowlevel_v4' + ('d' if DIRECT else '') + '_lambda0.0_seed0')
+# R58: the trainer evaluates its best AND end-of-training selector and copies the one with the higher
+# fruit per hour on the validation trees to <stem>_selected (+ _meta.json): that is the one used
+LOW_LEVEL_CKPT = os.path.join(OUT_DIR, 'lowlevel_v4' + ('d' if DIRECT else '') + '_lambda0.0_seed0_selected')
 if '--low-level' in sys.argv:
     LOW_LEVEL_CKPT = os.path.expanduser(sys.argv[sys.argv.index('--low-level') + 1])
 
@@ -637,7 +644,7 @@ def evaluate(env, n_episodes, chooser, first=0):
             unlocked=sum(1 for o in u.oranges if o["picked"] and o.get("was_fruit_blocked", False)),
             retried=sum(1 for o in u.oranges if o["picked"] and o.get("was_deferred", False)),
             options=len(outcomes), taus=taus,
-            outcomes={k: outcomes.count(k) for k in ("picked", "plan_fail", "contact")},
+            outcomes={k: outcomes.count(k) for k in ("picked", "plan_fail", "contact", "dropped")},
             # R51: decision log (time, selectable fruit, of those never failed) and whether the
             # policy LEFT the tree (vs nothing selectable / safety cap)
             dec_t=dec_t, dec_legal=dec_legal, dec_fresh=dec_fresh,
@@ -695,8 +702,8 @@ def aggregate(curves):
     ep_t = col(lambda c: c["ep_time"])
     ppm = np.where(ep_t > 0, 60.0 * picked / np.maximum(ep_t, 1e-9), 0.0)
     taus = [t for c in curves for t in c.get("taus", [])]
-    tot = {k: sum(c["outcomes"][k] for c in curves if "outcomes" in c)
-           for k in ("picked", "plan_fail", "contact")}
+    tot = {k: sum(c["outcomes"].get(k, 0) for c in curves if "outcomes" in c)
+           for k in ("picked", "plan_fail", "contact", "dropped")}
     n_opt = sum(c["options"] for c in curves if "options" in c)
     pose_recs = [c["poses"] for c in curves if "poses" in c]     # records since 2026-10-23
     from orange_rl.throughput import fph as _fph, NOMINAL_TAU as _TAU

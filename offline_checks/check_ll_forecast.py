@@ -16,8 +16,8 @@ def show(msg, cond):
     assert cond
 
 F, N = H.HL_FEATURES, H.N_MAX_FRUIT
-show(f"slot layout: {F} features, forecast at 13, alive LAST at {F - 1}; obs = 20 x {F} + 9 = {N * F + 9}",
-     F == 15 and H.HL_DIST_INDEX == 12 and H.LL_FORECAST is True)
+show(f"slot layout: {F} features, forecast at 13, dropped flag at 14 (R58), alive LAST at {F - 1}; obs = 20 x {F} + 9 = {N * F + 9}",
+     F == 16 and H.HL_DIST_INDEX == 12 and H.LL_FORECAST is True and H.OUTCOME_SLOTS["dropped"] == 14)
 stub = types.SimpleNamespace(unwrapped=H)
 show("the trainer's network reads alive at the last slot feature (make_policy_kwargs)",
      rh.make_policy_kwargs(stub)["alive_index"] == F - 1 and rh.make_policy_kwargs(stub)["slot_features"] == F)

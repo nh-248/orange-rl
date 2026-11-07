@@ -114,7 +114,8 @@ SAVE_FREQ        = 500      # checkpoint + save-best check every N steps
 EVAL_EPISODES    = int(_arg('--episodes', '30'))   # held-out eval trees
 N_ORANGES        = 5        # only used by the with_foliage=False fallback path;
 CLUSTER_RADIUS   = 0.12     # ignored in tree mode (orange count is DERIVED)
-EVAL_SEED_BASE   = 9_000    # eval trees use FIXED seeds (EVAL_SEED_BASE+ep) -> every cell
+TEST_TREES       = '--test' in sys.argv      # R58: eval-only on the TEST trees 9100-... (RQ1 final)
+EVAL_SEED_BASE   = 9_100 if TEST_TREES else 9_000    # eval trees use FIXED seeds (EVAL_SEED_BASE+ep) -> every cell
                             # is graded on the SAME held-out trees (paired comparison)
 
 HYPERPARAMS = dict(
@@ -444,6 +445,21 @@ def ik_distance_table(planned, ik_failed=0):
     return '\n'.join(lines)
 
 
+def fph_of(m):
+    """Fruit per hour (tau NOMINAL_TAU, ratio of sums) of an evaluation's per-tree lists."""
+    return 3600.0 * sum(m.get('cleared_per_episode', [])) / max(
+        sum(t + NOMINAL_TAU for t in m.get('ep_times_per_episode', [])), 1e-9)
+
+
+def same_weights(a, b):
+    """True if two saved models have identical network weights (or one file is missing)."""
+    if not (os.path.exists(a) and os.path.exists(b)):
+        return True
+    pa = MaskedDQN.load(a, device='cpu').policy.state_dict()
+    pb = MaskedDQN.load(b, device='cpu').policy.state_dict()
+    return pa.keys() == pb.keys() and all(torch.equal(pa[k], pb[k]) for k in pa)
+
+
 def link_rho(model, env):
     """v4: the replay buffer re-scores sampled transitions with the wrapper's CURRENT rho. On a
     resume the buffer's saved RhoReward (last rho) is kept and handed to the wrapper."""
@@ -535,10 +551,32 @@ def train_and_eval(occlusion_lambda, seed):
           f'on {EVAL_EPISODES} held-out trees')
     metrics = evaluate(greedy_policy(eval_model), env, n_episodes=EVAL_EPISODES)
     if a is not None:                # v4: fruit per hour on the held-out trees (tau NOMINAL_TAU)
-        metrics['fruit_per_hour'] = 3600.0 * sum(metrics.get('cleared_per_episode', [])) / max(
-            sum(t + NOMINAL_TAU for t in metrics.get('ep_times_per_episode', [])), 1e-9)
+        metrics['fruit_per_hour'] = fph_of(metrics)
         metrics['rho_fruit_per_h'] = a.rho_per_h
         print(f'    fruit per hour (tau {NOMINAL_TAU:.0f} s) {metrics["fruit_per_hour"]:.1f}; learned rho {a.rho_per_h:.1f}')
+        # R58 (audit item 4): 'best' is the highest TRAINING reward, but rho moved during training,
+        # so rewards from different points were scored at different exchange rates. Evaluate the
+        # end-of-training model too and keep the one with the higher fruit per hour on these
+        # validation trees (tie -> final) as <stem>_selected, which the high level loads.
+        chosen, cm = best_stem if evaluated == 'best' else final_stem, metrics
+        if evaluated == 'best' and not same_weights(best_stem + '.zip', final_stem + '.zip'):
+            print(f'  evaluating the end-of-training model too (rho moved during training)')
+            fm = evaluate(greedy_policy(MaskedDQN.load(final_stem + '.zip', env=env)), env,
+                          n_episodes=EVAL_EPISODES)
+            fm['fruit_per_hour'] = fph_of(fm)
+            print(f'    best {metrics["fruit_per_hour"]:.1f} vs final {fm["fruit_per_hour"]:.1f} fruit/h')
+            metrics['final_fruit_per_hour'] = fm['fruit_per_hour']
+            if fm['fruit_per_hour'] >= metrics['fruit_per_hour']:
+                chosen, cm = final_stem, dict(fm, rho_fruit_per_h=a.rho_per_h,
+                                              best_fruit_per_hour=metrics['fruit_per_hour'])
+        import shutil
+        sel_stem = best_stem + '_selected'
+        shutil.copyfile(chosen + '.zip', sel_stem + '.zip')
+        write_meta(sel_stem, env, extra=dict(selected_from=os.path.basename(chosen),
+                                             fruit_per_hour_validation=cm['fruit_per_hour']))
+        evaluated = 'final' if chosen == final_stem else 'best'
+        metrics = cm
+        print(f'  SELECTED: the {evaluated} model -> {os.path.basename(sel_stem)}.zip (+ _meta.json)')
     metrics.update(occlusion_lambda=occlusion_lambda, seed=seed, model=MODEL_PREFIX,
                    evaluated=evaluated, gamma_fallback=FIXED_GAMMA,
                    smdp_gamma=env.unwrapped.SMDP_GAMMA, smdp_t0=env.unwrapped.SMDP_T0,
@@ -647,10 +685,11 @@ def eval_only(kind, model_path):
     if a is not None:
         a.frozen = True                  # rho only scores, never steers; keep it fixed
     if kind == 'random':
-        act, name = random_policy(), 'random_legal_pose' + ('_direct' if DIRECT else '') + ('_v4env' if a else '')
+        act, name = random_policy(), ('random_legal_pose' + ('_direct' if DIRECT else '') + ('_v4env' if a else '')
+                                      + ('_test' if TEST_TREES else ''))
     else:
         path = os.path.expanduser(model_path)
-        act, name = greedy_policy(MaskedDQN.load(path, env=env)), os.path.basename(path)
+        act, name = greedy_policy(MaskedDQN.load(path, env=env)), os.path.basename(path) + ('_test' if TEST_TREES else '')
     print(f'=== EVAL ONLY: {name} on {EVAL_EPISODES} held-out trees (seeds '
           f'{EVAL_SEED_BASE}-{EVAL_SEED_BASE + EVAL_EPISODES - 1}) ===')
     t0 = time.time()

@@ -58,7 +58,7 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
 
     N_MAX_FRUIT   = 20      # raised 15->20 for the denser-canopy study condition (must match
                             # MAX_TOTAL_FRUIT). Padded high-level obs slots + action-space size.
-    HL_FEATURES   = 15      # per slot (alive flag MUST stay LAST -- SetDQNPolicy reads it):
+    HL_FEATURES   = 16      # per slot (alive flag MUST stay LAST -- SetDQNPolicy reads it):
                             #  0-2  x, y, z
                             #  3    reach_sphere (radial reach proxy from the base)
                             #  4    wood_clear_frac: approaches (IK + workspace) clear of
@@ -75,7 +75,10 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
                             #  13   ll_forecast: the frozen pose selector's OWN forecast for this
                             #       fruit from the current arm posture = its best Q over the poses
                             #       still available, / PICK_REWARD (lower -> upper feedback, R53)
-                            #  14   alive (known, un-picked, reachable, not abandoned)
+                            #  14   last attempt DROPPED by the pose selector (v4 chose not to try:
+                            #       not worth its time; R58) -- the third last-failure flag, kept
+                            #       here so slots 0-13 keep their positions
+                            #  15   alive (known, un-picked, reachable, not abandoned)
     HL_DIST_INDEX = 12      # slot index of dist_to_tool (the residual prior reads it)
     GLOBAL_FEATURES = 9     # appended once: tool0 xyz (3) + joint angles (6) = ARM STATE
                             # (nearest-first always had tool0; the learner now does too)
@@ -89,7 +92,8 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
     # the IK seed. False = the feature is 0 (the E11 ablation: same network shape, no feedback).
     LL_FORECAST = True
     OPTION_BUDGET = 8       # max low-level primitive steps per option (safety cap)
-    HL_MAX_STEPS  = 30      # max high-level decisions per episode (safety cap)
+    HL_MAX_STEPS  = 60      # max high-level decisions per episode (safety cap; R58: was 30 -- never
+                            # reached so far (env-v5 max 19), but cluster trees carry more fruit)
 
     # ── BLOCKERS vs FAILURES (revised 2026-10-04) ──
     # GEOMETRIC blocking is handled exactly, from geometry, every decision (_access):
@@ -105,8 +109,11 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
     #                level "blocked" (live IK disagreeing with the cached IK) counts here.
     #   contact   -> as plan_fail, stricter cap.
     # A fruit is abandoned (resolved) when either type reaches its cap.
-    OUTCOMES  = ("plan_fail", "contact")
-    CAPS      = {"plan_fail": 3, "contact": 2}
+    OUTCOMES  = ("plan_fail", "contact", "dropped")
+    OUTCOME_SLOTS = {"plan_fail": 9, "contact": 10, "dropped": 14}   # obs slot of each last-failure flag
+    # 'dropped' (R58): the v4 pose selector declined the fruit although a pose was available. Revived
+    # like a plan failure (arm moved / scene changed) and capped like one (3), so no new free parameter.
+    CAPS      = {"plan_fail": 3, "contact": 2, "dropped": 3}
     PICK_REWARD   = 10.0    # reward per fruit picked in an option
 
     # ── OBJECTIVE (2026-11-05, user decision; ledger R51) ──
@@ -351,12 +358,12 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
             obs[i, 7]   = float(a["n_unlocks"])              # fruit it frees (keystone)
             obs[i, 8]   = self._occlusion_feature(pos)       # woody openness
             out = o.get("hl_outcome")                        # WHY the last attempt failed
-            for k, name in enumerate(self.OUTCOMES):
-                obs[i, 9 + k] = 1.0 if out == name else 0.0
+            for name, slot in self.OUTCOME_SLOTS.items():    # plan_fail 9, contact 10, dropped 14
+                obs[i, slot] = 1.0 if out == name else 0.0
             obs[i, 11]  = self._retries_left(o)              # 0 = about to be abandoned
             obs[i, 12]  = float(np.linalg.norm(pos - tool))  # distance from CURRENT gripper
             obs[i, 13]  = forecast.get(i, 0.0)               # the pose selector's forecast (R53)
-            obs[i, 14]  = 1.0                                # alive -- LAST
+            obs[i, 15]  = 1.0                                # alive -- LAST
         glob = np.concatenate([tool, np.asarray(self._get_joint_angles(), dtype=np.float32)])
         return np.concatenate([obs.reshape(-1), glob]).astype(np.float32)
 

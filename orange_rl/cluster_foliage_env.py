@@ -439,8 +439,14 @@ class ClusterFoliageEnv(ClusterOrangeApproachEnv):
                 # 'blocked' only if NO pose is geometrically feasible; if poses are
                 # merely masked by earlier plan failures, it's a plan_fail deferral.
                 raw = self._pose_masks(apply_failed=False)
-                self._defer_target("blocked" if not np.any(raw[:self.N_POSES])
-                                   else "plan_fail")
+                if not np.any(raw[:self.N_POSES]):
+                    why = "blocked"                  # no pose is geometrically feasible
+                elif getattr(self, "LL_FREE_SKIP", False) and np.any(self._pose_masks()[:self.N_POSES]):
+                    why = "dropped"                  # R58: a v4 pose selector CHOSE not to try (a pose
+                                                     # was available): not worth its time at rho
+                else:
+                    why = "plan_fail"                # poses masked by earlier failures here
+                self._defer_target(why)
             self._advance_after_resolved()
             terminated = self._cluster_cleared()
             if terminated or truncated:                          # NEW

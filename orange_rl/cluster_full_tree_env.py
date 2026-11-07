@@ -2292,10 +2292,43 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
                                     self._corridor_clear(pose, include_fruit=False)):
                     mask[k] = False
             o["reachable_from_home"] = bool(np.any(mask[:self.N_POSES]))
+            o["_census_poses"] = [k for k in range(self.N_POSES) if mask[k]]   # for the deadlock count
         self.target_idx, self.orange_position = saved_target, saved_pos
         self._mask_config = None   # invalidate cache -> next real mask recomputes
         if cached is None:
             self._census_cache_put(fresh)
+        self._census_deadlock_count()
+
+    def _census_deadlock_count(self):
+        """R58 health counter (audit item 2): the generator's deadlock guard (R56) uses wood-clear
+        approaches WITHOUT IK. With the census's IK answers, count the reachable fruit that can
+        never be freed: repeatedly remove a reachable fruit with an IK-feasible, workspace-valid,
+        wood-clear approach not blocked by the remaining fruit; what is left is deadlocked by fruit
+        given IK. Flags them (o["census_deadlocked"]) and counts spawn_stats
+        "census_deadlock_fruit". Measurement only: nothing is removed or masked."""
+        reach = [i for i, o in enumerate(self.oranges) if o.get("reachable_from_home")]
+        poses = {}
+        saved = (self.target_idx, self.orange_position)
+        try:
+            for i in reach:
+                self.target_idx, self.orange_position = i, self.oranges[i]["pos"].astype(np.float32)
+                poses[i] = [self._get_candidate_pose(k) for k in self.oranges[i].get("_census_poses", [])]
+        finally:
+            self.target_idx, self.orange_position = saved
+        alive, changed = list(reach), True
+        while changed and alive:
+            changed = False
+            for i in list(alive):
+                others = [self.oranges[j]["pos"] for j in alive if j != i]
+                if any(not np.any(self._fruit_blocks(p, self.oranges[i]["pos"], others)) for p in poses[i]):
+                    alive.remove(i); changed = True
+        for o in self.oranges:
+            o["census_deadlocked"] = False
+        for i in alive:
+            self.oranges[i]["census_deadlocked"] = True
+        if alive:
+            self._spawn_stat("census_deadlock_fruit", len(alive))
+        return len(alive)
 
     # ── census cache (evaluation only) ──
     # The census is pure geometry EXCEPT its IK calls, whose random restarts can flip a

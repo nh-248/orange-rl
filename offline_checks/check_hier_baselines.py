@@ -43,7 +43,7 @@ show(f"random floor: only selectable fruit, both get chosen ({sorted(set(picks))
 
 # 2. configuration: low level v3, v5 names (obsolete Sept models / CSVs never picked up)
 show(f"frozen low level = {os.path.basename(rh.LOW_LEVEL_CKPT)} (v4 from env-v6 on, R54; 'd' under --direct)",
-     os.path.basename(rh.LOW_LEVEL_CKPT) == "lowlevel_v4_lambda0.0_seed0")
+     os.path.basename(rh.LOW_LEVEL_CKPT) == "lowlevel_v4_lambda0.0_seed0_selected")   # R58: best vs final by fruit/h
 show(f"v7 names (fixed env, 2026-10-18): models {rh.MODEL_PREFIX}_seed<N>.zip, {rh.CSV_NAME}, {os.path.basename(rh.TB_DIR)}",
      rh.MODEL_PREFIX == "hier_v9" and rh.CSV_NAME == "results_hier_v9.csv"   # v9 = env-v6
      and rh.TB_DIR.endswith("tb_hier_v9"))
