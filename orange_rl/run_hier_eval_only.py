@@ -31,6 +31,13 @@ modelled time per episode, picks per minute, and what options were spent on.
 
 Run (Gazebo + MoveIt up):
   python3 run_hier_eval_only.py
+
+  --pose-rule R   which POSE rule executes inside every option (2026-11-10, L1-RQ1h): learned
+                  (default, the frozen pose selector) | random | shortest | fixed (pose_rules.py).
+                  A non-default rule writes to its own folder (eval_v6..._pose<R>/) and META, so
+                  records are never mixed. The low-level forecast in the learned sequencer's
+                  input (R53) still comes from the learned selector; only the executed pose
+                  changes. The trainer settings printed by such a run are NOT for training.
 """
 import os
 import sys
@@ -121,8 +128,14 @@ def _show(tag, r):
 # Q17 (2026-11-04): perception results under the touch-discovery rule get their own folders
 # (eval_v5_perception_touch/, eval_v5_direct_perception_touch/); the old-rule folders are never
 # reused or overwritten (--old-contact-rule writes there, as before)
+# --pose-rule (2026-11-10, L1-RQ1h): the pose rule inside every option; non-default = own folder
+from orange_rl.pose_rules import POSE_RULES as _POSE_RULES
+POSE_RULE = sys.argv[sys.argv.index('--pose-rule') + 1] if '--pose-rule' in sys.argv else 'learned'
+if POSE_RULE not in _POSE_RULES:
+    raise SystemExit(f'--pose-rule {POSE_RULE!r}: choose from {", ".join(_POSE_RULES)}')
 _TAG = (('_perception' + ('_touch' if TOUCH else '')) if PERCEPTION else '') \
-    + ('_direct' if DIRECT else '') + ('_test' if TEST_TREES else '') + ('_smoke' if SMOKE else '')
+    + ('_direct' if DIRECT else '') + ('' if POSE_RULE == 'learned' else f'_pose{POSE_RULE}') \
+    + ('_test' if TEST_TREES else '') + ('_smoke' if SMOKE else '')
 # --select-from PATH (R58): the VALIDATION run's eval_curves json; the rules' dwell caps T* (and the
 # online leave arm's T*) are chosen on those records, so the test-tree scores are out of sample
 SELECT_FROM = sys.argv[sys.argv.index('--select-from') + 1] if '--select-from' in sys.argv else None
@@ -226,6 +239,8 @@ if DIRECT:   # only when direct: basket records (written without the key) stay v
     META['topology'] = 'direct'
 if TEST_TREES:   # only on the test trees: validation records (written without the key) stay valid
     META['trees'] = 'test'
+if POSE_RULE != 'learned':   # only for a heuristic pose rule: learned-pose records stay valid
+    META['pose_rule'] = POSE_RULE
 if TOUCH:    # only under the touch rule: old-rule records (written without the key) stay valid
     META['contact_rule'] = 'severity'   # Q17: brush vs firm contact, firm contacts discover
 if PERCEPTION:                                  # which camera mount these results were made with
@@ -570,6 +585,9 @@ def throughput_report(rules, learned_curves, leave_arms=None):
     cap = 2.0 * max(float(c['ep_time']) for c in rules['nearest'])
     sfx = '_DIRECT' if DIRECT else ''
     print(f'\n===== SETTINGS FOR THE AVERAGE-REWARD TRAINER (R51; from the rules only) =====')
+    if POSE_RULE != 'learned':
+        print(f'  [pose rule {POSE_RULE}] NOT FOR TRAINING: these come from a heuristic pose rule; '
+              f'take the settings from the learned-pose run')
     print(f'  RHO_FRUIT_PER_H{sfx} = {rate[best]:.1f}   (best rule {best}, cap_nominal, tau {tau:.0f} s)')
     print(f'  TIME_CAP_S{sfx} = {cap:.0f}   (2 x nearest-first\'s longest episode)')
     rule = None
@@ -624,6 +642,11 @@ def main():
     # ONE env for everything: evaluate() resets on FIXED eval seeds (EVAL_SEED_BASE),
     # so the make_env seed is irrelevant -- all arms see the same held-out trees.
     env = make_env(0, ll_model)
+    if POSE_RULE != 'learned':      # L1-RQ1h: a heuristic pose rule executes inside every option
+        from orange_rl.pose_rules import make_pose_rule
+        _act, _info = make_pose_rule(POSE_RULE, env, topology=CONDITION)
+        env.unwrapped._pose_rule = _act
+        print(f'[pose rule] {POSE_RULE} executes the poses (not {META["low_level"]}): {_info}', flush=True)
     # evaluate WITHOUT a time budget so every arm's full clearance-over-time curve is
     # recorded; clearance within any budget T is then read off the curves
     env.unwrapped.TIME_BUDGET = None

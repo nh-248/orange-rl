@@ -66,6 +66,11 @@ Launch:
   Eval only (no training; same 30 held-out trees; -> results_lowlevel_baselines.csv):
       python3 run_fulltree_diagnostic.py --baseline random          (random legal pose)
       python3 run_fulltree_diagnostic.py --baseline random --episodes 15   (shorter)
+      python3 run_fulltree_diagnostic.py --baseline shortest        (legal pose with the shortest joint move)
+      python3 run_fulltree_diagnostic.py --baseline fixed           (fixed pose preference, fitted on the
+                                                                     random-pose run of the same condition)
+      ... --occlusion-lambda 1.0   any eval-only run with the lam1.0 fruit order instead of nearest-first
+                                   (L1-RQ1o; '_lam1' in the result name). Heuristics: pose_rules.py
       python3 run_fulltree_diagnostic.py --eval-model ~/agri_ws/experiment_results/lowlevel_v3_lambda0.0_seed0_final.zip
 """
 import os
@@ -138,6 +143,7 @@ SAVE_FREQ        = 500      # checkpoint + save-best check every N steps
 EVAL_EPISODES    = int(_arg('--episodes', '30'))   # held-out eval trees
 N_ORANGES        = 5        # only used by the with_foliage=False fallback path;
 CLUSTER_RADIUS   = 0.12     # ignored in tree mode (orange count is DERIVED)
+EVAL_LAMBDA      = float(_arg('--occlusion-lambda', 0.0))   # eval-only fruit order (L1-RQ1o): 0 = nearest-first
 TEST_TREES       = '--test' in sys.argv      # R58: eval-only on the TEST trees 9100-... (RQ1 final)
 EVAL_SEED_BASE   = 9_100 if TEST_TREES else 9_000    # eval trees use FIXED seeds (EVAL_SEED_BASE+ep) -> every cell
                             # is graded on the SAME held-out trees (paired comparison)
@@ -720,13 +726,23 @@ def eval_only(kind, model_path):
     per-tree fallback flags are then used to recompute the training results JSON on REAL
     trees only (that run's own eval predates the fallback tracking)."""
     rclpy.init()
-    env = make_env(EVAL_SEED_BASE, occlusion_lambda=0.0)
+    env = make_env(EVAL_SEED_BASE, occlusion_lambda=EVAL_LAMBDA)
     a = aligned(env)
     if a is not None:
         a.frozen = True                  # rho only scores, never steers; keep it fixed
+    # fruit ORDER of this evaluation (L1-RQ1o): nearest-first unless --occlusion-lambda is given
+    lam_tag = '' if EVAL_LAMBDA == 0.0 else f'_lam{EVAL_LAMBDA:g}'
+    rule_info = None
     if kind == 'random':
         act, name = random_policy(), ('random_legal_pose' + ('_direct' if DIRECT else '') + ('_v4env' if a else '')
-                                      + ('_test' if TEST_TREES else ''))
+                                      + lam_tag + ('_test' if TEST_TREES else ''))
+    elif kind in ('shortest', 'fixed'):  # heuristic pose rules (pose_rules.py, L1-RQ1h)
+        from orange_rl.pose_rules import make_pose_rule
+        act, rule_info = make_pose_rule(kind, env, topology='direct' if DIRECT else 'basket')
+        name = (f'{kind}_pose' + ('_direct' if DIRECT else '') + ('_v4env' if a else '')
+                + lam_tag + ('_test' if TEST_TREES else ''))
+        if kind == 'fixed':
+            print(f'[pose rule fixed] preference order {rule_info["order"]} (from {rule_info.get("source")})')
     else:
         path = os.path.expanduser(model_path)
         from orange_rl import provenance   # R59: a pose selector of THIS env definition (its meta)
@@ -734,12 +750,12 @@ def eval_only(kind, model_path):
         mp = stem + '_meta.json'
         provenance.require((json.load(open(mp)) if os.path.exists(mp) else {}).get('env_revision'),
                            f'pose selector {os.path.basename(path)}', is_revision=True)
-        act, name = greedy_policy(MaskedDQN.load(path, env=env)), os.path.basename(path) + ('_test' if TEST_TREES else '')
+        act, name = greedy_policy(MaskedDQN.load(path, env=env)), os.path.basename(path) + lam_tag + ('_test' if TEST_TREES else '')
     print(f'=== EVAL ONLY: {name} on {EVAL_EPISODES} held-out trees (seeds '
           f'{EVAL_SEED_BASE}-{EVAL_SEED_BASE + EVAL_EPISODES - 1}) ===')
     t0 = time.time()
     m = evaluate(act, env, n_episodes=EVAL_EPISODES)
-    m.update(model=name, occlusion_lambda=0.0, seed='', evaluated='eval-only',
+    m.update(model=name, occlusion_lambda=EVAL_LAMBDA, seed='', evaluated='eval-only', pose_rule=rule_info,
              smdp_gamma=env.unwrapped.SMDP_GAMMA, smdp_t0=env.unwrapped.SMDP_T0,
              total_timesteps='', train_seconds=0.0, eval_seconds=time.time() - t0,
              spawn_stats_session=dict(getattr(env.unwrapped, "spawn_stats", {})))
@@ -779,9 +795,9 @@ def main():
     os.makedirs(TB_DIR, exist_ok=True)
     if '--baseline' in sys.argv or '--eval-model' in sys.argv:
         kind = _arg('--baseline', None)
-        if kind not in (None, 'random'):
-            sys.exit('--baseline supports: random')
-        return eval_only('random' if kind else 'model', _arg('--eval-model', None))
+        if kind not in (None, 'random', 'shortest', 'fixed'):
+            sys.exit('--baseline supports: random, shortest, fixed (pose_rules.py)')
+        return eval_only(kind if kind else 'model', _arg('--eval-model', None))
     rclpy.init()
     results = [] if SMOKE else load_existing_rows()
     from orange_rl import provenance

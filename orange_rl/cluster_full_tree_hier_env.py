@@ -516,6 +516,9 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
 
     # ── frozen low-level policy: masked-greedy pose selection ──
     def _ll_predict(self, ll_obs, ll_mask):
+        rule = getattr(self, '_pose_rule', None)    # heuristic pose rule (pose_rules.py, L1-RQ1h);
+        if rule is not None:                        # None = the frozen pose selector (default)
+            return int(rule(ll_obs, ll_mask))
         obs_t = torch.as_tensor(ll_obs, dtype=torch.float32,
                                 device=self._ll_model.device).unsqueeze(0)
         with torch.no_grad():

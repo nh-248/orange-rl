@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""
+pose_rules.py -- rule-based pose choices for the low level (2026-11-10, user: "it's not a strong
+study if we're only comparing against randomness"; ROBUSTNESS_PLAN L1-RQ1h / L1-RQ1o).
+
+A pose rule answers the same question as the learned pose selector: for the CURRENT target fruit,
+which legal approach pose (0-11) to try, or skip (12) when none is legal. Every rule sees the same
+mask as the selector, so the comparison isolates the choice among legal poses.
+
+  learned   the frozen pose selector (the default everywhere; not built here)
+  random    a uniformly random legal pose (the RQ1 floor)
+  shortest  the legal pose whose IK goal is closest to the arm's current posture (sum of joint
+            changes after the full-turn normalisation the approach itself uses). R64 found that the
+            selector's gain over random is shorter joint moves; this rule targets that directly.
+  fixed     a fixed preference order: the legal pose with the highest success rate in the
+            random-pose evaluation of the same condition (Laplace-smoothed (picked+1)/(tried+2)).
+            The order is fitted on the validation trees, which favours the rule (conservative
+            for the learned selector); test-tree runs reuse the same order.
+
+Skip (drop the fruit) is chosen by a rule only when no pose is legal; the learned selector may
+also drop voluntarily. PASSIVE for the environment: a rule only reads the state (the shortest
+rule asks MoveIt for IK solutions, which changes nothing), so no environment revision is needed.
+
+Used by run_fulltree_diagnostic.py (--baseline <rule>) and, through the hierarchical env's
+_ll_predict, by run_hier_eval_only.py (--pose-rule <rule>).
+"""
+import json
+import os
+
+import numpy as np
+
+POSE_RULES = ('learned', 'random', 'shortest', 'fixed')
+HEURISTIC_RULES = ('random', 'shortest', 'fixed')
+
+
+def goal_distance(u, i):
+    """Sum |q_goal - q_now| (rad) of pose i's IK goal from the current posture, after the
+    full-turn normalisation of the approach (ClusterFullTreeEnv._nearest_equivalent); inf when
+    IK finds no valid goal now. u = the unwrapped env, with its target fruit set."""
+    pose = u._get_candidate_pose(i)
+    qx, qy, qz, qw = u._get_approach_orientation(pose)
+    sol = u._solve_ik_seeded(pose, qx, qy, qz, qw, timeout_sec=0.6, log_debug=False)
+    if sol is None:
+        return np.inf
+    if hasattr(u, '_goal_config_valid') and not u._goal_config_valid(sol):
+        return np.inf
+    q_now = np.asarray(u._joint_positions, dtype=float)
+    q = np.asarray(sol, dtype=float)
+    if hasattr(u, '_nearest_equivalent'):
+        q = u._nearest_equivalent(q, q_now)
+    return float(np.abs(q - q_now).sum())
+
+
+def preference_order(topology, results_root=None):
+    """(order, table) for the fixed rule: pose indices sorted by smoothed success in the
+    random-pose evaluation of this condition (results_lowlevel_baselines.json in the current
+    revision folder, validation trees). Raises when that evaluation does not exist."""
+    if results_root is None:
+        from orange_rl.paths import results_root as _rr
+        results_root = _rr()
+    path = os.path.join(results_root, 'results_lowlevel_baselines.json')
+    want = 'random_legal_pose' + ('_direct' if topology == 'direct' else '') + '_v4env'
+    rows = json.load(open(path)) if os.path.exists(path) else []
+    rows = [r for r in rows if r.get('model') == want]
+    if not rows:
+        raise SystemExit(f'[pose rule fixed] needs the random-pose evaluation "{want}" in {path} '
+                         f'(run --baseline random{" --direct" if topology == "direct" else ""} first)')
+    r = rows[-1]
+    tried = np.asarray(r['pose_chosen'][:12], float)
+    picked = np.asarray(r['pose_picked'][:12], float)
+    rate = (picked + 1.0) / (tried + 2.0)
+    order = [int(k) for k in sorted(range(12), key=lambda k: (-rate[k], -tried[k], k))]
+    table = {f'p{k}': dict(tried=int(tried[k]), picked=int(picked[k]), rate=round(float(rate[k]), 3))
+             for k in range(12)}
+    return order, dict(source=want, file=path, order=order, table=table)
+
+
+def make_pose_rule(name, env, topology=None, seed=12345, order=None):
+    """act(obs, mask) -> pose index for rule `name` (not 'learned'). env = the env (any wrapper
+    level; the rule reads env.unwrapped). For 'fixed', `order` overrides the fitted order.
+    Returns (act, info) where info describes the rule (stored with the results)."""
+    u = getattr(env, 'unwrapped', env)
+    topology = topology or getattr(u, 'TOPOLOGY', 'basket')
+    rng = np.random.default_rng(seed)
+
+    def legal(mask):
+        m = np.asarray(mask, dtype=bool)
+        return m, np.flatnonzero(m[:-1])
+
+    if name == 'random':
+        def act(obs, mask):
+            m, poses = legal(mask)
+            return int(rng.choice(poses)) if len(poses) else int(len(m) - 1)
+        return act, dict(rule='random', seed=seed)
+
+    if name == 'shortest':
+        def act(obs, mask):
+            m, poses = legal(mask)
+            if not len(poses):
+                return int(len(m) - 1)
+            d = [goal_distance(u, int(i)) for i in poses]
+            return int(poses[int(np.argmin(d))])      # ties / all inf -> the lowest legal index
+        return act, dict(rule='shortest')
+
+    if name == 'fixed':
+        info = None
+        if order is None:
+            order, info = preference_order(topology)
+        rank = {p: k for k, p in enumerate(order)}
+
+        def act(obs, mask):
+            m, poses = legal(mask)
+            if not len(poses):
+                return int(len(m) - 1)
+            return int(min(poses, key=lambda p: rank.get(int(p), 99)))
+        return act, (info or dict(order=list(order))) | dict(rule='fixed')
+
+    raise SystemExit(f'unknown pose rule {name!r}; choose from {", ".join(HEURISTIC_RULES)}')
