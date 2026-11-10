@@ -28,7 +28,52 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
 | O13 | "The two levels never inform each other: the sequencer cannot see how good the pose selector is at each fruit." | **Feature adopted in the MAIN learner (user decision 2026-11-05, R53, code f41e8a9):** the pose selector's forecast per fruit is a standard sequencer input (slot feature 13; HL_FEATURES 14 → 15, observation 289 → 309) in `hier_v9if` / `hier_v9ifd`. **E11 is now the ABLATION:** the same recipe with `ClusterFullTreeHierEnv.LL_FORECAST = False` (feature set to 0, same network shape), under its own model name. Needs a flag (not coded yet, about ½ h when queued). E7c alternating training unchanged. | The feature counts as limiting if main − ablation ≥ +4 with the interval above 0, in **fruit per hour at τ = 30 s, matched tuning**. | flag ½ h; train 11 h + eval 2 h per condition |
 | O9 | "Partial knowledge only under the basket, where order never mattered." | **D1p–D4p** (already planned): fruit to fruit + camera; rules first. | As in FRUIT_TO_FRUIT_PLAN. | rules 6 h; then demos, train, eval |
 
-## Order (one simulator at a time unless parallel instances are added)
+## ORDERED RUN QUEUE (user, 2026-11-10: "form a queue of all upcoming runs in order")
+
+The single list of every upcoming run, next first. One simulator at a time. Exact commands, pre-set reading rules and details are in the table rows named in the "row" column (env-v6 table and Run queue below). **Every valid result goes into RESULTS_LEDGER.md the same turn** (standing instruction). Update this list when a run starts or finishes, and add every newly agreed trial here AND in its row. Rebuild after any code change (`cd ~/agri_ws && colcon build --packages-select orange_rl`). Gates (◆) are decisions or analyses between runs, not runs.
+
+**Done in env-v6 (6-R61):** L0 smokes (R61), L1 basket `train_ll4_s0` (R63), L1-RQ1 basket `ll_random` (R64).
+
+| # | run / step | row | what it answers | ≈ time | depends on / status |
+|---|---|---|---|---|---|
+| 0 | `train_ll4d_s0` | L1 | fruit-to-fruit pose selector `lowlevel_v4d` (+ escape / stow counts) | ≈ 7 h | **RUNNING** (07:59 → ≈ 15:05, 2026-11-10); → R65 |
+| ◆ | rebuild | — | code 2e9f87d (pose rules) into the install | 1 min | after #0 |
+| 1 | `ll_random_d` | L1-RQ1 | [direct] selector vs random legal pose | ≈ 1 h | after the rebuild |
+| 2 | `ll_shortest` | L1-RQ1h | [basket] selector vs shortest joint move | ≈ 1 h | ready |
+| 3 | `ll_fixed` | L1-RQ1h | [basket] selector vs fixed pose preference | ≈ 1 h | ready |
+| 4 | `ll_shortest_d` | L1-RQ1h | [direct] selector vs shortest joint move | ≈ 1 h | after #0 |
+| 5 | `ll_fixed_d` | L1-RQ1h | [direct] selector vs fixed pose preference | ≈ 1 h | after #1 (its preference order) |
+| 6 | `ll_sel_lam`, `ll_random_lam`, `ll_shortest_lam` | L1-RQ1o | [basket] does the pose gain hold under the lam1.0 fruit order? | 3 × 1 h | ready |
+| ◆ | L1-RQ1h reading | L1-RQ1h | pre-set rule: selector vs the better heuristic. Heuristic better → user decides which low level the hierarchy uses; CI containing 0 or close → V1h / V2h become worth running (#10) | — | after #2–#5 |
+| 7 | `rules_v6` | V1 | [basket] 7 sequencing rules on the chosen low level; fruit/h table; trainer settings | ≈ 6 h | after the ◆ above |
+| 8 | `rules_v6d` | V2 | [direct] 8 rules incl. tsp; **R61 stow rule (< 5% of trees)** | ≈ 6 h | after #7 |
+| ◆ | ρ check + trainer settings | env-v6 rules | pose-selector ρ (158 / 186) vs the best rule's fruit/h: > 25% gap → 1,000-primitive fine-tune of the selector + rerun #7/#8; then RHO / TIME_CAP / DEMO_LEAVE_RULE into the trainer | offline | after #8 |
+| 9 | `rules_v6d_leave` | V2c | [direct] online leaving rules vs the offline reading (pre-set 5% rule) | ≈ 2 h | after #8 |
+| 10 | `rules_v6_pose<R>`, `rules_v6d_pose<R>` | V1h / V2h | the whole system with the best pose heuristic: does the low level change the rules' fruit/h? | 2 × 6 h | **PROPOSED**, only if the L1-RQ1h ◆ says so |
+| ◆ | V2b decision | V2b | camera-mount / park-pose re-check before the camera runs (proposed by the other session; parked arm hides 11–16% of fruit, R49) | (½ day if yes) | **user to decide** |
+| 11 | `rules_v6dpt` | V3 | [direct] rules under the camera, severity contact rule | ≈ 6 h | after the settings + V2b |
+| 12 | `rules_v6pt` | V4 | [basket] rules under the camera (pairs with #11) | ≈ 6 h | after #11 |
+| 13 | `ll_sel_pt`, `ll_random_pt`, `ll_sel_pt_d`, `ll_random_pt_d` (+ the best pose heuristic under the camera) | L1-RQ1p | does pose choice change WHICH fruit get picked under partial knowledge (firm contacts, brushes)? | 4–6 × 1 h | **needs code** (`--perception` eval-only); after #11/#12 |
+| 14 | `demos_v9`, `demos_v9d` | V5 | nearest-first demonstrations, 150 training trees each | 2 × 3 h | after the settings |
+| 15 | `train_v9if_s0`, `train_v9ifd_s0` | V6 | learned sequencer, imitation + free fine-tune, 5,000 decisions (+ pre-set extend check → 10,000) | 2 × ≈ 22 h | after #14 |
+| 16 | `eval_v9if_s0`, `eval_v9ifd_s0` | V7 | **main comparison: learned sequencer vs every rule** (best, mid snapshot, end) | 2 × 2 h | after #15 |
+| 17 | Dinkelbach step 2 | V6b | ρ = the learned policy's own fruit/h, one fine-tune | 2 × ≈ 6 h | after #16 |
+| 18 | seed 1 of V6 + its evaluation | Q2 (E6), env-v6 | is the learned result repeatable across seeds? | 2 × (22 h + 2 h) | after #16 |
+| 19 | perception sequencer: demos, training, evaluation (both conditions) | Q15 / Q19, env-v6 | learned vs rules under the camera | ≈ 2 × (3 + 22 + 2) h | after #12, #16 |
+| 20 | E11 ablation: no low-level forecast | Q12 | does the lower → upper forecast (R53) matter? | 2 × 13 h | after #16 |
+| 21 | **test trees (final numbers)**: pose level (selector, random, the heuristics, `--test`) and sequencer level (rules + learned, `--test --select-from`) | L1-RQ1 / L1-RQ1h / Q5 (E5) | the thesis numbers, on 90 unseen trees, once methods are frozen | ≈ 12 h + 6 × 3 h | after #16–#20 |
+| 22 | E10 planner check from in-canopy starts, then its rule arms | Q3, Q4 | longer planning settings: fewer failed options? | 3 h + 2 h | needs code; pinned |
+| 23 | E1 data scaling (30,000 decisions) and E1b exploration arm | Q6, Q7 | does more data or exploration open a gap? | ≈ 4.6 days + ≈ 1.5 days | needs code |
+| 24 | E3 lam1.0 imitation | Q8 | imitating the strongest rule instead of nearest-first | 3 h + 2 × 13 h | needs code |
+| 25 | E4 budget-aware learner | Q9 | clock input / budget end | 2 × 13 h | needs code; check whether the average-reward learner (R51) already covers it |
+| 26 | E7 / E7b low level under fruit to fruit, off-policy LL | Q10, Q11 | | ≈ 1 day + 6 h | E7 is probably covered by `lowlevel_v4d` (R54, one selector per condition): confirm with the user before running |
+| 27 | V8 discounted ablation | V8 | does the objective matter? | 2 × 11 h + evals | optional |
+| 28 | E8 denser trees | Q13 | more fruit per tree | ≈ 2 days | **pinned (user), not scheduled** |
+| — | offline / rig, no simulator slot | Q14 (E2, E9), Q16, Q21, Q22, Q20 | surrogate + new learners (CPU), rig calibration, contact test, gripper fit; Q20 decision on contacts with detected fruit | — | in parallel / user |
+
+**Total simulator time to the main comparison (#16):** ≈ 9 h (pose level) + ≈ 20 h (rules) + ≈ 12 h (camera rules) + ≈ 5 h (L1-RQ1p) + ≈ 6 h (demos) + ≈ 44 h (training) + ≈ 4 h ≈ **4–4½ days** of machine time, more if a gate adds runs.
+
+## Order (SUPERSEDED 2026-11-10 by the ordered run queue above; kept as the 2026-11-04 record)
 
 1. D1p, the fruit-to-fruit + perception rules (tonight; user request).
 2. E6, seed-1 evaluation (2 h), and E5, test trees (≈ 12 h).
