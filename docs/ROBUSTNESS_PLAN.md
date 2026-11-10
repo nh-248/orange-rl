@@ -44,6 +44,7 @@ The single list of every upcoming run, next first. One simulator at a time. Exac
 | 4 | `ll_shortest_d` | L1-RQ1h | [direct] selector vs shortest joint move | ≈ 1 h | after #0 |
 | 5 | `ll_fixed_d` | L1-RQ1h | [direct] selector vs fixed pose preference | ≈ 1 h | after #1 (its preference order) |
 | 6 | `ll_sel_lam`, `ll_random_lam`, `ll_shortest_lam` | L1-RQ1o | [basket] does the pose gain hold under the lam1.0 fruit order? | 3 × 1 h | ready |
+| ◆ | **[direct] training-degrades question (R65), PROPOSED, user to decide** | L1 | if the early v4d model beats random AND the heuristics, explain why 4,500 more primitives lost 13.7 fruit/h before relying on it: candidate checks (a) retrain with ρ fixed at 186 (no drift, ≈ 7 h), (b) a second seed with snapshots every 500 steps (≈ 7 h + evals). If it does not beat them, the question is moot (the heuristic / the mask is the low level) | — | after #1–#5 |
 | ◆ | L1-RQ1h reading | L1-RQ1h | pre-set rule: selector vs the better heuristic. Heuristic better → user decides which low level the hierarchy uses; CI containing 0 or close → V1h / V2h become worth running (#10) | — | after #2–#5 |
 | 7 | `rules_v6` | V1 | [basket] 7 sequencing rules on the chosen low level; fruit/h table; trainer settings | ≈ 6 h | after the ◆ above |
 | 8 | `rules_v6d` | V2 | [direct] 8 rules incl. tsp; **R61 stow rule (< 5% of trees)** | ≈ 6 h | after #7 |
