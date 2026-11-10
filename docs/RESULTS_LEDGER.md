@@ -90,6 +90,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R60 | 2026-11-07 | **results layout** (user request: never combine environment versions; new scripts and results clean) | VALID (verified implementation) | commit 2ba1745, tag env6-R59; all current outputs in experiment_results/env6-R59/ |
 | R61 | 2026-11-07 | env-v6, first fruit-to-fruit pose-selector smoke (env6-R59) + code change | VALID (diagnosis + decision) | 23/88 escapes and 3/24 end stows to park failed; back-out along the executed approach trail added; ENV_REVISION 6-R61 |
 | R62 | 2026-11-07 | **code layout** (user decision: move the old scripts "if they yielded obsolete results") | VALID (verified implementation; offline checks) | 35 modules → `orange_rl/legacy/` (git mv), guarded by `ORANGE_RL_ALLOW_LEGACY=1`; planner benchmark defaults to the revision folder |
+| R63 | 2026-11-09 | env-v6 (6-R61), **L1 [basket] pose selector `lowlevel_v4`** trained (5,000 primitives) | PROVISIONAL (no random-pose reference in 6-R61 yet: L1-RQ1) | 170.2 fruit/h (95% CI 161.5–179.0, 30 validation trees, τ 30 s); best ≡ final (170.1 vs 170.2); ρ frozen 158.0 fruit/h; `env6-R61/lowlevel_v4_lambda0.0_seed0_selected` |
 | **R24** | **2026-10-19** | **env-v4 (final)** | **CURRENT: the rules baseline for all v7 comparisons** | `experiment_results/eval_v4/` |
 | R24 | Rules in the FINAL environment (env-v4, 1 cm wood margin): nearest-first 78.8%, still the best rule; only easiest and random clearly worse; contact artefact almost gone except under random | VALID, one run per rule |
 | R25 | Remaining artefact in env-v4: start states in collision, mostly the gripper overlapping a fruit (72 of 90) or the scaffold margin (13), in about 5% of executions during demo top-up + v7i training | VALID (diagnostic, in progress) |
@@ -130,6 +131,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R60 | **One results folder per environment definition.** Every output of the current pipeline goes to `experiment_results/env6-R59/` (MANIFEST.md with start + commit, RUNS.log per run); a revision bump starts a new folder by itself; all older results stay in the flat folder, untouched. Code: git tag `env6-R59`; docs/PIPELINE.md lists the 23 modules of the pipeline (import closure of its runners) and the 41 that are not | VALID |
 | R61 | **[direct] Escape back-out.** The first fruit-to-fruit pose-selector smoke (env6-R59, 2026-11-07, 300 steps + 3 trees) ran clean, but 23 of 88 moves to park after a failed attempt (26%) and 3 of 24 end-of-tree stows failed: the arm stayed folded in the canopy and the next fruit often had 0/12 feasible poses. A real arm backs out the way it came in, so the direct move to park now falls back to retracing the approach paths executed since the arm left park (newest first, park tried after each), then the validated straight back-out; all motion and planning charged; basket unchanged. ENV_REVISION 6-R59 → 6-R61 (folder env6-R61). Pre-set: accepted if the re-run smoke has escape failures < 10% and stow failures < 5% | VALID (decision); acceptance: escape PASS (7.4%); stow check moved to V2 (not exercised in LL training) |
 | R62 | **Code with obsolete results moved to `orange_rl/legacy/`.** 35 modules (first-environment and obstacle studies, NILES paper runners/envs, first full-tree and hierarchical drafts, env-v4/v5 analysis, old OMPL harness); nothing current imports them, and they refuse to run unless `ORANGE_RL_ALLOW_LEGACY=1`. Six standalone tools on the current environment stay; the planner benchmark now writes to the revision folder | VALID |
+| R63 | **[basket] L1 pose selector v4 trained.** 5,000 primitives in env-v6 (6-R61), one attempt, 0 tracebacks. Validation (trees 9000–9029, greedy, ρ frozen 158.0 fruit/h): **170.2 fruit/h** (95% CI 161.5–179.0), 84% of reachable fruit picked, 100 s per tree, pose success 75%. The model saved early (~step 700) and the final model score the same (170.1 vs 170.2), and the training curves are flat: whether pose choice adds anything is the L1-RQ1 question (random poses, same trees) | PROVISIONAL |
 
 **Rule from now on:** every entry states its measurement date, environment version, result folder and code commit. Each evaluation writes to its own folder (`experiment_results/eval_v<N>[_perception|_smoke]/`), never over an older one.
 
@@ -553,6 +555,37 @@ The ranking does not depend on the discount strength: lam1.0 ties nearest-first 
 | [direct] nearest / random | 26.2 / 40.5 s | 0 | 31.8 / 29.5 | 349 / 858 s | **14% / 19%** |
 
 **Reading.** On most trees nothing happens after the last pick, but under direct a minority of trees spend minutes on failed attempts after it (stuck in-canopy postures, retries up to the caps), 14–19% of all time. A time-discounted objective gives no incentive to cut this (no future pick to delay), and the within-budget metric does not see it either; a throughput (fruit per hour, orchard) objective would. Report it as a cost of the topology and as a limitation of the discounted objective; candidate remedy = average-reward formulation with a "move on" decision (not implemented).
+
+## R63. [basket] L1: the v4 pose selector trained in env-v6 (2026-11-09)
+
+**Status: PROVISIONAL.** The model is fit for use (selected, ρ stored); what it is worth against random pose choice is not yet measured in 6-R61 (L1-RQ1). Quote only after L1-RQ1.
+
+**Run.** `train_ll4_s0` = `run_fulltree_diagnostic.py --seeds 0` under `scripts/supervise.sh`, 2026-11-09 13:47 → 21:01, attempt 1, 0 tracebacks, 0 GazeboLinkLost, 0 restarts. Environment revision 6-R61, code commit 949b144 (HEAD at the time). Training 5,000 primitives (20,205 s wall), ε 1.0 → 0.05 by step 1,500, average-reward currency 10·(pick − ρ·dt), free drop (R54). Folder `experiment_results/env6-R61/`: `lowlevel_v4_lambda0.0_seed0{,_final,_selected}.zip` + `_meta.json`, `results_lowlevel_v4.{csv,json}`, `tb_lowlevel_v4/`, log `supervise/train_ll4_s0/`.
+
+**Learned orchard rate.** ρ = **158.0 fruit/h** (rolling, last 30 training trees, τ 30 s; start 160) → frozen in `_selected_meta.json`.
+
+**Selection (R58: best vs final on the 30 validation trees, greedy, ρ frozen).** best (saved at the best training reward, 14:24, ≈ step 700, ε ≈ 0.6) **170.1** vs final **170.2** fruit/h → the final model is `lowlevel_v4_lambda0.0_seed0_selected`.
+
+**Validation result of the selected model** (30 trees 9000–9029, 0 flat-cluster fallbacks):
+
+| measure | value |
+|---|---|
+| fruit per hour (Σ picks / Σ (tree time + 30 s)) | **170.2** (95% bootstrap CI 161.5–179.0, 5,000 resamples over trees) |
+| reachable fruit picked | 185 / 221 = 84% (per tree 83% ± 15); 9 of 30 trees fully cleared |
+| all fruit picked (overall clearance) | 40% (6.2 of 15.5 per tree; 7.4 reachable) |
+| modelled time per tree | 100.4 s; picks/min 3.68 |
+| pose attempts | 249; pose success 75% (planned 193, plan success 96%; 24 with no IK goal) |
+| drops (skip action) | 524 (17.5 per tree, mostly forced: no legal pose; fruit can be offered more than once) |
+| pose use | two poses take 55% of attempts: p11 74 (68% success), p8 63 (92%); next p7 23, p10 20, p3 18, p2 17, p0 16; p1, p5 never; p6, p9 once |
+| collisions | 0 |
+
+**Training curves** (TensorBoard, mean per 500 steps): picks/min 3.50, 3.35, 3.43, 3.34, then 3.57 (steps 2,000–2,700); reward per tree 14.2 → 13.1; pose success 0.74–0.88 with no trend. Flat, as expected from R42/R44 (pose and planner choice had little headroom in earlier environments).
+
+**Self-consistency.** Greedy 170.2 vs the training ρ 158.0 (with exploration): +7.7%. The pre-set ρ check (> 25% → 1,000-primitive fine-tune + rerun V1/V2) is applied to the HIGH-LEVEL rate after V1/V2 and is not triggered by this gap.
+
+**Environment health (train + eval session, 292 trees).** deposit_ok 1,624, deposit_failed 14 (0.9%), recovery_retrace 14 / recovery_failed 14, retreat_failed 94, exec_start_rejected 277 (retry ok 19, gave up 77), census_deadlock_fruit 47, reject_fruit_deadlock 40, reject_no_reach 83. The start-state rejections rise as seen in the direct smoke (R61); none stopped the run.
+
+**Reading.** A working basket pose selector for V1 and the high level. The evidence that it LEARNED something (as opposed to inheriting what the mask already gives) is weak: the early model scores the same as the final one and the training curves are flat. The examiner question "does the low level learn anything?" is answered by L1-RQ1 (random legal pose + drop rule, same 30 trees, paired); if the difference is within noise, the thesis claim for the low level is "the mask does the work", stated as such.
 
 ## R62. Code whose results are obsolete moved to orange_rl/legacy/ (2026-11-07)
 
