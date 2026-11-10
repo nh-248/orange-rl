@@ -90,7 +90,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R60 | 2026-11-07 | **results layout** (user request: never combine environment versions; new scripts and results clean) | VALID (verified implementation) | commit 2ba1745, tag env6-R59; all current outputs in experiment_results/env6-R59/ |
 | R61 | 2026-11-07 | env-v6, first fruit-to-fruit pose-selector smoke (env6-R59) + code change | VALID (diagnosis + decision) | 23/88 escapes and 3/24 end stows to park failed; back-out along the executed approach trail added; ENV_REVISION 6-R61 |
 | R62 | 2026-11-07 | **code layout** (user decision: move the old scripts "if they yielded obsolete results") | VALID (verified implementation; offline checks) | 35 modules → `orange_rl/legacy/` (git mv), guarded by `ORANGE_RL_ALLOW_LEGACY=1`; planner benchmark defaults to the revision folder |
-| R63 | 2026-11-09 | env-v6 (6-R61), **L1 [basket] pose selector `lowlevel_v4`** trained (5,000 primitives) | PROVISIONAL (no random-pose reference in 6-R61 yet: L1-RQ1) | 170.2 fruit/h (95% CI 161.5–179.0, 30 validation trees, τ 30 s); best ≡ final (170.1 vs 170.2); ρ frozen 158.0 fruit/h; `env6-R61/lowlevel_v4_lambda0.0_seed0_selected` |
+| R63 | 2026-11-09 | env-v6 (6-R61), **L1 [basket] pose selector `lowlevel_v4`** trained (5,000 primitives) | PROVISIONAL (no random-pose reference in 6-R61 yet: L1-RQ1) | 170.2 fruit/h (95% CI 161.5–179.0, 30 validation trees, τ 30 s); best ≡ final (170.1 vs 170.2); all 185 successful plans became picks; ρ frozen 158.0 fruit/h; `env6-R61/lowlevel_v4_lambda0.0_seed0_selected` |
 | **R24** | **2026-10-19** | **env-v4 (final)** | **CURRENT: the rules baseline for all v7 comparisons** | `experiment_results/eval_v4/` |
 | R24 | Rules in the FINAL environment (env-v4, 1 cm wood margin): nearest-first 78.8%, still the best rule; only easiest and random clearly worse; contact artefact almost gone except under random | VALID, one run per rule |
 | R25 | Remaining artefact in env-v4: start states in collision, mostly the gripper overlapping a fruit (72 of 90) or the scaffold margin (13), in about 5% of executions during demo top-up + v7i training | VALID (diagnostic, in progress) |
@@ -574,7 +574,9 @@ The ranking does not depend on the discount strength: lam1.0 ties nearest-first 
 | reachable fruit picked | 185 / 221 = 84% (per tree 83% ± 15); 9 of 30 trees fully cleared |
 | all fruit picked (overall clearance) | 40% (6.2 of 15.5 per tree; 7.4 reachable) |
 | modelled time per tree | 100.4 s; picks/min 3.68 |
-| pose attempts | 249; pose success 75% (planned 193, plan success 96%; 24 with no IK goal) |
+| pose attempts | 246; pose success 75% (185/246): 24 found no IK goal, 29 were rejected before planning (start state, deadlock), 193 were planned, 8 plans failed, **all 185 successful plans became picks** |
+| legal poses per fruit (1,007 mask computations, final-model evaluation) | 0 legal: 240 (24%); of the rest median 5, mean 5.3; only 1 legal: 4%; ≥ 4 legal: 72% |
+| approach motion (successful plans) | median 1.85 s (IQR 1.69–3.06), plan time median 2.0 s, against 16.3 s of tree time per pick |
 | drops (skip action) | 524 (17.5 per tree, mostly forced: no legal pose; fruit can be offered more than once) |
 | pose use | two poses take 55% of attempts: p11 74 (68% success), p8 63 (92%); next p7 23, p10 20, p3 18, p2 17, p0 16; p1, p5 never; p6, p9 once |
 | collisions | 0 |
@@ -584,6 +586,8 @@ The ranking does not depend on the discount strength: lam1.0 ties nearest-first 
 **Self-consistency.** Greedy 170.2 vs the training ρ 158.0 (with exploration): +7.7%. The pre-set ρ check (> 25% → 1,000-primitive fine-tune + rerun V1/V2) is applied to the HIGH-LEVEL rate after V1/V2 and is not triggered by this gap.
 
 **Environment health (train + eval session, 292 trees).** deposit_ok 1,624, deposit_failed 14 (0.9%), recovery_retrace 14 / recovery_failed 14, retreat_failed 94, exec_start_rejected 277 (retry ok 19, gave up 77), census_deadlock_fruit 47, reject_fruit_deadlock 40, reject_no_reach 83. The start-state rejections rise as seen in the direct smoke (R61); none stopped the run.
+
+**Why pose choice has little headroom here (2026-11-10, user question).** (1) Reaching is picking: no attempt failed after a successful plan (185/185); the simulator has no pose-dependent grasp or detachment outcome. (2) Occlusion is already settled by the mask (IK, workspace, clear corridor), and leaves are visual only, so the legal poses do not differ in what they hit. (3) Choice is not scarce (median 5 legal poses), so more poses would mostly add near-duplicates; finer resolution could only change the 24% of masks with no legal pose, which is a reach question (measurable offline, geometry + IK), not a learning one. (4) The approach motion is ≈ 2 s of a 16 s cycle, so pose-dependent time differences are a few percent at most. Pose choice can matter under partial knowledge (the severity contact rule: a firm contact with a hidden fruit fails the attempt and depends on the path), which the full-knowledge training never sees.
 
 **Reading.** A working basket pose selector for V1 and the high level. The evidence that it LEARNED something (as opposed to inheriting what the mask already gives) is weak: the early model scores the same as the final one and the training curves are flat. The examiner question "does the low level learn anything?" is answered by L1-RQ1 (random legal pose + drop rule, same 30 trees, paired); if the difference is within noise, the thesis claim for the low level is "the mask does the work", stated as such.
 
