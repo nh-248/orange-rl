@@ -105,7 +105,7 @@ show("trainer: refuses demos and training until the budget is calibrated (both t
 ev = open(SRC + 'run_hier_eval_only.py').read()
 show("evaluator: own folder/files (_direct), SHARED census cache, topology in META only when direct, "
      "tsp arm only when direct and after random (random's draws unchanged)",
-     "('_direct' if DIRECT else '')" in " ".join(ev.split("_TAG = ")[1].split("\n")[:2])   # 2 lines since Q17
+     "('_direct' if DIRECT else '')" in " ".join(ev.split("\n_TAG = ")[1].split("\n")[:2])   # 2 lines since Q17; line start (_LL_TAG, L1p)
      and "_direct" not in ev.split("_CENSUS_TAG = ")[1].split("\n")[0]
      and "census_cache_eval{_V}{_CENSUS_TAG}.json" in ev
      and "if DIRECT:   # only when direct" in ev

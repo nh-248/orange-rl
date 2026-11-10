@@ -95,6 +95,10 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
     FIRM_DEPTH_DEFAULT = 0.02           # m; firm-contact depth when a fruit has no stored stem length
     TOUCH_POS_SIGMA = 0.015             # m per axis (RMS ~2.6 cm): touch-localisation error of a
                                         # discovered fruit (PROVISIONAL; user's estimate +-2-3 cm)
+    LL_HIDDEN_INPUT = False             # L1p (2026-11-10): the pose selector's observation gets 12 more
+                                        # inputs, per pose the share of its corridor the camera cannot see
+                                        # (pose_visibility.py). Only for selectors trained with it; off =
+                                        # the 28-dim observation every other selector has
     FINAL_LOOK_FROM_PARK = True         # direct only: park + look again before ending (step());
                                         # park, not a retrace: a retrace leaves ~14% hidden (R45)
 
@@ -272,6 +276,21 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
             self._update_planning_scene()
             self._spawn_stat("final_look_new_fruit")
         return True
+
+    # ── L1p: the hidden-corridor input of a camera-trained pose selector ──
+    def _ll_obs_now(self):
+        obs = super()._ll_obs_now()
+        if not self.LL_HIDDEN_INPUT:
+            return obs
+        from orange_rl.pose_visibility import hidden_corridor_share
+        return np.concatenate([obs, hidden_corridor_share(self, self.target_idx)]).astype(np.float32)
+
+    def _ll_obs_for(self, i, pose_mask):
+        obs = super()._ll_obs_for(i, pose_mask)
+        if not self.LL_HIDDEN_INPUT:
+            return obs
+        from orange_rl.pose_visibility import hidden_corridor_share
+        return np.concatenate([obs, hidden_corridor_share(self, i)]).astype(np.float32)
 
     # ── low level: a fruit that was missed is not tried again ────
     def _pose_masks(self, apply_failed=True):
