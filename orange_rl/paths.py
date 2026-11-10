@@ -61,8 +61,21 @@ def ensure_root():
     return root
 
 
+def is_offline_check():
+    """True when the running script is an offline check (offline_checks/*.py) or ORANGE_RL_OFFLINE=1.
+    Offline checks call the real scripts' main() with the simulator stubbed; they are not runs."""
+    if os.environ.get('ORANGE_RL_OFFLINE') == '1':
+        return True
+    main = os.path.abspath(sys.argv[0]) if sys.argv and sys.argv[0] not in ('', '-c', '-m') else ''
+    return os.path.basename(os.path.dirname(main)) == 'offline_checks'
+
+
 def log_run(tag=None):
-    """Append one line to RUNS.log: time, script, arguments, code commit."""
+    """Append one line to RUNS.log: time, script, arguments, code commit. Real runs only: from an
+    offline check it writes nothing and creates nothing (2026-11-10, user: "don't write any runs
+    that aren't real"; check_eval_snapshots.py had added lines to env6-R61/RUNS.log)."""
+    if is_offline_check():
+        return results_root()
     root = ensure_root()
     with open(os.path.join(root, 'RUNS.log'), 'a') as fh:
         fh.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')}  {os.path.basename(sys.argv[0])}  "

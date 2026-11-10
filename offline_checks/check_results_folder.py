@@ -34,6 +34,20 @@ show("a run creates the folder with MANIFEST.md (revision, start, code commit) a
 run([], "from orange_rl import paths; paths.log_run('second')")
 show("... later runs append to RUNS.log; MANIFEST.md (the start) is never rewritten",
      open(runs).read().count('\n') == 2 and open(man).read().count('Started') == 1)
+# 2026-11-10 (user: "don't write any runs that aren't real"): an offline check that runs a script's
+# main() with the simulator stubbed must never write RUNS.log (check_eval_snapshots.py did, R60 folder)
+base2 = tempfile.mkdtemp(); root2 = os.path.join(base2, f'env{ENV_REVISION}')
+fake_dir = os.path.join(tempfile.mkdtemp(), 'offline_checks'); os.makedirs(fake_dir)
+fake = os.path.join(fake_dir, 'check_fake.py')
+open(fake, 'w').write("import sys; sys.path.insert(0, '/home/eue/agri_ws/src/orange_rl')\n"
+                      "from orange_rl import paths; print(paths.log_run())\n")
+r = subprocess.run([sys.executable, fake], capture_output=True, text=True, env=dict(env, ORANGE_RL_RESULTS=base2), timeout=60)
+show("a script in offline_checks/ calling log_run() writes nothing and creates no folder",
+     r.returncode == 0 and r.stdout.strip() == root2 and not os.path.exists(root2))
+r = subprocess.run([sys.executable, '-c', "import sys; sys.path.insert(0, '/home/eue/agri_ws/src/orange_rl'); "
+                    "from orange_rl import paths; paths.log_run()"], capture_output=True, text=True,
+                   env=dict(env, ORANGE_RL_RESULTS=base2, ORANGE_RL_OFFLINE='1'), timeout=60)
+show("... nor does any process with ORANGE_RL_OFFLINE=1", r.returncode == 0 and not os.path.exists(root2))
 p = subprocess.run([sys.executable, '-m', 'orange_rl.paths'], capture_output=True, text=True, env=env)
 show(f"scripts/supervise.sh reads the folder with python3 -m orange_rl.paths ({os.path.basename(p.stdout.strip())})",
      p.stdout.strip() == root and 'python3 -m orange_rl.paths' in open('/home/eue/agri_ws/src/orange_rl/scripts/supervise.sh').read())
