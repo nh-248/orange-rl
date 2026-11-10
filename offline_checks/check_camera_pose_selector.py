@@ -235,5 +235,27 @@ show("--arms nearest,learned: the learned sequencers stay in", o[-2] != '[]')
 rsrc = open(os.path.join(ROOT, 'orange_rl/run_hier_experiments.py')).read()
 show("make_env: a selector whose meta says hidden_input switches the input on, and refuses without the camera",
      "if meta.get('hidden_input'):" in rsrc and 'env.LL_HIDDEN_INPUT = True' in rsrc and 'runs only with --perception' in rsrc)
+# ── (5) the controls of the pre-set rule (2026-11-10): B = camera without the input, A = no camera ──
+def tr(argv):
+    c = (f"import sys; sys.argv=['x']+{argv!r}; sys.path.insert(0, {ROOT!r}); "
+         "import orange_rl.train_pose_selector_camera as T; print(T.PREFIX, T.OBS_DIM, T.RH.PERCEPTION, T.HIDDEN, T.CAMERA)")
+    r = subprocess.run([sys.executable, '-c', c], capture_output=True, text=True, env=env, timeout=300)
+    return (r.stdout.strip().splitlines() or [''])[-1], r.returncode, r.stderr[-400:]
+o, _, _ = tr(['--seeds', '0'])
+show(f"C (main arm): {o}", o == 'lowlevel_v4pt 40 True True True')
+o, _, _ = tr(['--no-hidden-input'])
+show(f"B (camera, no hidden input): {o}", o == 'lowlevel_v4pt_nohid 28 True False True')
+o, _, _ = tr(['--no-camera'])
+show(f"A (same world, FULL knowledge, no input): {o}", o == 'lowlevel_v4h 28 False False False')
+o, _, _ = tr(['--no-camera', '--direct'])
+show(f"A, fruit to fruit: {o}", o == 'lowlevel_v4dh 28 False False False')
+o, rc, err = tr(['--no-camera', '--perception'])
+show("--no-camera with --perception is refused", rc != 0 and 'contradict' in err)
+o = ev(['--perception', '--low-level', os.path.join(root, 'lowlevel_v4pt_lambda0.0_seed1_selected')])
+show(f"a seed-1 selector keeps its seed in the folder name ({os.path.basename(o[-3])})",
+     o[-3].endswith('/eval_v6_perception_touch_llv4pt_seed1'))
+o = ev(['--perception', '--low-level', os.path.join(root, 'lowlevel_v4h_lambda0.0_seed0_selected')])
+show(f"control A evaluated under the camera: own folder ({os.path.basename(o[-3])})",
+     o[-3].endswith('/eval_v6_perception_touch_llv4h'))
 print('\nALL CHECKS PASSED' if ok_all else '\nSOME CHECKS FAILED')
 sys.exit(0 if ok_all else 1)

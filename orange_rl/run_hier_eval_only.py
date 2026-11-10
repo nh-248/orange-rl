@@ -136,7 +136,7 @@ ARMS = (sys.argv[sys.argv.index('--arms') + 1].split(',') if '--arms' in sys.arg
 _LL_DEFAULT = os.path.join(OUT_DIR, 'lowlevel_v4' + ('d' if DIRECT else '') + '_lambda0.0_seed0_selected')
 _LL_TAG = ('' if os.path.abspath(LOW_LEVEL_CKPT).rstrip('/') in (_LL_DEFAULT, _LL_DEFAULT + '.zip')
            else '_ll' + os.path.basename(LOW_LEVEL_CKPT).replace('.zip', '').replace('lowlevel_', '')
-           .replace('_lambda0.0_seed0', '').replace('_selected', ''))
+           .replace('_lambda0.0', '').replace('_seed0', '').replace('_selected', ''))   # seed >0 stays in
 # --pose-rule (2026-11-10, L1-RQ1h): the pose rule inside every option; non-default = own folder
 from orange_rl.pose_rules import POSE_RULES as _POSE_RULES
 POSE_RULE = sys.argv[sys.argv.index('--pose-rule') + 1] if '--pose-rule' in sys.argv else 'learned'
