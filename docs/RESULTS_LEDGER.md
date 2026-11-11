@@ -560,9 +560,81 @@ The ranking does not depend on the discount strength: lam1.0 ties nearest-first 
 
 **Reading.** On most trees nothing happens after the last pick, but under direct a minority of trees spend minutes on failed attempts after it (stuck in-canopy postures, retries up to the caps), 14–19% of all time. A time-discounted objective gives no incentive to cut this (no future pick to delay), and the within-budget metric does not see it either; a throughput (fruit per hour, orchard) objective would. Report it as a cost of the topology and as a limitation of the discounted objective; candidate remedy = average-reward formulation with a "move on" decision (not implemented).
 
+## R68. [basket] L1-RQ1o: the pose result under the lam1.0 fruit order (2026-11-11)
+
+**Status: VALID** on the validation trees (method choice). One training seed; test trees later (queue #21).
+
+**Runs** (queue #6, chain of 2026-11-10, commit d9d1417, env revision 6-R61, each attempt 1, 0 tracebacks, 0 GazeboLinkLost): `ll_sel_lam` (R63 selector `lowlevel_v4_lambda0.0_seed0_selected`, `--occlusion-lambda 1.0`) 19:11 → 19:59; `ll_random_lam` 19:59 → 20:51; `ll_shortest_lam` 20:51 → 21:40. Rows `*_lam1` in `experiment_results/env6-R61/results_lowlevel_baselines.{csv,json}`; logs `supervise/ll_*_lam/`. Same 30 validation trees 9000–9029, full knowledge, fruit order lam1.0 instead of nearest-first.
+
+**Paired result** (bootstrap over trees, 20,000 resamples; fruit/h = Σ picks / Σ (tree time + 30 s)):
+
+| lam1.0 order | fruit/h | picks (of 221) | time per tree | plan success |
+|---|---|---|---|---|
+| selector | **171.6** | 186 | 100.0 s | 96% |
+| shortest joint move | **171.7** | 192 | 104.2 s | 99% |
+| random legal pose | 163.5 | 192 | 111.0 s | 93% |
+
+| comparison | difference (95% CI) | P(> 0) | per tree W/T/L (picks) |
+|---|---|---|---|
+| selector − random | **+8.2 (+1.4 to +15.2)**; +5.0% (+0.9 to +9.5%) | 0.990 | 2 / 22 / 6 |
+| selector − shortest | **−0.1 (−6.0 to +5.7)**; −0.1% (−3.4 to +3.4%) | 0.484 | 1 / 24 / 5 |
+| shortest − random | +8.3 (+1.2 to +15.9) | 0.990 | 3 / 24 / 3 |
+| order effect, lam1.0 − nearest-first: selector / shortest / random | +1.4 (−2.8 to +5.2) / +3.7 (−1.1 to +8.4) / +4.2 (−1.1 to +10.3) | | |
+
+**Pre-set rules (L1-RQ1o = the L1-RQ1 and L1-RQ1h rules):** vs random, CI above 0 → **met** (the selector's gain over random holds under another fruit order, at the same size as R64's +10.9). Vs the heuristic, CI contains 0 → **"a simple heuristic captures the low level's gain"**, as under nearest-first (R67).
+
+**Reading.** The pose result does not depend on the fruit order: the selector, trained only under nearest-first, keeps its time gain over random under lam1.0 and is matched by shortest joint move. The order effect itself is not significant for any pose rule here; the sequencer-level order question is V1, not this run.
+
+## R67. [basket] [direct] L1-RQ1h: the pose selectors against two pose heuristics (2026-11-11)
+
+**Status: VALID** on the validation trees (method choice). One training seed per condition; test trees later (queue #21).
+
+**Runs** (queue #2–#5, commit d9d1417, env revision 6-R61, each attempt 1, 0 tracebacks, 0 GazeboLinkLost): `ll_shortest` 15:55 → 16:45, `ll_fixed` 16:45 → 17:35, `ll_shortest_d` 17:35 → 18:23, `ll_fixed_d` 18:23 → 19:11 (2026-11-10). Code `orange_rl/pose_rules.py` (2e9f87d): **shortest** = the legal pose whose IK goal is the smallest joint move from the current posture; **fixed** = legal poses in a preference order fitted on the same condition's random-pose run (smoothed (picked+1)/(tried+2); basket order p8, p4, p2, p1, p9, …; direct p7, p2, p8, p9, p0, …). Same 30 validation trees, nearest-first, full knowledge, paired with R64 / R65 / R66. Rows `shortest_pose[_direct]_v4env`, `fixed_pose[_direct]_v4env` in `results_lowlevel_baselines.{csv,json}`.
+
+**Table** (fruit/h as in R64):
+
+| | [basket] fruit/h | picks | time/tree | plan success | median joint distance | [direct] fruit/h | picks | time/tree | plan success | median joint distance |
+|---|---|---|---|---|---|---|---|---|---|---|
+| learned selector | **170.2** | 185 | 100.4 s | 96% | 5.55 rad | **189.6** | 194 | 92.8 s | 96% | 5.14 rad |
+| shortest joint move | 168.0 | 190 | 105.7 s | 98% | 4.92 | **185.4** | 193 | 94.9 s | 89% | 4.10 |
+| fixed preference | 168.0 | 192 | 107.1 s | 97% | 5.97 | 183.0 | 189 | 93.9 s | 86% | 4.92 |
+| random legal pose | 159.3 | 188 | 111.6 s | 92% | 5.84 | 183.9 | 191 | 94.6 s | 92% | 4.91 |
+
+**Paired differences** (95% CI, 20,000 resamples):
+
+| | [basket] | [direct] |
+|---|---|---|
+| selector − shortest | +2.2 (−2.2 to +6.6), P(> 0) 0.83; time −5.3 s (−12.0 to +0.9) | **+4.2 (−5.3 to +14.6)**, P 0.80 |
+| selector − fixed | +2.2 (−2.8 to +7.0), P 0.81; time −6.7 s (−12.7 to −1.2) | +6.6 (+1.0 to +12.6), P 0.99 |
+| shortest − random | **+8.8 (+2.8 to +15.9)** | +1.5 (−8.6 to +10.7) |
+| fixed − random | **+8.8 (+2.8 to +15.2)** | −0.9 |
+
+**Pre-set rule (L1-RQ1h):** compare with the BETTER heuristic, chosen on the same trees. Basket: fixed 168.04 and shortest 168.03 tie (either gives CI containing 0). Direct: shortest. **Both conditions: CI contains 0 → "a simple heuristic captures the low level's gain."** Not below 0, so the rule does not ask the user to replace the learned selector.
+
+**Reading.** (1) Basket: a one-line rule recovers about 80% of the selector's gain over random (+8.8 of +10.9 fruit/h); the remaining +2.2 is not distinguishable from 0. The selector is still the fastest (5–7 s less per tree) but picks slightly fewer fruit (185 vs 190–192; 2/21/7 and 1/23/6 per-tree W/T/L in picks), so it trades a few picks for time. (2) Direct: no pose rule separates from random except that fixed preference is worst; the arm starts inside the canopy next to the next fruit, joint moves are short whichever legal pose is taken (random's median 4.91 rad vs 5.84 under basket), so there is little time to win. Shortest joint move cuts the distance to 4.10 rad but plans fail more often (89% vs 92%), which cancels the gain. (3) For the thesis: under full knowledge the learned pose selector ≈ shortest joint move in both cycles. Its remaining value to the hierarchy is the per-fruit forecast the sequencer reads (R53), which a heuristic does not provide, and the open question whether pose learning pays under the camera (L1p, queue #13b). (4) The ◆ L1-RQ1h gate sends V1h / V2h (queue #10, the whole system with the shortest-move rule) into the queue.
+
+## R66. [direct] L1-RQ1: the v4d pose selector against a random legal pose (2026-11-11)
+
+**Status: VALID** on the validation trees. One training seed.
+
+**Runs.** Selector: R65 (`lowlevel_v4d_lambda0.0_seed0_selected` = the step-500 model, greedy, ρ frozen at 185.9). Random: `ll_random_d` = `run_fulltree_diagnostic.py --direct --baseline random`, 2026-11-10 15:07 → 15:54, attempt 1, 0 tracebacks, commit 253ce6c, env revision 6-R61, row `random_legal_pose_direct_v4env`, log `supervise/ll_random_d/`. Same 30 validation trees, full knowledge, nearest-first.
+
+**Paired result** (as R64):
+
+| | selector | random | difference (95% CI) |
+|---|---|---|---|
+| fruit per hour | **189.6** | **183.9** | **+5.7 (−1.4 to +13.4)**; +3.1% (−0.8 to +7.4%); P(> 0) = 0.939 |
+| picks (of 221 reachable) | 194 | 191 | per tree 5 wins, 22 ties, 3 losses |
+| time per tree | 92.8 s | 94.6 s | −1.9 s (−7.3 to +3.5) |
+| plan success / pose success | 96% / 77% | 92% / 73% | |
+
+**Pre-set rule (L1-RQ1):** paired CI above 0 → "the pose selector adds throughput". **Not met.** Under fruit to fruit the reading is "the mask does the work; learning adds nothing measurable" (R65's pre-set wording), and it is not better than the heuristics either (R67).
+
+**Consequence for R65.** The proposed ◆ gate (why did 4,500 more primitives lose 13.7 fruit/h?) said: if the early model does not beat random and the heuristics, the question is moot. It does not → **closed, no retraining run**. Reported as: under fruit to fruit the pose selector did not improve with training, and its best (barely trained) model is not distinguishable from a random legal pose.
+
 ## R65. [direct] L1: the v4d pose selector trained in env-v6; the early model beats the final one (2026-11-10)
 
-**Status: VALID** for the model and its validation numbers. **The reading is PROVISIONAL** until L1-RQ1 (vs random, `ll_random_d`) and L1-RQ1h (vs the pose heuristics).
+**Status: VALID** for the model and its validation numbers. **Reading settled by R66 / R67 (2026-11-11):** the selected model does not beat a random legal pose (+5.7, CI −1.4 to +13.4) or shortest joint move (+4.2, CI −5.3 to +14.6); the training-degrades gate is closed as moot.
 
 **Run.** `train_ll4d_s0` = `run_fulltree_diagnostic.py --direct --seeds 0` under `scripts/supervise.sh`, 2026-11-10 07:59 → 15:01, attempt 1, 0 tracebacks, 0 GazeboLinkLost, 0 restarts. Environment revision 6-R61, commit 88e61a7. Training 5,000 primitives (325.5 min), same settings as the basket selector (R63). Folder `experiment_results/env6-R61/`: `lowlevel_v4d_lambda0.0_seed0{,_final,_selected}.zip` + `_meta.json`, `results_lowlevel_v4d.{csv,json}` (selected model only; the final model's per-tree results are in the log), `tb_lowlevel_v4d/`, log `supervise/train_ll4d_s0/`.
 
@@ -586,7 +658,7 @@ The ranking does not depend on the discount strength: lam1.0 ties nearest-first 
 
 ## R64. [basket] L1-RQ1: the v4 pose selector against a random legal pose (2026-11-10)
 
-**Status: VALID** on the validation trees (method choice). The thesis number is re-measured on the 90 test trees (`--test`) once the low level is frozen. One training seed.
+**Status: VALID** on the validation trees (method choice). The thesis number is re-measured on the 90 test trees (`--test`) once the low level is frozen. One training seed. **Qualified by R67:** a shortest-joint-move rule gets +8.8 of this +10.9; selector − shortest +2.2 (CI −2.2 to +6.6).
 
 **Runs.** Selector: R63 (`lowlevel_v4_lambda0.0_seed0_selected`, greedy, ρ frozen). Random: `ll_random` = `run_fulltree_diagnostic.py --baseline random` (uniform over the LEGAL poses of the same mask; drop only when no pose is legal), 2026-11-10 07:02 → 07:53, attempt 1, 0 tracebacks, commit 554a3b9, env revision 6-R61, `experiment_results/env6-R61/results_lowlevel_baselines.{csv,json}`, log `supervise/ll_random/`. Same 30 validation trees 9000–9029 (fruit spawned and reachable identical per tree). Both full knowledge.
 
