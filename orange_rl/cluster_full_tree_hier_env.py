@@ -515,6 +515,11 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
         return mask
 
     # ── frozen low-level policy: masked-greedy pose selection ──
+    def _ll_obs_now(self):
+        """The pose selector's observation for the CURRENT target (28-dim; the perception env
+        appends the hidden-corridor input when LL_HIDDEN_INPUT is set, L1p)."""
+        return ClusterFullTreeEnv._get_observation(self)
+
     def _ll_predict(self, ll_obs, ll_mask):
         rule = getattr(self, '_pose_rule', None)    # heuristic pose rule (pose_rules.py, L1-RQ1h);
         if rule is not None:                        # None = the frozen pose selector (default)
@@ -564,7 +569,7 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
         # (option_logger.py; read after step(), never used by the env itself)
         self._option_primitives = []
         for _ in range(self.OPTION_BUDGET):
-            ll_obs = ClusterFullTreeEnv._get_observation(self)   # 28-dim low-level obs
+            ll_obs = self._ll_obs_now()                          # 28-dim low-level obs (+ L1p input)
             ll_mask = self._pose_masks()                         # 13-dim low-level mask
             pose_action = self._ll_predict(ll_obs, ll_mask)
             # one primitive step; ClusterFullTreeEnv.step reports its duration

@@ -365,6 +365,11 @@ def make_env(seed, ll_model, perception=None):
     else:
         env.TIME_BUDGET = TIME_CAP_S         # safety cap only (the robot decides when to leave)
         env.RHO = None if RHO_FRUIT_PER_H is None else RHO_FRUIT_PER_H / 3600.0   # fruit per second
+    if meta.get('hidden_input'):             # L1p: a pose selector trained with the hidden-corridor input
+        if not perception:
+            raise SystemExit(f'[low level] {os.path.basename(LOW_LEVEL_CKPT)} was trained under the camera with '
+                             f'the hidden-corridor input; it runs only with --perception')
+        env.LL_HIDDEN_INPUT = True
     if perception:                           # Q17 contact rule (see TOUCH above)
         env.CONTACT_RULE = 'severity' if TOUCH else 'old'
         env.TOUCH_DISCOVERY = TOUCH

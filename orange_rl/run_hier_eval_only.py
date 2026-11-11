@@ -128,13 +128,23 @@ def _show(tag, r):
 # Q17 (2026-11-04): perception results under the touch-discovery rule get their own folders
 # (eval_v5_perception_touch/, eval_v5_direct_perception_touch/); the old-rule folders are never
 # reused or overwritten (--old-contact-rule writes there, as before)
+# --arms a,b (2026-11-10, L1-RQ1p / L1p): run only these sequencing rules (and no learned sequencer
+# unless 'learned' is listed); own folder, so the summary files of a full run are never overwritten
+ARMS = (sys.argv[sys.argv.index('--arms') + 1].split(',') if '--arms' in sys.argv else None)
+# --low-level PATH (run_hier_experiments) with a pose selector other than this condition's default
+# (e.g. the camera-trained one, L1p): own folder too
+_LL_DEFAULT = os.path.join(OUT_DIR, 'lowlevel_v4' + ('d' if DIRECT else '') + '_lambda0.0_seed0_selected')
+_LL_TAG = ('' if os.path.abspath(LOW_LEVEL_CKPT).rstrip('/') in (_LL_DEFAULT, _LL_DEFAULT + '.zip')
+           else '_ll' + os.path.basename(LOW_LEVEL_CKPT).replace('.zip', '').replace('lowlevel_', '')
+           .replace('_lambda0.0', '').replace('_seed0', '').replace('_selected', ''))   # seed >0 stays in
 # --pose-rule (2026-11-10, L1-RQ1h): the pose rule inside every option; non-default = own folder
 from orange_rl.pose_rules import POSE_RULES as _POSE_RULES
 POSE_RULE = sys.argv[sys.argv.index('--pose-rule') + 1] if '--pose-rule' in sys.argv else 'learned'
 if POSE_RULE not in _POSE_RULES:
     raise SystemExit(f'--pose-rule {POSE_RULE!r}: choose from {", ".join(_POSE_RULES)}')
 _TAG = (('_perception' + ('_touch' if TOUCH else '')) if PERCEPTION else '') \
-    + ('_direct' if DIRECT else '') + ('' if POSE_RULE == 'learned' else f'_pose{POSE_RULE}') \
+    + ('_direct' if DIRECT else '') + ('' if POSE_RULE == 'learned' else f'_pose{POSE_RULE}') + _LL_TAG \
+    + ('' if ARMS is None else '_arms' + '-'.join(ARMS)) \
     + ('_test' if TEST_TREES else '') + ('_smoke' if SMOKE else '')
 # --select-from PATH (R58): the VALIDATION run's eval_curves json; the rules' dwell caps T* (and the
 # online leave arm's T*) are chosen on those records, so the test-tree scores are out of sample
@@ -155,6 +165,8 @@ SNAPSHOTS = '--snapshots' in sys.argv
 SNAP_STEPS = (set(int(v) for v in sys.argv[sys.argv.index('--snapshot-steps') + 1].split(','))
               if '--snapshot-steps' in sys.argv else None)
 ALSO = (sys.argv[sys.argv.index('--also') + 1].split(',') if '--also' in sys.argv else [])
+if ARMS is not None and 'learned' not in ARMS:    # --arms without 'learned': rules only
+    SEEDS, ALSO, SNAPSHOTS = [], [], False
 
 
 # Keep the two topologies apart (user, 2026-11-01: basket and fruit-to-fruit must never be
@@ -673,6 +685,11 @@ def main():
              ('random', lambda e, o, m: _random_order(e, m, rng))]
     if DIRECT:   # routing baseline: only meaningful when the arm travels fruit to fruit
         arms += [('tsp', lambda e, o, m: _tsp_first(e, m))]
+    if ARMS is not None:          # --arms: only the listed rules ('learned' = the sequencers below)
+        unknown = [a for a in ARMS if a != 'learned' and a not in {n for n, _ in arms}]
+        if unknown:
+            raise SystemExit(f'--arms: unknown rule(s) {unknown}; choose from {[n for n, _ in arms]} or learned')
+        arms = [(n, c) for n, c in arms if n in ARMS]
     for name, chooser in arms:
         base[name] = run_arm(env, name, chooser, have)
         _show(name, base[name])

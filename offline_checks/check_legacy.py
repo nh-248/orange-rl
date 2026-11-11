@@ -24,7 +24,7 @@ legacy = sorted(f for f in glob.glob('orange_rl/legacy/*.py') if not f.endswith(
 current = sorted(glob.glob('orange_rl/*.py'))
 checks = sorted(glob.glob('offline_checks/*.py'))
 show(f"{len(legacy)} legacy modules in orange_rl/legacy/, {len(current)} modules left in orange_rl/",
-     len(legacy) == 35 and len(current) == 31)   # 31 since pose_rules.py (2026-11-10, L1-RQ1h)
+     len(legacy) == 35 and len(current) == 33)   # 33 since pose_rules.py (L1-RQ1h) + pose_visibility.py, train_pose_selector_camera.py (L1p)
 
 users = [(f, m) for f in current + checks if f != 'offline_checks/check_legacy.py'
          for m in orange_imports(f) if m.startswith('orange_rl.legacy')]
