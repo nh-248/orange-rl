@@ -560,6 +560,38 @@ The ranking does not depend on the discount strength: lam1.0 ties nearest-first 
 
 **Reading.** On most trees nothing happens after the last pick, but under direct a minority of trees spend minutes on failed attempts after it (stuck in-canopy postures, retries up to the caps), 14–19% of all time. A time-discounted objective gives no incentive to cut this (no future pick to delay), and the within-budget metric does not see it either; a throughput (fruit per hour, orchard) objective would. Report it as a cost of the topology and as a limitation of the discounted objective; candidate remedy = average-reward formulation with a "move on" decision (not implemented).
 
+## R69. [basket] V1: the seven sequencing rules in env-v6; no rule beats nearest-first, random included (2026-11-12)
+
+**Status: VALID** on the validation trees (method choice and trainer settings). Final numbers on the test trees later (queue #21).
+
+**Run.** `rules_v6` = `run_hier_eval_only.py` under `scripts/supervise.sh`, 2026-11-11 13:45 → 19:22, attempt 1, 0 tracebacks, 0 GazeboLinkLost, 0 restarts. Commit d030457 (after the L1p merge ed67636), env revision 6-R61. Low level `lowlevel_v4_lambda0.0_seed0_selected` (R63), full knowledge, 30 validation trees 9000–9029, 7 rules × 30 trees. Folder `experiment_results/env6-R61/eval_v6/`: `eval_curves_v6.json`, `eval_baselines_partial_v6.json`, `health_per_tree.csv`, `health_alerts.txt`, `health_moveit_per_arm.csv`, `pose_usage_v6.csv`; log `supervise/rules_v6/`.
+
+**Throughput** (primary metric, fruit/h; `cap_nominal` = dwell cap chosen once at τ 30 s; paired vs nearest-first, 95% bootstrap over trees, as printed by the evaluator):
+
+| rule | fruit/h τ 30 s (cap_nominal) | until done | reachable clearance | picks/min | − nearest at τ 30 s | over τ 0–180 s |
+|---|---|---|---|---|---|---|
+| quickest | **181.5** (T* 119 s) | 181.4 | 87% | 4.05 | +3.6 (−3.9 to +11.8) | never significant |
+| lam0.5 | 180.3 (T* 116 s) | 179.7 | 84% | 4.04 | +2.4 (−5.2 to +11.1) | never significant |
+| easiest | 179.8 (T* 111 s) | 179.3 | 83% | 4.08 | +2.0 (−7.1 to +11.0) | never significant |
+| lam1.0 | 178.8 (T* 107 s) | 177.0 | 83% | 4.00 | +0.9 (−8.1 to +10.1) | never significant |
+| random | 178.3 (no cap) | 178.3 | 83% | 3.95 | +0.4 (−8.4 to +8.3) | never significant |
+| nearest-first | 177.9 (T* 133 s) | 177.8 | 84% | 3.94 | — | — |
+| keystone | 161.9 (T* 88 s) | 161.0 | 79% | 3.69 | −16.0 (−32.0 to +2.0) | never significant |
+
+Clearance within the calibrated budget (secondary; budget 108 s = the best heuristic's 80% point): nearest 78.8%, quickest 80.3%, lam1.0 78.8%, lam0.5 77.8%, easiest 76.4%, random 75.3%, keystone 71.8%.
+
+**Keystone sensitivity.** 194 of its 195 failed plans and 249 of its 252 start rejections are on four trees (9008, 9012, 9014, 9017; on 9017 79 failed plans, 2 of 10 fruit picked; MoveIt: 35% of its executions rejected at start, 147 start states in collision, vs ≤ 39 for any other rule). Without those four trees: keystone 178.4 vs nearest 177.7, +0.7 (−7.4 to +12.3). Its deficit is the stuck-arm pattern (deep fruit first → arm in contact with the canopy, R21), a cost of the rule, reported as such.
+
+**Health** (session, 211 trees incl. census): deposit_ok 1,276, deposit_failed 11 (0.9%), recovery_failed 11, retreat_failed 37, exec_start_rejected 540 (retry ok 15, gave up 152), census_deadlock_fruit 30 (trees 9020 and 9026, 2 fruit each, every rule), 36 alerts (per-tree failure bursts listed above; census deadlocks; MoveIt start-rejection rates nearest 11.9%, quickest 10.2%, lam1.0 22.3%, keystone 35.2%, others < 4%).
+
+**Trainer settings printed (R51, from the rules):** RHO_FRUIT_PER_H = 181.5 (quickest, cap_nominal, τ 30 s); TIME_CAP_S = 307 (2 × nearest's longest tree); DEMO_LEAVE_RULE = 'never' (nearest no_fresh − until_done +0.7 /h, CI −0.4 to +2.6, pre-set: no_fresh only if above 0); nearest-first T* = 133 s; TIME_BUDGET_S = 108 for the `--discounted` ablation.
+
+**ρ check (pre-set, ROBUSTNESS_PLAN ◆ after #8), basket half:** pose-selector ρ 158.0 vs the best rule's 181.5 → gap 14.9% < 25% → **no fine-tune**. The direct half is checked after V2.
+
+**Evaluator time accounting (checked 2026-11-12, code reading).** The same selector under nearest-first scores 177.8 fruit/h here but 170.2 in the pose-level evaluator (R63), with the same picks (185 vs 184 reachable). Both use the same time model (`_primitive_dt`: 0.5 s per low-level decision + planning + motion), but the pose-level evaluator's own target loop re-offers fruit that have NO legal pose, and each forced drop costs a 0.5 s decision: 524 drops there vs 18 here (≈ 8 s per tree; measured gap median 6 s on the 25 trees with equal picks). The sequencer never offers an inaccessible fruit. Consequence: R63–R68 fruit/h are about 4% low in absolute terms; their paired differences are unaffected in direction (forced drops depend on the mask, which is the same for every pose rule), so their readings stand. **Quote system fruit/h only from the hierarchical evaluator.** ρ (158 / 186) was learned under the pose-level accounting, which slightly inflates the ρ gap above; it does not change the check's outcome.
+
+**Reading.** (1) Under the basket cycle with full knowledge, fruit order does not change throughput: every rule, random included, is within 4 fruit/h of nearest-first at every τ, and only keystone is lower, through stuck-arm trees. This repeats env-v5 (R40: no rule beat nearest under basket) and basket + perception (R34: all tied, random included). The order effect is a property of the fruit-to-fruit cycle (R40: lam1.0 +8.3 points), not of the knowledge level; fruit to fruit + camera is still untested (V3). (2) For the learned sequencer under basket (V6/V7) this leaves no measurable headroom over the rules on 30 trees; a tie is the expected result, and the comparison that can show learning is fruit to fruit (V2 → V6d). (3) Leaving early does not pay under basket (cap_nominal ≈ until done for every rule; no_fresh not above 0).
+
 ## R68. [basket] L1-RQ1o: the pose result under the lam1.0 fruit order (2026-11-11)
 
 **Status: VALID** on the validation trees (method choice). One training seed; test trees later (queue #21).
