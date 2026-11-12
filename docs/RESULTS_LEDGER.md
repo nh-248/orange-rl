@@ -716,7 +716,7 @@ Clearance within the calibrated budget (secondary; budget 108 s = the best heuri
 
 ## R63. [basket] L1: the v4 pose selector trained in env-v6 (2026-11-09)
 
-**Status: VALID** (the model and its validation numbers). Its value against random pose choice: **R64** (+6.9% fruit/h, through time, not picks). The "weak evidence of learning" reading below is superseded by R64.
+**Status: VALID** (the model and its validation numbers). Absolute fruit/h from this (pose-level) evaluator is ≈ 4% below the hierarchical evaluator's for the same policy (forced drops charged 0.5 s each, R69); quote system fruit/h from the hierarchical evaluator. Its value against random pose choice: **R64** (+6.9% fruit/h, through time, not picks). The "weak evidence of learning" reading below is superseded by R64.
 
 **Run.** `train_ll4_s0` = `run_fulltree_diagnostic.py --seeds 0` under `scripts/supervise.sh`, 2026-11-09 13:47 → 21:01, attempt 1, 0 tracebacks, 0 GazeboLinkLost, 0 restarts. Environment revision 6-R61, code commit 949b144 (HEAD at the time). Training 5,000 primitives (20,205 s wall), ε 1.0 → 0.05 by step 1,500, average-reward currency 10·(pick − ρ·dt), free drop (R54). Folder `experiment_results/env6-R61/`: `lowlevel_v4_lambda0.0_seed0{,_final,_selected}.zip` + `_meta.json`, `results_lowlevel_v4.{csv,json}`, `tb_lowlevel_v4/`, log `supervise/train_ll4_s0/`.
 
