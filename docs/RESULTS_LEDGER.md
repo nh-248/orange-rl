@@ -41,6 +41,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | measured | environment | use for the thesis | notes |
 |---|---|---|---|---|
+| R75 | 2026-11-13 | env-v6 (6-R61), **[basket] + [direct] [full knowledge]: leaving rule "slower" (marginal value theorem) re-scored on V1/V2/V2c** (offline) | VALID | m = 1 never significantly hurts; rescues stuck rules (basket keystone +7.8, CI +0.2 to +16.4); best rules +0.0 / −0.5; m = 0.5 too strict |
 | R74 | 2026-11-13 | env-v6 (6-R61), **[basket] + [direct] [full knowledge]: simulator noise floor and per-tree rule switching** (offline) | VALID | same rule twice: 20/26 trees identical, RMS 1.2 picks per tree; detectable 13–18 fruit/h (30 trees), 7–10 (90); feature-based switching ≈ 0 |
 | R73 | 2026-11-13 | env-v6 (6-R61), **[direct] [full knowledge]: lowest arm point (catch-net height)** (FK of logged postures) | VALID (postures); PROVISIONAL (net height) | elbow down to 0.036 m above the desk; 11% of postures below 0.20 m over the tree; gripper tip ≥ 0.26 m |
 | R72 | 2026-11-13 | env-v6 (6-R61), **[basket] + [direct] [full knowledge]: per-tree standard deviations of R63–R70** | VALID (descriptive) | per-tree fruit/h SD 22–57; paired SD vs nearest 19–51; cycle effect ≈ 1 paired SD |
@@ -136,6 +137,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | Result | Status |
 |---|---|---|
+| R75 | **[basket] + [direct] [full knowledge] "Leave when slower than the orchard rate" is a safety net, not a throughput gain.** Giving-up time 3600/ρ (16–20 s): never significantly hurts at m = 1, rescues the rules that get stuck (basket keystone +7.8, direct easiest +13.8), leaves the best rules unchanged (quickest −0.5, lam1.0 +0.0) at every τ; a strict m = 0.5 costs fruit (direct tsp −7.0) | VALID |
 | R74 | **[basket] + [direct] [full knowledge] Noise floor and rule switching.** The same rule run twice repeats on 20 of 26 trees, ± 1.2 picks per tree (stuck-arm trees); a paired difference of 13–18 fruit/h is detectable on 30 trees, 7–10 on 90. Switching rules by a first-look tree feature gains ≈ 0 under full knowledge (hindsight bound +11 / +18 is mostly noise); camera untested | VALID |
 | R73 | **[direct] [full knowledge] The elbow, not the gripper, sets the catch-net height.** It folds down to 4 cm above the desk top 0.4–0.65 m in front of the robot (11% of postures below 0.20 m over the tree); the planner's only floor is the desk. A net needs a raised MoveIt floor (revision bump) and a floor-height study | VALID / PROVISIONAL |
 | R72 | **[basket] + [direct] [full knowledge] Spread of the env-v6 results.** Single trees vary by ± 22–57 fruit/h (SD); paired SDs 19–51 give 30-tree intervals of ± 7–18, so 5–10 fruit/h differences need the 90 test trees; the cycle effect (+34 to +41) is ≈ 1 paired SD per tree. Under fruit to fruit the fastest rule (lam1.0) has lower clearance than nearest-first (84% vs 87%): report both metrics | VALID |
@@ -235,6 +237,37 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 # PART A. CURRENT ENVIRONMENT: env-v6, revision 6-R61 (from 2026-11-07)
 
 **Every entry in this part was measured in the current, corrected environment** (env-v6 at revision 6-R61: 65 mm fruit, fruit clusters and the gripper envelope, real arm speed, escape back-out, every R57–R61 correction). Results folder `~/agri_ws/experiment_results/env6-R61/`, code tag `env6-R61`. These are the numbers to quote, each with its cycle and knowledge tag. Newest first. A new environment revision starts a new part above this one.
+
+## R75. [basket] + [direct] [full knowledge] "Leave when slower than the orchard rate": a safety net, not a throughput gain (2026-11-13)
+
+**Status: VALID** (offline re-score of V1/V2 records, R69/R70, and the two online V2c arms, R71; nothing re-run). User: "go ahead, analysing from all angles is good for the study."
+
+**Rule (`throughput.py`, `slower`).** The marginal value theorem as a giving-up time: leave the tree at the first decision (with something still selectable) at which no fruit has been picked for G = m × 3600/ρ seconds. ρ = the same rule's own until-done fruit/h at the same τ, so nothing is tuned. m = 1 is the rule; m = 0.5 (strict), 1.5, 2 and 3 (tolerant) are the sensitivity. At τ 30 s, G ≈ 20 s under basket and 16–19 s under fruit to fruit. Early leaves pay the measured move to park (R52). Script: `python3 -m orange_rl.rescore_leaving <eval_curves>`, output `env6-R61/eval_v6[_direct]/leaving_rescore.json`. From now on, every evaluator report prints it (with the sensitivity and paired against until done); online arm opt-in: `--leave-arms --leave-slower`.
+
+**Results at τ 30 s** (fruit/h; paired vs until done, 95% bootstrap over the 30 trees; "left" = trees left early):
+
+| rule | until done | slower (m = 1) | m = 0.5 (strict) | m = 3 (tolerant) | no_fresh | cap_nominal | oracle bound |
+|---|---|---|---|---|---|---|---|
+| [basket] nearest-first | 177.8 | 179.1, +1.3 (+0.0 to +3.9), 1 left | +2.2 (+0.0 to +6.7) | +0.0 | +0.7 (−0.4 to +2.6) | +0.0 | +2.8 |
+| [basket] quickest (best rule) | 181.4 | 180.9, −0.5 (−1.7 to +0.0), 1 left | +0.1 | +0.0 | +0.0 | +0.1 | +0.1 |
+| [basket] lam1.0 | 177.0 | 180.9, +3.9 (+0.0 to +11.8), 1 left | +4.5 | +1.7 | +1.7 | +1.8 | +5.2 |
+| [basket] keystone | 161.0 | **168.7, +7.8 (+0.2 to +16.4)**, 4 left | **+10.0 (+0.7 to +20.5)** | +2.1 | **+2.3 (+0.1 to +4.6)** | +0.9 | +10.3 |
+| [direct] nearest-first | 211.6 | 214.5, +2.9 (+0.0 to +8.5), 1 left | −1.3 (−8.9 to +7.7), clearance 82% | +0.7 | −1.5 | +0.8 | +4.4 |
+| [direct] lam1.0 (best rule) | 222.7 | 222.7, +0.0, 0 left | +0.0 | +0.0 | −0.6 | +1.2 | +1.0 |
+| [direct] easiest | 188.1 | 201.9, +13.8 (+0.0 to +30.2), 2 left | +15.7 (−1.4 to +34.3) | +8.7 | +1.8 | +6.3 | +17.0 |
+| [direct] tsp | 218.8 | +0.0, 0 left | **−7.0 (−14.6 to −1.2)**, clearance 79% | +0.0 | −1.8 | +0.0 | +0.1 |
+| [direct] keystone | 210.8 | +0.0 | −6.1 (−14.7 to +0.0) | +0.0 | −0.5 | +0.1 | +0.5 |
+| [direct] V2c online nearest+no_fresh | 211.7 | 218.0, +6.4 (+0.0 to +18.4), 1 left | +5.7 | +3.2 | +0.1 | +3.4 | +8.3 |
+
+(Every rule of both runs is in the JSON files; the rows omitted here behave like their neighbours: +0.0 to +2.5 at m = 1.) Over τ 0–180 s, slower − until done is not significant at any τ for nearest-first or the best rule in either cycle.
+
+**Reading.**
+1. **At m = 1 the rule never significantly hurts.** Its worst point is −0.5 (basket quickest), and −2.5 on the online cap107 arm, which already leaves at its cap. Clearance is unchanged in every row: it only leaves after the last pick would have come anyway, or on a stuck tree.
+2. **It rescues the rules that get stuck.** Basket keystone +7.8 (the only interval above 0), direct easiest +13.8: it cuts the long tails of failed attempts on the stuck-arm trees (R69, R70). As a safety net on the real robot, it costs nothing in the good cases.
+3. **It does not raise the best rule's throughput** (basket quickest −0.5, direct lam1.0 +0.0) at any τ: on these trees the best rules have no slow tail left to cut (oracle bounds +0.1 / +1.0). Under full knowledge, leaving early is not where throughput comes from, matching R69/R70.
+4. **Strict is worse than principled.** m = 0.5 (G ≈ 8–10 s) leaves trees with fruit still coming (direct tsp −7.0, clearance 79–82%). m ≥ 1 never does. The theory's threshold (m = 1) is the right side of the trade-off; m = 3 is too lax to catch the stuck tails.
+5. **Not used for the demonstrations.** The pre-set DEMO_LEAVE_RULE rule (no_fresh only if above 0) is unchanged and still gives 'never'. A switch to `slower` would need the user's decision and would only matter where rules get stuck.
+6. **Camera knowledge is untested.** Unknown fruit and contacts make slow tails likelier there; the camera runs (V3/V4) report this rule automatically, and the switching analysis (camera only) includes it as a candidate leaving rule.
 
 ## R74. [basket] + [direct] [full knowledge] Simulator noise floor, and what switching rules per tree could gain (2026-11-13)
 

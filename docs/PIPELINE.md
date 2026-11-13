@@ -27,6 +27,8 @@ Offline checks: `offline_checks/check_*.py`. All must pass before any run.
 - **Six standalone tools that run on the current environment** (in `orange_rl/`):
   - `planner_benchmark.py` and `plot_planner_benchmark.py`, the planner study. By default they write to, and read from, the current revision's results folder (R62).
   - `view_perception_scene.py`, `measure_wood_margin.py`, `measure_tau.py`, `diag_trees.py`.
+  - `measure_net_floor.py` (2026-11-13): the catch-net study, i.e. what a net under the canopy costs in reachability, and how low the planned arm motions go (R73, run queue #9a).
+  - Offline analyses on saved records: `rescore_leaving.py` (every leaving rule, including `slower`, R75) and `switching_analysis.py` (adaptive policy by first-look difficulty, camera knowledge only).
 - **Code whose results are obsolete (35 modules), in `orange_rl/legacy/`** (R62; list and reasons in `orange_rl/legacy/README.md`):
   - first-environment and obstacle studies;
   - the NILES paper runners and environments;

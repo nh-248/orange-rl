@@ -253,6 +253,9 @@ All on the 30 validation trees with full knowledge; test-tree numbers come later
 | fruit to fruit − basket, best rule vs best rule | — | **+41.3 (+28.0 to +55.2), +23%**, through time per tree (70.8 vs 95.7 s), not picks | QUOTE (validation), one run per condition | R70 |
 | leaving early (no_fresh − until done, nearest) | +0.7 (−0.4 to +2.6) | −1.5 (−5.4 to +0.5) | QUOTE (validation): leaving early does not pay | R69, R70 |
 | leaving rules run online vs the offline reading (nearest) | — (not run; leaving barely matters, R48/R69) | no_fresh +0.7%, cap 107 s +4.5% (tolerance 5%): offline reading ACCEPTED; re-run noise ≈ ± 10 fruit/h on 30 trees | QUOTE (validation) | R71 |
+| leaving rule "slower" (leave once no pick for 3600/ρ s), nearest / best rule vs until done | +1.3 (+0.0 to +3.9) / −0.5 | +2.9 (+0.0 to +8.5) / +0.0 | QUOTE (validation): a safety net for stuck rules (basket keystone +7.8), no gain for the best rules | R75 |
+| per-tree SD of fruit/h (single trees) / paired SD vs nearest-first | 22–41 / 23–43 | 28–57 / 19–51 | QUOTE (descriptive) | R72 |
+| same rule run twice (simulator noise) | — | 20 of 26 trees identical; ± 1.2 picks per tree | QUOTE | R74 |
 | learned sequencer | not trained yet (V5–V7) | not trained yet | — | — |
 
 ## 7. In progress / not yet measured

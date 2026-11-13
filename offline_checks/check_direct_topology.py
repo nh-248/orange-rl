@@ -91,8 +91,8 @@ n3 = names(['--imitation', '--free-finetune', '--direct', '--perception', '--old
 # the old names, so old-rule files are never reused by a touch-rule run
 show(f"names: default {n0[0]} / {n0[1]} / budget {n0[2]}; --direct {n1[0]} / {n1[1]} / budget {n1[2]}; "
      f"imitation+free+direct+perception {n2[0]} / {n2[1]}; old contact rule {n3[0]} / {n3[1]}",
-     n0 == ['hier_v9', 'demos_nearest_v9.npz', 'None', 'False']   # env-v6: budgets not calibrated yet
-     and n1 == ['hier_v9d', 'demos_nearest_v9d.npz', 'None', 'True']
+     n0 == ['hier_v9', 'demos_nearest_v9.npz', '108.0', 'False']   # env-v6 budgets from V1 (R69) / V2 (R70)
+     and n1 == ['hier_v9d', 'demos_nearest_v9d.npz', '79.0', 'True']
      and n2[:2] == ['hier_v9ifdpt', 'demos_nearest_v9dpt.npz']
      and n3[:2] == ['hier_v9ifdp', 'demos_nearest_v9dp.npz'])
 tr = open(SRC + 'run_hier_experiments.py').read()

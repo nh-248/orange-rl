@@ -47,7 +47,7 @@ show(f"frozen low level = {os.path.basename(rh.LOW_LEVEL_CKPT)} (v4 from env-v6 
 show(f"v7 names (fixed env, 2026-10-18): models {rh.MODEL_PREFIX}_seed<N>.zip, {rh.CSV_NAME}, {os.path.basename(rh.TB_DIR)}",
      rh.MODEL_PREFIX == "hier_v9" and rh.CSV_NAME == "results_hier_v9.csv"   # v9 = env-v6
      and rh.TB_DIR.endswith("tb_hier_v9"))
-show(f"time budget not calibrated yet in env-v6 (set from the V1 rules run; env-v5 was 243 s): {rh.TIME_BUDGET_S}", rh.TIME_BUDGET_S is None)
+show(f"time budget calibrated in env-v6 from the V1 rules run (R69; env-v5 was 243 s): {rh.TIME_BUDGET_S}", rh.TIME_BUDGET_S == 108.0)
 
 # 3. calibration ignores the floor arm even if it were (absurdly) the fastest
 fast = [dict(n_reach=4, reach_times=[10.0, 20.0, 30.0, 40.0])] * 3

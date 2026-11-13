@@ -420,8 +420,10 @@ def _n_fresh(env, legal):
 LEAVE_RULES = ("cap", "no_fresh")
 
 
-def _leave_now(env, mask, rule, T=None):
-    """True if leaving rule `rule` says LEAVE at this decision."""
+def _leave_now(env, mask, rule, T=None, state=None):
+    """True if leaving rule `rule` says LEAVE at this decision. 'slower' (2026-11-13, the marginal
+    value theorem as a giving-up time): T = G seconds without a pick; state = the wrapper's memory
+    of the last pick time (the env does not keep one)."""
     u = env.unwrapped
     legal = _legal_fruit(env, mask)
     if not len(legal) or not getattr(u, "LEAVE_ACTION", False):
@@ -430,14 +432,25 @@ def _leave_now(env, mask, rule, T=None):
         return float(getattr(u, "_ep_time", 0.0)) >= float(T)
     if rule == "no_fresh":
         return _n_fresh(env, legal) == 0
+    if rule == "slower":
+        t = float(getattr(u, "_ep_time", 0.0))
+        n = sum(1 for o in u.oranges if o.get("picked"))
+        st = state if state is not None else {}
+        if t < st.get("t", -1.0) or "n" not in st:       # a new tree
+            st.update(n=n, last=0.0)
+        if n > st["n"]:                                   # picked during the last option: its end
+            st.update(n=n, last=t)
+        st["t"] = t
+        return t - st["last"] >= float(T)
     raise ValueError(rule)
 
 
 def with_leave(chooser, rule, T=None):
     """chooser(env, mask) -> fruit, wrapped with a leaving rule: returns the LEAVE index
     (N_MAX_FRUIT) when the rule says so, else the rule's fruit."""
+    state = {}
     def choose(env, mask):
-        if _leave_now(env, mask, rule, T):
+        if _leave_now(env, mask, rule, T, state):
             return int(env.unwrapped.N_MAX_FRUIT)
         return chooser(env, mask)
     return choose

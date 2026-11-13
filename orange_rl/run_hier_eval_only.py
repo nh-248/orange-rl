@@ -541,7 +541,9 @@ def throughput_report(rules, learned_curves, leave_arms=None):
     print('  leaving rules (decision points only, like the learner): until_done = stay until nothing is '
           'selectable; cap_nominal = leave at the first decision after the dwell T* chosen ONCE at '
           f'tau {NOMINAL_TAU_S:.0f} s (matched with the learner: HEADLINE); best_cap = T* re-chosen at every '
-          'tau (reference only); no_fresh = leave once every selectable fruit has failed; oracle = leave '
+          'tau (reference only); no_fresh = leave once every selectable fruit has failed; slower = leave '
+          'once no fruit has been picked for 3600/rho s, rho = the arm\'s own until-done rate (marginal '
+          'value theorem; T column = that giving-up time); oracle = leave '
           'right after the last pick (bound). T* is IN-SAMPLE on these trees unless --select-from (choose it on validation '
           'trees for the final tables). learned = as run.')
     print(f'  early leaves are charged the move to park: {stow if stow is not None else "no measured park moves (basket, or records before R52): charge 0"}')
@@ -564,7 +566,7 @@ def throughput_report(rules, learned_curves, leave_arms=None):
     dec = {a: TP.has_decisions(cv) for a, cv in rules.items()}
     for arm, curves in rules.items():
         for rule in TP.RULES:
-            if rule == 'no_fresh' and not dec[arm]:
+            if rule in ('no_fresh', 'slower') and not dec[arm]:
                 continue
             line(arm, curves, rule)
     for arm, curves in (leave_arms or {}).items():         # online leaving rules, as run
@@ -574,6 +576,39 @@ def throughput_report(rules, learned_curves, leave_arms=None):
     if any(not v for v in dec.values()):
         print('  (no_fresh missing for arms whose records predate the decision log, R51)')
     tau = NOMINAL_TAU_S
+    # ---- per-tree spread at the headline tau (SD over trees; the CIs above/below are bootstraps) ----
+    print(f'\n  PER-TREE SPREAD at tau {tau:.0f} s (SD over trees, ddof 1; the headline fruit/h is the ratio '
+          f'of sums, the per-tree mean differs from it):')
+    out['spread'] = {}
+    for (arm, rule), a in arms.items():
+        sp = TP.spread(a, tau)
+        out['spread'][f'{arm}:{rule}'] = sp
+        print(f"  {arm:>12} {rule:>11}  fruit/h per tree {sp['fph_tree_mean']:6.1f} ± {sp['fph_tree_sd']:5.1f}   "
+              f"reachable clearance {100 * sp['clearance_mean']:4.0f}% ± {100 * sp['clearance_sd']:3.0f}   (n {sp['n']})")
+    # ---- leave when slower than the orchard rate (2026-11-13): sensitivity and paired vs until done ----
+    if any(dec.values()):
+        print(f'\n  LEAVE WHEN SLOWER THAN THE ORCHARD RATE at tau {tau:.0f} s: giving-up time G = m x 3600/rho '
+              f'(rho = the arm\'s own until-done rate), paired vs until done, 95% bootstrap over trees:')
+        out['slower'] = {}
+        for arm, curves in rules.items():
+            if not dec[arm]:
+                continue
+            cells = []
+            for m in TP.SLOWER_MULTS:
+                a = TP.Arm(curves, 'slower' if m == 1.0 else f'slower_x{m:g}', stow)
+                f, c, G = a.curve([tau])
+                d, lo, hi = TP.paired_bootstrap(a, arms[(arm, 'until_done')], [tau], n=500)
+                out['slower'][f'{arm}:m{m:g}'] = dict(fph=float(f[0]), clearance=float(c[0]), G=float(G[0]),
+                                                      d=float(d[0]), lo=float(lo[0]), hi=float(hi[0]))
+                cells.append(f'm {m:g}: {f[0]:6.1f} ({d[0]:+5.1f}, {lo[0]:+.1f} to {hi[0]:+.1f}) G{G[0]:.0f}s {100 * c[0]:.0f}%')
+            print(f'  {arm:>12}  ' + ' | '.join(cells))
+        if 'nearest' in rules and dec['nearest']:
+            a1 = TP.Arm(rules['nearest'], 'slower', stow)
+            d, lo, hi = TP.paired_bootstrap(a1, arms[('nearest', 'until_done')], TP.TAU_SWEEP, n=500)
+            out['sweeps']['nearest:slower - until_done'] = dict(tau=TP.TAU_SWEEP.tolist(), d=d.tolist(),
+                                                                lo=lo.tolist(), hi=hi.tolist())
+            print('  nearest slower - until done over tau 0-180 s: '
+                  + TP.describe('slower', 'until done', TP.TAU_SWEEP, d, lo, hi))
     if 'nearest' not in rules:
         return out
     near = arms[('nearest', 'cap_nominal')]
@@ -588,8 +623,10 @@ def throughput_report(rules, learned_curves, leave_arms=None):
         d, lo, hi = TP.paired_bootstrap(a, near, TP.TAU_SWEEP, n=500)
         out['sweeps'][name] = dict(tau=TP.TAU_SWEEP.tolist(), d=d.tolist(), lo=lo.tolist(), hi=hi.tolist())
         k = int(np.argmin(np.abs(TP.TAU_SWEEP - tau)))
-        print(f'  {name:>22} - nearest: {d[k]:+6.1f} ({lo[k]:+.1f} to {hi[k]:+.1f}) at {tau:.0f} s; '
-              + TP.describe(name, 'nearest', TP.TAU_SWEEP, d, lo, hi))
+        psd = TP.paired_sd(a, near, tau)
+        out['sweeps'][name]['paired_sd_at_nominal'] = psd
+        print(f'  {name:>22} - nearest: {d[k]:+6.1f} ({lo[k]:+.1f} to {hi[k]:+.1f}; per-tree SD {psd:.1f}) '
+              f'at {tau:.0f} s; ' + TP.describe(name, 'nearest', TP.TAU_SWEEP, d, lo, hi))
     # ---- the trainer's settings (set them BEFORE demonstrations / training) ----
     cands = [a for a in rules if a not in FLOOR_ARMS]
     rate = {a: arms[(a, 'cap_nominal')].curve([tau])[0][0] for a in cands}
@@ -636,6 +673,9 @@ LEAVE_CHECK_TOL = 0.05
 # --leave-arms: also run nearest-first with its leaving rules ONLINE (needs the nearest-first
 # records first: T* = its cap_nominal at the nominal tau). Validates the offline reading (R52).
 LEAVE_ARMS = '--leave-arms' in sys.argv
+# --leave-slower (with --leave-arms, 2026-11-13): also run nearest-first with the 'slower' leaving rule
+# online (giving-up time 3600/rho from nearest-first's own until-done rate at tau 30 s)
+LEAVE_SLOWER = '--leave-slower' in sys.argv
 
 
 def main():
@@ -704,6 +744,10 @@ def main():
         larms = [('nearest+no_fresh', with_leave(near_fn, 'no_fresh'))]
         if np.isfinite(T_nom):
             larms.append((f'nearest+cap{T_nom:.0f}', with_leave(near_fn, 'cap', T_nom)))
+        if LEAVE_SLOWER:     # 2026-11-13: the slower rule online, G from nearest-first's own rate
+            G = TP.Arm(base['nearest']['curves'], 'slower', stow).giving_up(NOMINAL_TAU_S)
+            if np.isfinite(G):
+                larms.append((f'nearest+slower{G:.0f}', with_leave(near_fn, 'slower', G)))
         for name, ch in larms:
             leave_res[name] = run_arm(env, name, lambda e, o, m, _c=ch: _c(e, m), have)
             _show(name, leave_res[name])

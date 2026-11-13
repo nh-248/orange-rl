@@ -25,6 +25,12 @@ leaving variants are read off the same record:
                to each platform), not the like-for-like comparison.
   no_fresh     leave at the first decision at which every selectable fruit has already failed.
   oracle       leave at the decision right after the last pick (a bound, not a policy).
+  slower       (2026-11-13, user: "leave when slower than the orchard rate") the marginal value
+               theorem as a giving-up time: leave at the first decision (with something still
+               selectable) at which no fruit has been picked for G = m * 3600 / rho seconds, rho =
+               THIS arm's own fruit/h when it stays until done, at the same tau (so nothing is
+               tuned; m = 1 is the rule, slower_x<m> the sensitivity: m < 1 strict, m > 1 tolerant).
+               A tree whose picks come slower than the orchard average is left for the next one.
 T* is chosen on a SELECTION set of trees (validation) and scored on the evaluation set; with one
 set it is in-sample (optimistic; flagged by score()).
 
@@ -41,7 +47,9 @@ TAU_GRID = (0.0, 15.0, 30.0, 60.0, 120.0, 180.0)
 TAU_SWEEP = np.arange(0.0, 181.0, 1.0)
 NOMINAL_TAU = 30.0        # s; autonomous platform moving to the next tree (R51)
 PARK_TOL = 0.05           # rad; = ClusterFullTreeEnv.ESCAPE_TOL (arm counts as parked)
-RULES = ("until_done", "cap_nominal", "best_cap", "no_fresh", "oracle")
+RULES = ("until_done", "cap_nominal", "best_cap", "no_fresh", "slower", "oracle")
+SLOWER_MULTS = (0.5, 1.0, 1.5, 2.0, 3.0)    # sensitivity of the slower rule (report only)
+PARAM_FREE_RULES = ("slower",)            # rules whose threshold follows from the arm itself
 
 
 # ── stow model ──────────────────────────────────────────────────────────────
@@ -99,7 +107,7 @@ def _until_done(c):
 
 def tree_outcome(c, rule, T=None, stow=None):
     """(picks, seconds on the tree, reachable picks) of one record under a leaving rule.
-    rule: until_done / cap (needs T) / no_fresh / oracle."""
+    rule: until_done / cap (needs T) / no_fresh / slower (needs T = giving-up time) / oracle."""
     dec = c.get("dec_t")
     if rule == "until_done":
         return _until_done(c)
@@ -115,6 +123,16 @@ def tree_outcome(c, rule, T=None, stow=None):
     if rule == "no_fresh":
         for k, (n_legal, n_fresh) in enumerate(zip(c.get("dec_legal", []), c.get("dec_fresh", []))):
             if n_legal > 0 and n_fresh == 0:
+                return _leave_at(c, k, stow)
+        return _until_done(c)
+    if rule == "slower":                         # T = giving-up time G (s)
+        if dec is None:
+            return _until_done(c)
+        times = sorted(c["all_times"])
+        legal = c.get("dec_legal") or [1] * len(dec)
+        for k, t in enumerate(dec):
+            last = max([p for p in times if p <= t + 1e-9], default=0.0)
+            if legal[k] > 0 and t - last >= float(T) - 1e-9:
                 return _leave_at(c, k, stow)
         return _until_done(c)
     if rule == "oracle":
@@ -198,6 +216,12 @@ class Arm:
         self.curves, self.rule, self.stow, self.nominal = curves, rule, stow, float(nominal_tau)
         self.in_sample = select is None and rule in ("cap_nominal", "best_cap")
         self.N = np.array([c["n_reach"] for c in curves], dtype=float)
+        self.mult = None
+        if rule == "slower" or rule.startswith("slower_x"):
+            self.mult = 1.0 if rule == "slower" else float(rule[len("slower_x"):])
+            self.P0, self.S0, self.R0, _ = per_tree(curves, "until_done", stow=stow)   # its rho
+            self._g_cache = {}
+            return
         if rule in ("cap_nominal", "best_cap"):
             self.table = cap_table(curves, stow)
             self.sel_table = self.table if select is None else cap_table(select, stow)
@@ -209,9 +233,27 @@ class Arm:
         sel_idx = idx if self.sel_table is self.table else None   # separate selection set: fixed
         return int(np.nanargmax(_fph(P, S, float(tau), sel_idx)))
 
+    def giving_up(self, tau, idx=None):
+        """G (s) of the slower rule at tau: m * 3600 / (this arm's until-done fruit/h)."""
+        rho = float(_fph(self.P0, self.S0, float(tau), idx))
+        return self.mult * 3600.0 / rho if rho > 0 else np.inf
+
+    def _slower_at(self, G):
+        key = round(float(G), 3)
+        if key not in self._g_cache:
+            self._g_cache[key] = per_tree(self.curves, "slower", T=G, stow=self.stow)[:3]
+        return self._g_cache[key]
+
     def curve(self, taus, idx=None):
         """(fruit per hour per tau, clearance per tau, T per tau or None)."""
         taus = np.asarray(taus, dtype=float)
+        if self.mult is not None:                   # slower: G follows rho at every tau
+            f, c, G = [], [], []
+            for t in taus:
+                g = self.giving_up(t, idx)
+                P, S, R = self._slower_at(g)
+                f.append(_fph(P, S, t, idx)); c.append(_clear(R, self.N, idx)); G.append(g)
+            return np.array(f, dtype=float), np.array(c, dtype=float), np.array(G, dtype=float)
         if self.rule == "cap_nominal":
             k = self._T_index(self.nominal, idx)
             cands, P, S, R = self.table
@@ -223,6 +265,46 @@ class Arm:
             f = np.array([_fph(P[k], S[k], t, idx) for k, t in zip(ks, taus)])
             return f, np.array([_clear(R[k], self.N, idx) for k in ks]), cands[ks]
         return _fph(self.P, self.S, taus, idx), np.full(len(taus), _clear(self.R, self.N, idx)), None
+
+    def at(self, tau):
+        """Per-tree arrays (picks P, seconds S, reachable picks R) at this arm's operating point
+        at `tau` (the cap chosen as in curve())."""
+        if self.mult is not None:
+            return self._slower_at(self.giving_up(tau))
+        if self.rule in ("cap_nominal", "best_cap"):
+            k = self._T_index(self.nominal if self.rule == "cap_nominal" else tau)
+            _, P, S, R = self.table
+            return P[k], S[k], R[k]
+        return self.P, self.S, self.R
+
+
+# ── spread (2026-11-13, user: "do we have data on standard deviation of our results?") ──
+# The headline fruit/h is a RATIO OF SUMS over trees (sum picks / sum (time + tau)); its
+# uncertainty is the bootstrap interval. The SDs below describe how much single trees vary:
+# per-tree fruit/h = 3600 * picks_i / (time_i + tau), per-tree reachable clearance, and the SD of
+# the per-tree PAIRED difference (what the paired bootstrap's width comes from).
+def tree_rates(P, S, tau):
+    return 3600.0 * np.asarray(P, float) / np.maximum(np.asarray(S, float) + float(tau), 1e-12)
+
+
+def spread(arm, tau):
+    """dict: per-tree fruit/h mean and SD (ddof 1), per-tree reachable clearance mean and SD."""
+    P, S, R = arm.at(tau)
+    f = tree_rates(P, S, tau)
+    ok = arm.N > 0
+    c = R[ok] / arm.N[ok]
+    sd = lambda x: float(np.std(x, ddof=1)) if len(x) > 1 else float("nan")
+    return dict(n=int(len(f)), fph_tree_mean=float(np.mean(f)), fph_tree_sd=sd(f),
+                clearance_mean=float(np.mean(c)) if len(c) else float("nan"), clearance_sd=sd(c))
+
+
+def paired_sd(arm_a, arm_b, tau):
+    """SD (ddof 1) over trees of the per-tree fruit/h difference A - B (same trees)."""
+    assert len(arm_a.curves) == len(arm_b.curves), "paired records needed (same trees)"
+    Pa, Sa, _ = arm_a.at(tau)
+    Pb, Sb, _ = arm_b.at(tau)
+    d = tree_rates(Pa, Sa, tau) - tree_rates(Pb, Sb, tau)
+    return float(np.std(d, ddof=1)) if len(d) > 1 else float("nan")
 
 
 def score(curves, rule, tau, select=None, stow=None, nominal_tau=NOMINAL_TAU):

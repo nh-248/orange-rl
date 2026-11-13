@@ -491,6 +491,14 @@ def fph_of(m):
         sum(t + NOMINAL_TAU for t in m.get('ep_times_per_episode', [])), 1e-9)
 
 
+def fph_tree_sd(m):
+    """SD over trees (ddof 1) of per-tree fruit per hour 3600 * picks_i / (time_i + tau)
+    (2026-11-13, user: report standard deviations; the headline fph_of is the ratio of sums)."""
+    r = [3600.0 * c / (t + NOMINAL_TAU) for c, t in zip(m.get('cleared_per_episode', []),
+                                                        m.get('ep_times_per_episode', []))]
+    return float(np.std(r, ddof=1)) if len(r) > 1 else float('nan')
+
+
 def same_weights(a, b):
     """True if two saved models have identical network weights (or one file is missing)."""
     if not (os.path.exists(a) and os.path.exists(b)):
@@ -598,7 +606,8 @@ def train_and_eval(occlusion_lambda, seed):
     if a is not None:                # v4: fruit per hour on the held-out trees (tau NOMINAL_TAU)
         metrics['fruit_per_hour'] = fph_of(metrics)
         metrics['rho_fruit_per_h'] = a.rho_per_h
-        print(f'    fruit per hour (tau {NOMINAL_TAU:.0f} s) {metrics["fruit_per_hour"]:.1f}; learned rho {a.rho_per_h:.1f}')
+        print(f'    fruit per hour (tau {NOMINAL_TAU:.0f} s) {metrics["fruit_per_hour"]:.1f} '
+              f'(per-tree SD {fph_tree_sd(metrics):.1f}); learned rho {a.rho_per_h:.1f}')
         # R58 (audit item 4): 'best' is the highest TRAINING reward, but rho moved during training,
         # so rewards from different points were scored at different exchange rates. Evaluate the
         # end-of-training model too and keep the one with the higher fruit per hour on these
@@ -650,6 +659,7 @@ def train_and_eval(occlusion_lambda, seed):
 
 
 CSV_KEYS = ['model', 'occlusion_lambda', 'seed', 'evaluated',
+            'fruit_per_hour', 'sd_tree_fruit_per_hour',
             'mean_episode_reachable_clearance', 'std_episode_reachable_clearance',
             'reachable_clearance', 'mean_episode_clearance', 'std_episode_clearance',
             'fully_cleared_reachable_frac', 'ep_time_s_mean', 'picks_per_min',
@@ -666,6 +676,10 @@ CSV_KEYS = ['model', 'occlusion_lambda', 'seed', 'evaluated',
 
 
 def save(results):
+    for r in results:            # both metrics on every row (2026-11-13): fruit/h + its per-tree SD
+        if isinstance(r, dict) and r.get('cleared_per_episode'):
+            r.setdefault('fruit_per_hour', fph_of(r))
+            r['sd_tree_fruit_per_hour'] = fph_tree_sd(r)
     with open(os.path.join(OUT_DIR, JSON_NAME), 'w') as f:
         json.dump(results, f, indent=2)
     with open(os.path.join(OUT_DIR, CSV_NAME), 'w', newline='') as f:
