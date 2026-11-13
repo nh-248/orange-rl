@@ -12,7 +12,13 @@ Every significant result and comparison, with its statistics, for the thesis wri
 - Paired comparisons use the 30 fixed held-out trees (reset seeds 9000–9029) unless stated.
 - **From 2026-10-14 (user decision after R17):** trees 9000–9029 are VALIDATION trees, used to choose between methods. Final thesis claims use 90 fresh TEST trees (reset seeds 9100–9189), which are run only once the methods are frozen.
 - Intervals are 95% percentile bootstrap intervals over trees (20,000 resamples) unless stated.
-- All simulation results so far use GROUND-TRUTH scene knowledge (perfect sensor).
+- **Knowledge level (user, 2026-11-13: "make it clear which environment is full-knowledge and which one is camera-knowledge only, makes a drastic difference").** Every heading of a harvesting result now carries its knowledge level next to its cycle:
+  - **[full knowledge]:** the robot knows every fruit's true position and every branch (ground truth, a perfect sensor). This is the default of every runner.
+  - **[camera]:** partial knowledge. The robot only knows the fruit the fixed global camera has detected, at their reported (noisy) positions; hidden fruit and branches are discovered by contact. These are runs with `--perception`, in folders and files named `*_perception*` (pose selectors trained under the camera: `*pt*`).
+  - **[camera set-up, geometry]:** where the camera sees what. No arm harvests in these.
+  - **No tag:** method decisions, offline geometry, code changes. These have no knowledge level.
+- **Every result quoted must say both its cycle and its knowledge level**, e.g. "[direct] [full knowledge] 223.9 fruit/h". The numbers are NOT comparable across knowledge levels, so the two are never pooled or ranked together.
+- **Camera results so far:** R33–R37 (env-v5, basket only), plus the mixed offline entries R38 and R47. **Everything in env-v6 so far (R61–R70) is full knowledge.** The first env-v6 camera runs are V3/V4 and L1p (ROBUSTNESS_PLAN).
 - **Two task conditions (user, 2026-11-01: never conflate them; both are in the thesis).** **R1–R39 are all the BASKET condition** (carry to the deposit pose after every pick). From R40, every entry states its condition in its heading and status: **[basket]** or **[direct]** (fruit to fruit, `--direct`, docs/FRUIT_TO_FRUIT_PLAN.md). Direct results live in `eval_v5_direct*/` and `hier_v*d*` models; a basket–direct comparison is its own entry, paired by tree.
 - **2026-10-18: every MoveIt-based result before evaluation v3 used a planning scene with wrong lateral lengths (R20).** Re-measure with v3 before quoting absolute numbers.
 
@@ -88,11 +94,16 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R58 | 2026-11-07 | **audit follow-ups** (user agreed items 1–5 of R57) | VALID (verified implementation; offline checks) | commit fb8eebe; HL cap 60, IK-aware census deadlock counter, test-tree switch, v4 kept by fruit/h, 'dropped' outcome |
 | R59 | 2026-11-07 | **provenance + drop cost** (user request: no old environments loaded; does a drop cost differently) | VALID (verified implementation; offline checks) | commit cc62e40; ENV_REVISION 6-R59 stamped on every reused artefact; no escape to park after a drop |
 | R60 | 2026-11-07 | **results layout** (user request: never combine environment versions; new scripts and results clean) | VALID (verified implementation) | commit 2ba1745, tag env6-R59; all current outputs in experiment_results/env6-R59/ |
-| R61 | 2026-11-07 | env-v6, first fruit-to-fruit pose-selector smoke (env6-R59) + code change | VALID (diagnosis + decision) | 23/88 escapes and 3/24 end stows to park failed; back-out along the executed approach trail added; ENV_REVISION 6-R61 |
+| R61 | 2026-11-07 | env-v6, [direct] [full knowledge], first fruit-to-fruit pose-selector smoke (env6-R59) + code change | VALID (diagnosis + decision) | 23/88 escapes and 3/24 end stows to park failed; back-out along the executed approach trail added; ENV_REVISION 6-R61 |
 | R62 | 2026-11-07 | **code layout** (user decision: move the old scripts "if they yielded obsolete results") | VALID (verified implementation; offline checks) | 35 modules → `orange_rl/legacy/` (git mv), guarded by `ORANGE_RL_ALLOW_LEGACY=1`; planner benchmark defaults to the revision folder |
-| R63 | 2026-11-09 | env-v6 (6-R61), **L1 [basket] pose selector `lowlevel_v4`** trained (5,000 primitives) | VALID (model; its value against random poses: R64) | 170.2 fruit/h (95% CI 161.5–179.0, 30 validation trees, τ 30 s); best ≡ final (170.1 vs 170.2); all 185 successful plans became picks; ρ frozen 158.0 fruit/h; `env6-R61/lowlevel_v4_lambda0.0_seed0_selected` |
-| R64 | 2026-11-10 | env-v6 (6-R61), **L1-RQ1 [basket]: pose selector `lowlevel_v4` vs random legal pose**, same 30 validation trees | VALID (validation trees; final number on the test trees with `--test` once frozen) | +10.9 fruit/h (+6.9%, paired 95% CI +2.7 to +11.5%); same picks (185 vs 188), 11.2 s less per tree; `env6-R61/results_lowlevel_baselines.*` |
-| R65 | 2026-11-10 | env-v6 (6-R61), **L1 [direct] pose selector `lowlevel_v4d`** trained (5,000 primitives) | VALID (model + validation numbers); PROVISIONAL reading (vs random / heuristics pending: L1-RQ1, L1-RQ1h) | selected = the EARLY model (step 500, ε 0.70): 189.6 fruit/h (CI 179.0–200.1) vs the final model 175.9 (paired +13.7, CI +2.6 to +28.5); ρ 185.9; escape failures 10.4% (train + eval) |
+| R63 | 2026-11-09 | env-v6 (6-R61), **L1 [basket] [full knowledge] pose selector `lowlevel_v4`** trained (5,000 primitives) | VALID (model; its value against random poses: R64) | 170.2 fruit/h (95% CI 161.5–179.0, 30 validation trees, τ 30 s); best ≡ final (170.1 vs 170.2); all 185 successful plans became picks; ρ frozen 158.0 fruit/h; `env6-R61/lowlevel_v4_lambda0.0_seed0_selected` |
+| R64 | 2026-11-10 | env-v6 (6-R61), **L1-RQ1 [basket] [full knowledge]: pose selector `lowlevel_v4` vs random legal pose**, same 30 validation trees | VALID (validation trees; final number on the test trees with `--test` once frozen) | +10.9 fruit/h (+6.9%, paired 95% CI +2.7 to +11.5%); same picks (185 vs 188), 11.2 s less per tree; `env6-R61/results_lowlevel_baselines.*` |
+| R65 | 2026-11-10 | env-v6 (6-R61), **L1 [direct] [full knowledge] pose selector `lowlevel_v4d`** trained (5,000 primitives) | VALID (model + validation numbers); PROVISIONAL reading (vs random / heuristics pending: L1-RQ1, L1-RQ1h) | selected = the EARLY model (step 500, ε 0.70): 189.6 fruit/h (CI 179.0–200.1) vs the final model 175.9 (paired +13.7, CI +2.6 to +28.5); ρ 185.9; escape failures 10.4% (train + eval) |
+| R66 | 2026-11-11 | env-v6 (6-R61), **L1-RQ1 [direct] [full knowledge]: pose selector `lowlevel_v4d` vs random legal pose** | VALID (validation trees) | +5.7 fruit/h (CI −1.4 to +13.4), not above 0: the mask does the work; R65 gate closed |
+| R67 | 2026-11-11 | env-v6 (6-R61), **L1-RQ1h [basket] + [direct] [full knowledge]: pose selectors vs shortest joint move and fixed preference** | VALID (validation trees) | selector − best heuristic: basket +2.2 (−2.2 to +6.6), direct +4.2 (−5.3 to +14.6): a simple heuristic captures the gain |
+| R68 | 2026-11-11 | env-v6 (6-R61), **L1-RQ1o [basket] [full knowledge]: the pose result under the lam1.0 order** | VALID (validation trees) | selector − random +8.2 (+1.4 to +15.2); selector − shortest −0.1 |
+| R69 | 2026-11-12 | env-v6 (6-R61), **V1 [basket] [full knowledge]: 7 sequencing rules** | VALID (validation trees; test trees later) | no rule beats nearest-first (177.9 fruit/h); best quickest 181.5 (+3.6, CI −3.9 to +11.8); `env6-R61/eval_v6/` |
+| R70 | 2026-11-13 | env-v6 (6-R61), **V2 [direct] [full knowledge]: 8 fruit-to-fruit rules** | VALID (validation trees; test trees later) | best lam1.0 223.9 fruit/h (+11.6 vs nearest, n.s.); random −18.7; direct vs basket best rule +41.3 (+28.0 to +55.2); `env6-R61/eval_v6_direct/` |
 | **R24** | **2026-10-19** | **env-v4 (final)** | **CURRENT: the rules baseline for all v7 comparisons** | `experiment_results/eval_v4/` |
 | R24 | Rules in the FINAL environment (env-v4, 1 cm wood margin): nearest-first 78.8%, still the best rule; only easiest and random clearly worse; contact artefact almost gone except under random | VALID, one run per rule |
 | R25 | Remaining artefact in env-v4: start states in collision, mostly the gripper overlapping a fruit (72 of 90) or the scaffold margin (13), in about 5% of executions during demo top-up + v7i training | VALID (diagnostic, in progress) |
@@ -131,11 +142,16 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R58 | **Audit follow-ups (user agreed).** (1) High-level decision cap 30 → 60. (2) After the census, an IK-aware count of reachable fruit that can never be freed (health alert, measurement only). (3) `--test`: test trees 9100–9189, own folder, and the rules' dwell caps chosen on the validation records (`--select-from`, required). (4) The v4 trainer evaluates its best and end-of-training selector and keeps the higher fruit/h (`_selected`). (5) A fruit the v4 pose selector declines with a pose available is recorded as 'dropped' (own flag, slot 14; HL obs 329) instead of 'plan_fail' | VALID |
 | R59 | **No old environments, and the cost of a drop.** Every artefact a script reuses (census, partial evaluations, done-markers, checkpoints, models, demos, the pose selector's meta, option logs) carries the env-v6 DEFINITION (`ENV_REVISION` 6-R59), and loaders refuse another or a missing one (`--cross-version` on purpose). The low-level trainer gets the stale-install guard it lacked; unknown model generations are refused. A drop has no extra penalty: in the one currency its cost is its time (one decision, 0.5 s), already far below a failed try's; but fruit to fruit it no longer triggers the escape to park, since no attempt moved the arm | VALID |
 | R60 | **One results folder per environment definition.** Every output of the current pipeline goes to `experiment_results/env6-R59/` (MANIFEST.md with start + commit, RUNS.log per run); a revision bump starts a new folder by itself; all older results stay in the flat folder, untouched. Code: git tag `env6-R59`; docs/PIPELINE.md lists the 23 modules of the pipeline (import closure of its runners) and the 41 that are not | VALID |
-| R61 | **[direct] Escape back-out.** The first fruit-to-fruit pose-selector smoke (env6-R59, 2026-11-07, 300 steps + 3 trees) ran clean, but 23 of 88 moves to park after a failed attempt (26%) and 3 of 24 end-of-tree stows failed: the arm stayed folded in the canopy and the next fruit often had 0/12 feasible poses. A real arm backs out the way it came in, so the direct move to park now falls back to retracing the approach paths executed since the arm left park (newest first, park tried after each), then the validated straight back-out; all motion and planning charged; basket unchanged. ENV_REVISION 6-R59 → 6-R61 (folder env6-R61). Pre-set: accepted if the re-run smoke has escape failures < 10% and stow failures < 5% | VALID (decision); acceptance: escape PASS (7.4%); stow check moved to V2 (not exercised in LL training) |
+| R61 | **[direct] [full knowledge] Escape back-out.** The first fruit-to-fruit pose-selector smoke (env6-R59, 2026-11-07, 300 steps + 3 trees) ran clean, but 23 of 88 moves to park after a failed attempt (26%) and 3 of 24 end-of-tree stows failed: the arm stayed folded in the canopy and the next fruit often had 0/12 feasible poses. A real arm backs out the way it came in, so the direct move to park now falls back to retracing the approach paths executed since the arm left park (newest first, park tried after each), then the validated straight back-out; all motion and planning charged; basket unchanged. ENV_REVISION 6-R59 → 6-R61 (folder env6-R61). Pre-set: accepted if the re-run smoke has escape failures < 10% and stow failures < 5% | VALID (decision); acceptance: escape PASS (7.4%); stow check moved to V2 (not exercised in LL training) |
 | R62 | **Code with obsolete results moved to `orange_rl/legacy/`.** 35 modules (first-environment and obstacle studies, NILES paper runners/envs, first full-tree and hierarchical drafts, env-v4/v5 analysis, old OMPL harness); nothing current imports them, and they refuse to run unless `ORANGE_RL_ALLOW_LEGACY=1`. Six standalone tools on the current environment stay; the planner benchmark now writes to the revision folder | VALID |
-| R63 | **[basket] L1 pose selector v4 trained.** 5,000 primitives in env-v6 (6-R61), one attempt, 0 tracebacks. Validation (trees 9000–9029, greedy, ρ frozen 158.0 fruit/h): **170.2 fruit/h** (95% CI 161.5–179.0), 84% of reachable fruit picked, 100 s per tree, pose success 75%. The model saved early (~step 700) and the final model score the same (170.1 vs 170.2), and the training curves are flat: whether pose choice adds anything: R64 (yes, +6.9% fruit/h through time) | VALID |
-| R64 | **[basket] The pose selector adds throughput, through time, not picks.** Paired over the 30 validation trees: 170.2 vs 159.3 fruit/h (+6.9%, CI +2.7 to +11.5%); picks equal (185 vs 188, 22 of 30 trees tie); time per tree 100.4 vs 111.6 s (−11.2 s, CI −17.7 to −4.7). It picks poses with shorter joint moves (median goal distance 5.55 vs 5.84 rad): less planning and approach time, and fewer plan failures (96% vs 92% plan success). Pre-set rule (CI above 0) → "the pose selector adds throughput" | VALID |
-| R65 | **[direct] L1 pose selector v4d trained; more training made it worse.** The model saved at the first check (step 500, 70% random actions) scores 189.6 fruit/h on the 30 validation trees, the end-of-training model 175.9 (paired +13.7, CI +2.6 to +28.5; picks 194 vs 187, 93 vs 98 s per tree). Selected = the early model (R58 rule). Whether it beats random or a heuristic: L1-RQ1 / L1-RQ1h. Escapes to park failed 10.4% (train + eval), end stow 7 of 300 trees | VALID / reading PROVISIONAL |
+| R63 | **[basket] [full knowledge] L1 pose selector v4 trained.** 5,000 primitives in env-v6 (6-R61), one attempt, 0 tracebacks. Validation (trees 9000–9029, greedy, ρ frozen 158.0 fruit/h): **170.2 fruit/h** (95% CI 161.5–179.0), 84% of reachable fruit picked, 100 s per tree, pose success 75%. The model saved early (~step 700) and the final model score the same (170.1 vs 170.2), and the training curves are flat: whether pose choice adds anything: R64 (yes, +6.9% fruit/h through time) | VALID |
+| R64 | **[basket] [full knowledge] The pose selector adds throughput, through time, not picks.** Paired over the 30 validation trees: 170.2 vs 159.3 fruit/h (+6.9%, CI +2.7 to +11.5%); picks equal (185 vs 188, 22 of 30 trees tie); time per tree 100.4 vs 111.6 s (−11.2 s, CI −17.7 to −4.7). It picks poses with shorter joint moves (median goal distance 5.55 vs 5.84 rad): less planning and approach time, and fewer plan failures (96% vs 92% plan success). Pre-set rule (CI above 0) → "the pose selector adds throughput" | VALID |
+| R65 | **[direct] [full knowledge] L1 pose selector v4d trained; more training made it worse.** The model saved at the first check (step 500, 70% random actions) scores 189.6 fruit/h on the 30 validation trees, the end-of-training model 175.9 (paired +13.7, CI +2.6 to +28.5; picks 194 vs 187, 93 vs 98 s per tree). Selected = the early model (R58 rule). Whether it beats random or a heuristic: L1-RQ1 / L1-RQ1h. Escapes to park failed 10.4% (train + eval), end stow 7 of 300 trees | VALID / reading PROVISIONAL |
+| R66 | **[direct] [full knowledge] The fruit-to-fruit pose selector does not beat a random legal pose.** 189.6 vs 183.9 fruit/h, +5.7 (CI −1.4 to +13.4); pre-set rule not met; the R65 training-degrades question is closed | VALID |
+| R67 | **[basket] + [direct] [full knowledge] A simple pose heuristic captures the selector's gain.** Basket: shortest joint move and fixed preference recover +8.8 of the selector's +10.9 over random; selector − heuristic +2.2 (n.s.). Direct: no pose rule separates from random; selector − shortest +4.2 (n.s.) | VALID |
+| R68 | **[basket] [full knowledge] The pose result holds under the lam1.0 order.** Selector − random +8.2 (+1.4 to +15.2); selector ties shortest (−0.1) | VALID |
+| R69 | **[basket] [full knowledge] Under basket, fruit order does not change throughput.** Every rule, random included, within 4 fruit/h of nearest-first (177.9) at every τ; keystone lower through stuck-arm trees | VALID |
+| R70 | **[direct] [full knowledge] Under fruit to fruit, order matters, and the cycle is the largest effect.** Random −18.7 vs nearest; lam1.0 best (223.9, +11.6, n.s. at τ 30 s). Fruit to fruit beats basket by +34 (nearest) to +41 fruit/h (best rule vs best rule, +23%), through time per tree, not picks | VALID |
 
 **Rule from now on:** every entry states its measurement date, environment version, result folder and code commit. Each evaluation writes to its own folder (`experiment_results/eval_v<N>[_perception|_smoke]/`), never over an older one.
 
@@ -171,7 +187,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 ---
 
-## R1. Pose selection: learned selector against random feasible pose (RQ1)
+## R1. [full knowledge] Pose selection: learned selector against random feasible pose (RQ1)
 
 **Status: VALID, one training seed.** Ground-truth scene only.
 
@@ -201,7 +217,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 - **Code.** Build of commit 08d8573 (2026-10-11).
 - **Caveats.** One training seed. The two runs used their own census draws (see R8); totals are equal at 194.
 
-## R2. Final low-level model against best model
+## R2. [full knowledge] Final low-level model against best model
 
 **Status: VALID, one training seed.**
 
@@ -223,7 +239,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 - **Sources.** `results_lowlevel_baselines.json`, row 4; `results_lowlevel_v3.json`.
 - **Code.** Build of commit 08d8573.
 
-## R3. Low-level training curve (v3 seed 0, 5,000 steps)
+## R3. [full knowledge] Low-level training curve (v3 seed 0, 5,000 steps)
 
 **Status: VALID, one seed.**
 
@@ -243,7 +259,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 - **Conclusion.** Speed did not change as the policy went from 68% to 5% random actions. Plan success shows transient dips (4 of 35 points below 0.9 by step 2,200), cause not identified.
 - **Source.** `tb_lowlevel_v3/lambda0.0_seed0_1`.
 
-## R4. IK goal distance against plan success (before the nearest-posture fix)
+## R4. [full knowledge] IK goal distance against plan success (before the nearest-posture fix)
 
 **Status: PROVISIONAL.** Measured before the planning-scene purge; 15 trees.
 
@@ -258,7 +274,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 - **Source.** `results_lowlevel_baselines.json`, row 1.
 - **Code.** Build of 278fdd4.
 
-## R5. Nearest-posture IK goal: before and after
+## R5. [full knowledge] Nearest-posture IK goal: before and after
 
 **Status: PROVISIONAL.** Same 15 trees, random feasible pose.
 - Both runs predate the planning-scene purge.
@@ -277,7 +293,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 - **Code.** Builds of 278fdd4 and 55ba73a.
 - **To make VALID.** Rerun the single-call condition on the current code (a flag to disable the sampling), 30 trees.
 
-## R6. Cycle-time breakdown
+## R6. [full knowledge] Cycle-time breakdown
 
 **Status: PROVISIONAL.** Estimated from row 1 of `results_lowlevel_baselines.json` (pre-fix, 15 trees).
 - Per pick, about 29 s is carry, grasp and skips; the approach (planning plus motion at real speed) is about 13–18 s.
@@ -314,21 +330,21 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 - Cause: IK random restarts in the census.
 - From 2026-10-12 the evaluations store and reuse the per-pose IK answers (`census_cache_eval.json`).
 
-## R9. Effect of stale collision objects in MoveIt (bug, diagnostic)
+## R9. [full knowledge] Effect of stale collision objects in MoveIt (bug, diagnostic)
 
 **Status: VALID as a diagnostic, not a performance claim.**
 - First v3 start, before the purge: plan success 1.00, 0.97, 1.00, then 0.74 and 0.63 by step 300, with failures at near IK goals. MoveIt held 4 fruit objects absent from Gazebo.
 - After the fix: mean 0.95–0.99 over 5,000 steps, scenes identical at every check.
 - **Sources.** TensorBoard of the aborted run (removed); `CHANGELOG_2026-10-11.md`, Addendum 2.
 
-## R10. Quickest-first and easiest-first are different rules
+## R10. [full knowledge] Quickest-first and easiest-first are different rules
 
 **Status: VALID (geometry only).** 289 sampled trees with at least 3 selectable fruit, no IK.
 - Same first pick on 44% of trees; the first three picks overlap by 63%.
 - Rank correlation between "near the basket" and "many free approaches": median +0.31 (interquartile range −0.14 to +0.60).
 - First pick under quickest: 0.40 m from the basket, 6.3 free approaches. Under easiest: 0.52 m, 8.2 free approaches.
 
-## R11. Planner, collision resolution and gripper roll (planner benchmark)
+## R11. [full knowledge] Planner, collision resolution and gripper roll (planner benchmark)
 
 **Status: PROVISIONAL.** 15 trees, plan-only benchmark, measured 2026-10-05/06 before the IK, deposit and planning-scene fixes. Use as methodology; rerun before quoting numbers.
 - Gripper roll: world frame with fingers horizontal 77% plan success, against 69% for the minimal-rotation roll; trunk-side approaches 76% against 52%.
@@ -336,7 +352,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 - Collision-check resolution 0.001: colliding paths on recheck fell from 12–25% to about 0–1%.
 - **Source.** `CHANGELOG_2026-10-05.md`, addenda 4–6.
 
-## R12. How often fruit block fruit (the sequencing opportunity under full knowledge)
+## R12. [full knowledge] How often fruit block fruit (the sequencing opportunity under full knowledge)
 
 **Status: VALID (geometry only).** 300 sampled trees, 1,923 usable fruit (6.4 per tree), no IK.
 - **Fully blocked by other fruit at the start** (every wood-clear approach has a fruit in it): 142 fruit, or 7.4%; 0.47 per tree; 63% of trees have none.
@@ -344,7 +360,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 - **Consistent with the high-level smoke run** (3 trees): 0.33 picks per tree of a fruit that had been fruit-blocked, identical for every rule.
 - **Reading.** With full knowledge, picking order can only "unblock" about half a fruit per tree. Most of the effect of order is on which approaches are available, and R1 shows pose choice has little effect on time. Expect small differences between fruit-order rules. To be confirmed by the 30-tree rule comparison.
 
-## R13. Remaining plan failures are instant rejections, not timeouts
+## R13. [full knowledge] Remaining plan failures are instant rejections, not timeouts
 
 **Status: VALID as an observation; the cause is OPEN.**
 - Across the three 30-tree low-level evaluations (605 planned approaches, 38 failed plans), 33 failures returned in under 1 s (median about 0.2 s) and 5 took 1–5 s.
@@ -355,7 +371,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 **Layout rejection rate (adds to R7).** In the v3 run, 35% of generated layouts were rejected (187 of 533): 131 no fruit within 0.85 m, 39 home-pose collision, 17 deposit pose blocked. That is 0.54 rejected layouts per accepted tree. Eight rejections in a row (the flat-cluster fallback) has probability about 1 in 4,400 if independent; none occurred in 346 trees. The tree distribution is therefore a rejection-sampled one; state the three conditions in the thesis.
 
-## R14. Fruit-order rules with full knowledge (RQ2 baselines) and the time budget
+## R14. [full knowledge] Fruit-order rules with full knowledge (RQ2 baselines) and the time budget
 
 **Status: VALID, one run per rule.** Ground-truth scene; low level v3 seed 0 (best model) under every rule.
 
@@ -393,7 +409,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 - **Figure.** `docs/fig_rule_comparison.pdf` (script `docs/make_rule_comparison_figure.py`).
 - **Code.** Build of 2026-10-12 (commit a51a802 or later).
 
-## R15. Global-camera placement study (no foliage)
+## R15. [camera set-up, geometry] Global-camera placement study (no foliage)
 
 **Status: PROVISIONAL.** Geometry only; no foliage; field of view assumed 55 x 42.6 deg (D435i colour at 640x480, fx ~ 615 px; read the real intrinsics); "reachable" is the geometric proxy.
 
@@ -428,7 +444,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
   - The user has ruled out an overhead mount.
 - **Script.** `offline_checks/camera_placement_study.py`. Proposal: `docs/FOLIAGE_PROPOSAL.md`.
 
-## R16. Visibility with the botanical foliage model (`orange_rl/vision_model.py`)
+## R16. [camera set-up, geometry] Visibility with the botanical foliage model (`orange_rl/vision_model.py`)
 
 **Status: PROVISIONAL.** Geometry only. Leaf size and count are from published sweet-orange figures; shoot geometry, the detection curve and the field of view are placeholders until the user's tree, detector and camera are measured.
 
@@ -448,7 +464,7 @@ Share of reachable fruit, in %: seen / partly visible / hidden / out of view; th
 - **Reading.** The low left-side mount loses far less to leaves than the higher ones (shoots and leaves grow outward and upward from the branches; the fruit hang below). At the default density about 30% of reachable fruit are not detected at the start.
 - **Scripts.** `orange_rl/vision_model.py`, `offline_checks/check_vision_model.py` (30 checks), `offline_checks/camera_placement_study.py`.
 
-## R17. Learned sequencer, seed 0, against the rules (RQ2, full knowledge)
+## R17. [full knowledge] Learned sequencer, seed 0, against the rules (RQ2, full knowledge)
 
 **Status: PROVISIONAL (2026-10-18): session confound, see R20. The rules, this model and R19 were evaluated in sessions with different rates of a simulator artefact. Re-evaluate everything in one fixed set-up before quoting.** Ground-truth scene; low level v3 seed 0 (best model) underneath.
 
@@ -500,7 +516,7 @@ Share of reachable fruit, in %: seen / partly visible / hidden / out of view; th
 - All seven rules cleared 100% of reachable fruit with unlimited time.
 - Clearance within the calibrated 158 s ranged 58–81% across rules; on 14 fruit this is not interpretable.
 
-## R49. Arm occlusion with the CORRECTED arm model: the parked arm hides 11–16% of the camera's visible fruit (geometry, 2026-11-04; re-run 2026-11-05 after R50)
+## R49. [camera set-up, geometry] Arm occlusion with the CORRECTED arm model: the parked arm hides 11–16% of the camera's visible fruit (geometry, 2026-11-04; re-run 2026-11-05 after R50)
 
 **Status: PROVISIONAL (geometry; arm modelled as capsules on the URDF centre-line).** Cause: review item (b), fixed today: `vision_model.ur5e_skeleton` now follows the real UR5e tubes (checked against the URDF forward kinematics, `offline_checks/check_arm_skeleton.py`, max error 2e-10 m). The old line through the DH origins put the upper arm 13.8 cm off, on the robot's centre line. Same method as R45 (`offline_checks/arm_view_occlusion_direct.py`; 40 sampled trees for the park breakdown, env-v6 fruit radius 0.0325 m).
 
@@ -519,7 +535,7 @@ At park, the blocking is the **upper-arm tube** alone (18.1% by itself; elbow kn
 
 **Consequences.** (1) Every basket + perception look is taken with the arm at park, so all perception results so far (R33–R37, demos v8p, the camera-mount study R31/R32 with "arm occlusion 1–2 points") understated arm occlusion by roughly 11–16% of visible fruit. They are env-v5 results and are superseded by env-v6 anyway; the env-v6 perception runs will use the corrected arm. (2) The final look from park (R45, fix a) still helps under direct, but less than R45 said: 24% → 16% hidden (re-run; first run 25% → 20%), not 19% → 0%. (3) The camera mount (R32) was chosen with the wrong arm; it should be re-checked with the corrected arm at park before the env-v6 perception baselines, and on the real rig (arm at the deposit pose, look at the live image). Options if the re-check is bad: move the camera (it is movable), or change the park/deposit pose so the upper arm leaves the camera–canopy sight lines. Decision for the user.
 
-## R48. [basket] + [direct] Orchard throughput (fruit per hour) and the throughput-optimal dwell per tree (offline, 2026-11-04)
+## R48. [basket] + [direct] [full knowledge] Orchard throughput (fruit per hour) and the throughput-optimal dwell per tree (offline, 2026-11-04)
 
 **Status: VALID as an analysis of env-v5 records; numbers use the env-v5 time model (arm at 10% speed), so they are illustrative for env-v6 (60%).** Question (user, 2026-11-04): what should the primary efficiency metric be for a throughput thesis? Metric: fruit per hour over an orchard = picks / (time on the tree + τ), τ = travel time to the next tree (a modelling parameter; the lab rig has no platform). Leaving rule: leave at a common dwell cap T or when nothing is selectable, T* = the cap that maximises fruit per hour; also "stay until nothing is selectable" and the oracle "leave at the last pick". Rules ran with no time limit, so this is exact from logged pick times (all fruit picked). Paired bootstrap over the 30 validation trees, 1,000 resamples (T* re-chosen per resample). Inline script, 2026-11-04 (to move into `offline_checks/` with the env-v6 analysis).
 
@@ -534,7 +550,7 @@ Leaving rule, [direct] nearest at τ = 30 s: best cap 112.6 /h; stay until nothi
 
 **Reading.** (1) The throughput-optimal dwell is long: at T* about 94% of reachable fruit are picked in both conditions. The pick rate stays roughly constant until a tree is nearly cleared, so (marginal value theorem) leaving early does not pay; the 80%-point budgets (243 s / 161 s) model a robot that leaves trees earlier than throughput would. "Time first" and "high clearance" do not conflict on these trees. (2) The leaving decision only matters under direct, where failed retries after the last pick (R47) cost about 7% (oracle 120 vs 105 /h); under basket there is nothing to gain. (3) Fruit to fruit beats the basket at every τ, by 19–42 fruit per hour (the gap shrinks as travel between trees grows); this depends on the carry time, i.e. on the arm speed (env-v6 re-measures it). (4) lam1.0 vs nearest-first under direct: +3 to +9 /h, intervals include 0, consistent with R43. (5) T* is chosen on the same trees it is scored on (optimistic): for the final tables, choose T* (or the leaving rule) on the validation trees and score on the test trees.
 
-## R47. [basket] + [direct] Time discount: rule ranking vs the discount strength, and time spent after the last pick (offline, 2026-11-04)
+## R47. [basket] + [direct] [full knowledge] + [camera] Time discount: rule ranking vs the discount strength, and time spent after the last pick (offline, 2026-11-04)
 
 **Status: VALID (offline re-analysis of R28 / R34 / R40 records; rules only, which do not read the discount, so re-scoring is exact).** Question (user, 2026-11-04): is the framework handling time discounting correctly for the task? Script: scratchpad (inline, 2026-11-04); same pairing and 20,000 resamples as R43.
 
@@ -560,7 +576,7 @@ The ranking does not depend on the discount strength: lam1.0 ties nearest-first 
 
 **Reading.** On most trees nothing happens after the last pick, but under direct a minority of trees spend minutes on failed attempts after it (stuck in-canopy postures, retries up to the caps), 14–19% of all time. A time-discounted objective gives no incentive to cut this (no future pick to delay), and the within-budget metric does not see it either; a throughput (fruit per hour, orchard) objective would. Report it as a cost of the topology and as a limitation of the discounted objective; candidate remedy = average-reward formulation with a "move on" decision (not implemented).
 
-## R70. [direct] V2: the eight fruit-to-fruit rules in env-v6; fruit order matters here (random clearly worse), lam1.0 leads but not significantly at τ 30 s; fruit to fruit beats basket by about 20% on the same trees (2026-11-13)
+## R70. [direct] [full knowledge] V2: the eight fruit-to-fruit rules in env-v6; fruit order matters here (random clearly worse), lam1.0 leads but not significantly at τ 30 s; fruit to fruit beats basket by about 20% on the same trees (2026-11-13)
 
 **Status: VALID** on the validation trees (method choice and trainer settings). Final numbers on the test trees later (queue #21).
 
@@ -630,7 +646,7 @@ No V1 or V2 rule episode would have hit the caps (longest 195 s basket, 201 s di
 3. **Cycle design is the largest effect so far.** Fruit to fruit gives +34 fruit/h (+19%) for nearest-first and +41 (+23%) best rule vs best rule, on the same trees. The source is time per tree (−17 to −25 s), not picks (within ±6). This is the thesis's primary comparison (cycle throughput), measured system vs system with each condition's own low level, under full knowledge.
 4. **Escape failures (31%) are concentrated on three trees where the arm gets stuck in the canopy.** They are a cost of the fruit-to-fruit condition; the stow rule passes narrowly.
 
-## R69. [basket] V1: the seven sequencing rules in env-v6; no rule beats nearest-first, random included (2026-11-12)
+## R69. [basket] [full knowledge] V1: the seven sequencing rules in env-v6; no rule beats nearest-first, random included (2026-11-12)
 
 **Status: VALID** on the validation trees (method choice and trainer settings). Final numbers on the test trees later (queue #21).
 
@@ -662,7 +678,7 @@ Clearance within the calibrated budget (secondary; budget 108 s = the best heuri
 
 **Reading.** (1) Under the basket cycle with full knowledge, fruit order does not change throughput: every rule, random included, is within 4 fruit/h of nearest-first at every τ, and only keystone is lower, through stuck-arm trees. This repeats env-v5 (R40: no rule beat nearest under basket) and basket + perception (R34: all tied, random included). The order effect is a property of the fruit-to-fruit cycle (R40: lam1.0 +8.3 points), not of the knowledge level; fruit to fruit + camera is still untested (V3). (2) For the learned sequencer under basket (V6/V7) this leaves no measurable headroom over the rules on 30 trees; a tie is the expected result, and the comparison that can show learning is fruit to fruit (V2 → V6d). (3) Leaving early does not pay under basket (cap_nominal ≈ until done for every rule; no_fresh not above 0).
 
-## R68. [basket] L1-RQ1o: the pose result under the lam1.0 fruit order (2026-11-11)
+## R68. [basket] [full knowledge] L1-RQ1o: the pose result under the lam1.0 fruit order (2026-11-11)
 
 **Status: VALID** on the validation trees (method choice). One training seed; test trees later (queue #21).
 
@@ -687,7 +703,7 @@ Clearance within the calibrated budget (secondary; budget 108 s = the best heuri
 
 **Reading.** The pose result does not depend on the fruit order: the selector, trained only under nearest-first, keeps its time gain over random under lam1.0 and is matched by shortest joint move. The order effect itself is not significant for any pose rule here; the sequencer-level order question is V1, not this run.
 
-## R67. [basket] [direct] L1-RQ1h: the pose selectors against two pose heuristics (2026-11-11)
+## R67. [basket] [direct] [full knowledge] L1-RQ1h: the pose selectors against two pose heuristics (2026-11-11)
 
 **Status: VALID** on the validation trees (method choice). One training seed per condition; test trees later (queue #21).
 
@@ -715,7 +731,7 @@ Clearance within the calibrated budget (secondary; budget 108 s = the best heuri
 
 **Reading.** (1) Basket: a one-line rule recovers about 80% of the selector's gain over random (+8.8 of +10.9 fruit/h); the remaining +2.2 is not distinguishable from 0. The selector is still the fastest (5–7 s less per tree) but picks slightly fewer fruit (185 vs 190–192; 2/21/7 and 1/23/6 per-tree W/T/L in picks), so it trades a few picks for time. (2) Direct: no pose rule separates from random except that fixed preference is worst; the arm starts inside the canopy next to the next fruit, joint moves are short whichever legal pose is taken (random's median 4.91 rad vs 5.84 under basket), so there is little time to win. Shortest joint move cuts the distance to 4.10 rad but plans fail more often (89% vs 92%), which cancels the gain. (3) For the thesis: under full knowledge the learned pose selector ≈ shortest joint move in both cycles. Its remaining value to the hierarchy is the per-fruit forecast the sequencer reads (R53), which a heuristic does not provide, and the open question whether pose learning pays under the camera (L1p, queue #13b). (4) The ◆ L1-RQ1h gate sends V1h / V2h (queue #10, the whole system with the shortest-move rule) into the queue.
 
-## R66. [direct] L1-RQ1: the v4d pose selector against a random legal pose (2026-11-11)
+## R66. [direct] [full knowledge] L1-RQ1: the v4d pose selector against a random legal pose (2026-11-11)
 
 **Status: VALID** on the validation trees. One training seed.
 
@@ -734,7 +750,7 @@ Clearance within the calibrated budget (secondary; budget 108 s = the best heuri
 
 **Consequence for R65.** The proposed ◆ gate (why did 4,500 more primitives lose 13.7 fruit/h?) said: if the early model does not beat random and the heuristics, the question is moot. It does not → **closed, no retraining run**. Reported as: under fruit to fruit the pose selector did not improve with training, and its best (barely trained) model is not distinguishable from a random legal pose.
 
-## R65. [direct] L1: the v4d pose selector trained in env-v6; the early model beats the final one (2026-11-10)
+## R65. [direct] [full knowledge] L1: the v4d pose selector trained in env-v6; the early model beats the final one (2026-11-10)
 
 **Status: VALID** for the model and its validation numbers. **Reading settled by R66 / R67 (2026-11-11):** the selected model does not beat a random legal pose (+5.7, CI −1.4 to +13.4) or shortest joint move (+4.2, CI −5.3 to +14.6); the training-degrades gate is closed as moot.
 
@@ -758,7 +774,7 @@ Clearance within the calibrated budget (secondary; budget 108 s = the best heuri
 
 **Reading (provisional).** (1) Under fruit to fruit, more training of the pose selector did not help and probably hurt: 4,500 further primitives lost 13.7 fruit/h. Candidate reasons, NOT tested: ρ drifting upwards during training (160 → 186 fruit/h, so the time cost the selector learns against keeps changing), and in-canopy starts making the value of a pose depend on where the previous pick left the arm. Under basket (R63) the early and final models tied. (2) The selected model is barely trained; whether it beats a random legal pose (as under basket, R64) or a heuristic is the next run. If it does not, the reading is "the mask does the work, learning adds nothing measurable" under fruit to fruit (pre-set rule, L1-RQ1). (3) Not a basket–direct comparison: both selectors use nearest-first targets on the same trees, but the cycle comparison is V1 vs V2 with the rules.
 
-## R64. [basket] L1-RQ1: the v4 pose selector against a random legal pose (2026-11-10)
+## R64. [basket] [full knowledge] L1-RQ1: the v4 pose selector against a random legal pose (2026-11-10)
 
 **Status: VALID** on the validation trees (method choice). The thesis number is re-measured on the 90 test trees (`--test`) once the low level is frozen. One training seed. **Qualified by R67:** a shortest-joint-move rule gets +8.8 of this +10.9; selector − shortest +2.2 (CI −2.2 to +6.6).
 
@@ -784,7 +800,7 @@ Clearance within the calibrated budget (secondary; budget 108 s = the best heuri
 
 **Reading.** Under full knowledge, the pose selector does not pick more fruit than a random legal pose; the mask decides WHICH fruit can be picked (R63: every successful plan became a pick). The selector learned to pick the same fruit FASTER: shorter joint moves, so less planning, shorter approaches and fewer failed plans, about 7% more fruit per hour. This answers the examiner question "does the low level learn anything beyond the mask?": yes, time, and only time, in this condition. That R63's early model (≈ step 700) scores the same as the final one says this is learned early. Caveats: one seed; validation trees (also used to choose best vs final, which scored the same, so the selection bias is negligible); the simulator has no pose-dependent grasp outcome (R63), so a real-robot gain in picks is not tested here.
 
-## R63. [basket] L1: the v4 pose selector trained in env-v6 (2026-11-09)
+## R63. [basket] [full knowledge] L1: the v4 pose selector trained in env-v6 (2026-11-09)
 
 **Status: VALID** (the model and its validation numbers). Absolute fruit/h from this (pose-level) evaluator is ≈ 4% below the hierarchical evaluator's for the same policy (forced drops charged 0.5 s each, R69); quote system fruit/h from the hierarchical evaluator. Its value against random pose choice: **R64** (+6.9% fruit/h, through time, not picks). The "weak evidence of learning" reading below is superseded by R64.
 
@@ -852,7 +868,7 @@ Their imports of one another now read `orange_rl.legacy.*`.
 
 The 35 stale copies were removed from `install/` after the rebuild.
 
-## R61. [direct] Escape back-out: leave the canopy the way the arm came in (2026-11-07)
+## R61. [direct] [full knowledge] Escape back-out: leave the canopy the way the arm came in (2026-11-07)
 
 **Evidence.** `smoke_ll4d` (env6-R59, `run_fulltree_diagnostic.py --direct --smoke`, 16:58–17:26, attempt 1, 0 tracebacks): env counters over 24 trees: escape_ok 65, **escape_failed 23** (26%), **end_stow_failed 3** (12.5% of trees), exec_start_rejected 17 (retry gave up 4), census_deadlock_fruit 4. After each failed escape the arm stayed where it was; the IK masks of the next fruit were mostly 0/12 feasible, so failures cascaded (runs of escapes failing within seconds). Same property as env-v5 R40 (86/172 escapes failed), then reported as a property of the condition.
 
@@ -1284,7 +1300,7 @@ This was ROBUSTNESS_PLAN O13/E11's feature, and it is now part of the MAIN env-v
 4. The expected gain is modest: in env-v5 the order headroom was a tie, and the leave headroom was about 7%, under [direct] only (R48). The point is that the learner now optimises the thesis metric, so a tie becomes a clean result rather than a mismatch.
 5. With demonstrations that never leave, the DQfD-anchored recipe would hold "never leave" through its margin loss. The free-fine-tuning recipe (v8if/v8ifd) uses them only to initialise.
 
-## R50. First env-v6 basket rules run invalid: mutually blocking fruit pairs (2026-11-05)
+## R50. [full knowledge] First env-v6 basket rules run invalid: mutually blocking fruit pairs (2026-11-05)
 
 **Symptom.** `rules_v6` (V1; 2026-11-04 18:53 → 11-05 00:26, one GazeboLinkLost restart at 22:21, resumed): nearest-first cleared **75.6%** of reachable fruit with NO time limit (env-v5 96.0%); every rule 73.7–75.6%. Per tree, e.g. 9000: 7 reachable, 3 picked in 3 options without a single failure, then the mask was empty. The option logs show every remaining reachable fruit with `free_frac` 0, exactly 1 blocker and `n_unlocks` 1: pairs that block each other.
 
@@ -1319,7 +1335,7 @@ Smaller fruit pass the spacing and wood gates more often, so trees carry about 9
 
 **Status of earlier results.** R1–R45 remain VALID as the 80 mm (env-v5 and earlier) record. They are not compared with env-v6 numbers; each thesis comparison is made within one version.
 
-## R45. [direct] Arm occlusion of the global camera after a fruit-to-fruit pick, and how to clear it (geometry, 2026-11-04)
+## R45. [direct] [camera set-up, geometry] Arm occlusion of the global camera after a fruit-to-fruit pick, and how to clear it (geometry, 2026-11-04)
 
 **SUPERSEDED in its numbers by R49 (same day): measured with the old arm skeleton (upper arm 13.8 cm off). With the corrected arm, park itself hides 11–16% (R49 re-run after R50), so the gain of the final look from park is 24% → 16%, not 19% → 0%. The ordering (in canopy > retrace > park) still holds.**
 
@@ -1334,7 +1350,7 @@ Smaller fruit pass the spacing and wood gates more often, so trees carry about 9
 
 **Reading.** (1) Under direct, the arm in the canopy hides about a fifth of the fruit the camera could see (camera-study figure "1–2 points" was for the parked arm). (2) Retracing does not clear the view: 97% of direct approaches start at the previous fruit, inside the canopy, so even a full retrace leaves 14% hidden. (3) The view clears only on the way to park (≤ 2% from three quarters of the way). → Supports taking the final look before an episode ends from park, not from a retrace (decision pending with the user). (4) Looks taken during a direct + perception episode (after each pick) are partly blocked by the arm; that is a real cost of the topology and stays.
 
-## R44. Per-fruit planner choice and planner repeatability (offline, 2026-11-04)
+## R44. [full knowledge] Per-fruit planner choice and planner repeatability (offline, 2026-11-04)
 
 Question (user, 2026-11-04): could the planner be chosen per fruit, e.g. RRTConnect for one orange and EST for another? Data: the 15-tree benchmark of 2026-10-05 (`planner_benchmark_20261005_1643_direct.csv`; 142 approach problems from the deposit pose, RRTConnect and EST, 2 repeats each, 4 s, env-v1 geometry), plus the two 22-problem runs with BKPIECE / EST / RRTConnect / RRT*.
 
@@ -1349,7 +1365,7 @@ RRTConnect repeatability (142 problems): the two repeats agree on success in 141
 
 **Reading.** (1) The outcome is set by the problem, not the planner: a per-fruit planner portfolio could add at most about 1 point and is not worth building. (2) On a FIXED problem the planner is nearly deterministic in success and mostly in time, so the large execution noise between runs of the same rule (per-tree SD ≈ 18 points under fruit to fruit, R40) is not planner randomness on a given problem. Its likely sources are the problem itself changing between runs (IK goal choice, the arm's start posture after previous moves, Gazebo settling), small time differences moved across the budget threshold (R42, R43). Caveats: env-v1 geometry, starts from the deposit pose only (fruit-to-fruit starts inside the canopy are untested; ROBUSTNESS_PLAN E10), 2 repeats.
 
-## R43. [direct] + [basket] Budget sensitivity: the lam1.0 advantage is specific to the 161 s threshold (offline, 2026-11-04)
+## R43. [direct] + [basket] [full knowledge] Budget sensitivity: the lam1.0 advantage is specific to the 161 s threshold (offline, 2026-11-04)
 
 **Status: VALID (offline re-analysis of R28/R30/R39/R40/R41 records; no new runs).** It qualifies R40 finding 2 and the "−7.2 vs lam1.0" in R41; it does not change any number in them. Script: `offline_checks/budget_sensitivity.py`. Source: `eval_v5_direct/eval_baselines_partial_v5_direct.json`, `eval_v5/eval_baselines_partial_v5.json` (logged completion times of reachable picks). Paired by tree, 30 validation trees, 20,000 resamples. Code at commit 7085645 (analysis only).
 
@@ -1370,7 +1386,7 @@ RRTConnect repeatability (142 problems): the two repeats agree on success in 141
 
 **Reading.** (1) The direct-condition lam1.0 effect peaks at the calibrated budget and is significant against nearest-first's replicate only at 120 s; without a threshold it is +1.6 and tied. With R42 (the same gap in training-objective units equals the replicate gap), the claim "lam1.0 beats nearest-first under direct" is NOT supported as a general result; at most "at budgets near 120–160 s, one run". (2) Likewise "learned is 7.2 points below lam1.0" holds at 161 s only; threshold-free it is a tie. (3) The robust findings are unchanged: random is worse than nearest-first in both conditions, and the basket ties hold with or without a threshold. (4) For the test trees: pre-register the AUC (or the full curve) as a co-primary metric next to clearance at the budget, and repeat nearest-first (two runs) so a replicate gap is available.
 
-## R42. Training objective vs evaluation metric: alignment and signal size (offline, 2026-11-04)
+## R42. [full knowledge] Training objective vs evaluation metric: alignment and signal size (offline, 2026-11-04)
 
 Question (user, 2026-11-04): is the break-even of learned and rule-based ordering a symptom of the reward or the approach? Check: score every evaluated arm with the TRAINING objective, the time-discounted pick count sum_k 10 * 0.95^(t_k / 10 s) over the logged completion times of reachable picks, and compare with the evaluation metric. Same 30 trees, paired, 20,000 resamples. Script: scratchpad `objective_check.py`.
 
@@ -1387,7 +1403,7 @@ Question (user, 2026-11-04): is the break-even of learned and rule-based orderin
 
 **Reading.** (1) The reward is aligned with the metric: arms the metric ranks higher, the objective ranks higher. (2) The headroom the learner would have to discover is about 1.5 discounted picks per tree (≈ 0.25 per decision, against a pick reward of 10), no larger than the difference between two runs of the same rule. A Q-network trained on ~3,000 decisions cannot resolve that, and its flat Q values (top-2 gap ≈ 1) are a correct description of the landscape, not a failure to learn. (3) The +8.3 clearance gap of lam1.0 comes from small time savings that move picks across the 161 s threshold; the metric amplifies what the objective sees as noise-sized. Not checked: Q calibration against realised returns (the trainer deletes its replay memory when a seed finishes).
 
-## R41. [direct] Learned sequencer v8ifd vs the fruit-to-fruit rules (D3 + D4)
+## R41. [direct] [full knowledge] Learned sequencer v8ifd vs the fruit-to-fruit rules (D3 + D4)
 
 **Training (D3), 2026-11-02 16:25 → 2026-11-03 15:25.** `--direct --imitation --free-finetune`, demos `demos_nearest_v8d.npz` (865). **Recipe deviation:** the command lacked `--seeds 0 --steps 2500` (v8if had both), so it trained the defaults: **3,000 decisions per seed** (v8if: 2,500; exploration therefore decays over 900 decisions instead of 750) and continued into seed 1. User decision: finish seed 1, skip seed 2 (stopped at 15:25 when seed 2 was announced; no seed-2 files).
 - Seed 0: 39,433 s, attempt 1, no restarts; pretraining agreement 0.28 → 0.997; best-by-training-reward = snapshot 1,250 (same step as v8if); training reward 42–49 per tree throughout.
@@ -1417,7 +1433,7 @@ Rules (R40, same file): nearest 80.4, quickest 85.5, easiest 79.6, lam0.5 84.6, 
 
 **Reading:** under fruit to fruit the order matters (lam1.0 +8.3, R40), but the learned sequencer does not find that headroom: it ties nearest-first and stays 6–8 points below lam1.0 in every saved model. Caveats: one seed evaluated (seed 1 trained, not yet evaluated); 30 trees with execution noise about 2× basket; lam1.0 was chosen as the best rule after D1, which flatters it; the test trees (9100–9189) are needed before quoting the lam1.0 gap as a population effect.
 
-## R40. [direct] Fruit-to-fruit rules on the validation trees (D1) and the basket comparison
+## R40. [direct] [full knowledge] Fruit-to-fruit rules on the validation trees (D1) and the basket comparison
 
 **Status: VALID, one run per rule. Condition: [direct]** (docs/FRUIT_TO_FRUIT_PLAN.md). Run `rules_v5d`, 2026-11-01 15:42 → 21:20 (one attempt, 0 tracebacks). Command: `run_hier_eval_only.py --direct`. Validation trees 9000–9029, env-v5, full knowledge, low level v3 frozen; META `topology: direct`. Same trees and the same reachable fruit as basket R28 (census shared; 195 reachable fruit; seeds and per-tree counts checked identical). Paired, 95% bootstrap over trees (20,000).
 
@@ -1446,7 +1462,7 @@ Rules (R40, same file): nearest 80.4, quickest 85.5, easiest 79.6, lam0.5 84.6, 
 - **Implications for D2–D4.** (1) The learned direct sequencer must be compared with pooled nearest-first AND with lam1.0 (the new strongest rule). (2) With per-tree replicate SD 17.7, 30 trees resolve only differences of about 6–7 points; the final direct claims need the 90 test trees (and ideally a second nearest-first run on them). (3) Demonstrations stay nearest-first (plan §4, consistent with basket); free fine-tuning (R39 decision).
 - Sources: `experiment_results/eval_v5_direct/` (eval_baselines_partial_v5_direct.json, eval_curves_v5_direct.json, health_*), `supervise/rules_v5d/`; basket from `eval_v5/` (R28). The analysis script logic: per-tree clearance from `reach_times` at T, paired bootstrap; two-sided bootstrap p with Holm over the 7 rules.
 
-## R39. Anchor test: v8if, imitation start without the margin in fine-tuning (training + offline)
+## R39. [full knowledge] Anchor test: v8if, imitation start without the margin in fine-tuning (training + offline)
 
 **Status: VALID, one seed (training, offline diagnostic and validation-tree evaluation).** Run `train_v8if_s0`, 2026-10-31 18:29 → 2026-11-01 05:09 (302.7 min of training, 2 attempts: one GazeboLinkLost at 00:05, resumed from the 1,250 checkpoint as designed). Command: `run_hier_experiments.py --imitation --free-finetune --seeds 0 --steps 2500`. Same pretraining as v8i (841 nearest-first demos, 6,000 DQfD steps, agreement 0.25 → 0.99); then plain `SequencerDDQN` (Double DQN + SMDP, no margin term), demos kept in replay as ordinary transitions. Everything else as v8i (R30).
 
@@ -1504,7 +1520,7 @@ Rules (R40, same file): nearest 80.4, quickest 85.5, easiest 79.6, lam0.5 84.6, 
 - Note: two power cuts left NUL bytes in `eval_v5/health_per_tree.csv` (health log only); read it with NULs stripped and the last row per (arm, tree). The score file `eval_baselines_partial_v5.json` is intact.
 - Sources: `experiment_results/hier_v8if_*`, `tb_hier_v8if/`, `supervise/train_v8if_s0/`; offline script logic as R38 (`imitation.agreement` + top-2 gap).
 
-## R38. Why the learned sequencers tie with nearest-first (offline diagnostic)
+## R38. [full knowledge] + [camera] Why the learned sequencers tie with nearest-first (offline diagnostic)
 
 **Status: VALID (diagnostic, no simulator).** Saved models evaluated with their masked argmax on the states of the nearest-first demonstrations (`demos_nearest_v8.npz` 841 states for full knowledge; `demos_nearest_v8p.npz` 706 for perception; 80–87% of the states have more than one legal target).
 
@@ -1527,7 +1543,7 @@ Rules (R40, same file): nearest 80.4, quickest 85.5, easiest 79.6, lam0.5 84.6, 
   - Under perception the robot runs out of KNOWN fruit before it runs out of time (only 7.7 points lost to the budget), so the order matters even less. The fixed camera's information does not depend on the order (every look is from the basket pose).
 - **Consequence.** No architecture bug was found (masking, Double DQN and SMDP targets all behave; v7 shows RL can move away from the rule). The tie reflects (1) the imitation anchor and (2) a problem in which nearest-first is close to optimal. A learner can only gain where fruit interact or where actions change information (the wrist camera).
 
-## R37. v8ip seed 0 under perception on the validation trees (RQ3)
+## R37. [camera] v8ip seed 0 under perception on the validation trees (RQ3)
 
 **Status: VALID, one training seed.** Run `eval_v8ip_s0`, 2026-10-28 12:07 → 14:24 (2.3 h, one attempt). Validation trees 9000–9029, env-v5 + perception exactly as R34 (camera mount from `config/rig.yaml`, stored in META); budget 243 s; paired against the R34 rules (same trees, same records file). Command: `run_hier_eval_only.py --perception --models hier_v8ip --snapshots --snapshot-steps 1250`.
 
@@ -1549,7 +1565,7 @@ Rules (R40, same file): nearest 80.4, quickest 85.5, easiest 79.6, lam0.5 84.6, 
 - **Pose usage:** pose 11 26–34%, skip 7–9%; level 44–51%, above 22–25%, below 20–22% (differs from full knowledge, where poses from below dominated, R30).
 - **Conclusion for RQ3 (one seed):** the learned sequencer matches the hand-written rules under perception, as under full knowledge (R30), and so does random order. Together with R34, this points to visibility, not order, as the limiting factor with a fixed camera. This motivates the wrist camera.
 
-## R36. v8ip seed 0 training under perception (diagnostics)
+## R36. [camera] v8ip seed 0 training under perception (diagnostics)
 
 **Status: VALID as training diagnostics; one seed.** Run `train_v8ip_s0`, 2026-10-27 14:36 → 2026-10-28 02:45 (728 min, one attempt, no restarts, no GazeboLinkLost; the "Killed" lines at the end are the supervisor's own `kill_sim` clean-up after success). Imitation start on `demos_nearest_v8p.npz` (706 decisions, R35), then 2,500 decisions on training trees; perception env as R34/R35; budget 243 s; low level v3. TensorBoard `tb_hier_v8ip/`; snapshots every 250 decisions; pose totals `pose_usage_hier_v8ip_seed0.json`.
 
@@ -1571,7 +1587,7 @@ Means per 500 training decisions (TensorBoard windows; reward = rolling mean ove
 - **Retreat (per episode):** executed 2.9, skipped 0.15, failed 0.16 (fewer picks per episode than v8i).
 - **Pose usage:** pose 11 30.5% of options (v8i 43.5%), p0/p2/p10 9–12%, p5 never; skip 10.6%.
 
-## R35. Nearest-first demonstrations under perception (imitation data for v8ip)
+## R35. [camera] Nearest-first demonstrations under perception (imitation data for v8ip)
 
 **Status: VALID as demonstration data.** Run `demos_v8p`, 2026-10-27 08:12 → 11:26 (3.2 h, one attempt, no restarts). Same environment as R34: env-v5 + global camera from `config/rig.yaml` (printed at start), decisions from detected positions only, 0.5 cm fruit clearance. Training trees 50000–50149 (the same 150 as `demos_nearest_v8.npz`); budget 243 s; low level v3. Output `experiment_results/demos_nearest_v8p.npz`, log `supervise/demos_v8p/job.log`.
 
@@ -1589,7 +1605,7 @@ Means per 500 training decisions (TensorBoard windows; reward = rolling mean ove
 - **Data checks:** every action was legal under its mask; no non-finite observations; observation 289 and mask 20 as in v8.
 - **Consequence for RQ3:** fewer legal targets per decision (3.0 vs 3.8) leaves less room for the order to matter. Any v8ip gain over nearest-first is expected to be small.
 
-## R34. Rules under perception, no truth leak (RQ3 baselines)
+## R34. [camera] Rules under perception, no truth leak (RQ3 baselines)
 
 **Status: VALID.** Run `rules_v5p`, 2026-10-26 17:03 → 22:24 (one attempt). env-v5 + global camera at the adopted mount (−0.57, −0.19, 0.07; tilt 35°, pan −30°, stored in META) + foliage + contact model A + 0.5 cm fruit clearance. **Decisions use only detected positions; scoring uses the truth census.** Budget 243 s; validation trees 9000–9029; low level v3. Files: `experiment_results/eval_v5_perception/`.
 
@@ -1614,7 +1630,7 @@ Means per 500 training decisions (TensorBoard windows; reward = rolling mean ove
 - **Budget:** under perception nearest-first reaches 40 / 50 / 55% at 174 / 238 / 321 s, and never 60% (no-limit 58.7%). The 80%-point rule cannot be applied. **Keep 243 s** for both conditions, so full knowledge and perception are compared at the same budget.
 - **For RQ3:** the bar is 51% within 243 s (nearest-first), with every rule within noise of it. A learned sequencer has information no rule uses (each fruit's contact / failure history, accessibility, blockers), and the failures are where the losses are.
 
-## R33. Rules under perception, first version with a truth leak (diagnostic)
+## R33. [camera] Rules under perception, first version with a truth leak (diagnostic)
 
 **Status: SUPERSEDED, kept as a diagnostic.** Run `rules_v5p`, 2026-10-26 11:25 → 16:52. Stopped after 6 of 7 rules: random was lost to a restart bug (a camera-META list vs tuple mismatch, fixed the same day). env-v5 + global camera at the adopted mount + foliage + contact model A + 0.5 cm fruit clearance; budget 243 s; validation trees. Files: `experiment_results/eval_v5_perception_truthleak/`.
 
@@ -1635,7 +1651,7 @@ Means per 500 training decisions (TensorBoard windows; reward = rolling mean ove
   - 3.0 contact attempts per tree; 0 misses.
 - **Pose usage under perception:** pose 11 26–32% (51% with full knowledge); skip 8–10% (1%).
 
-## R32. Camera mount refinement for the desk-top tree (tilt and pan optimised)
+## R32. [camera set-up, geometry] Camera mount refinement for the desk-top tree (tilt and pan optimised)
 
 **Status: PROVISIONAL, geometry only** (as R31). Positions on the left-behind diagonal at r = 0.45 / 0.60 / 0.75 m and 20 / 35 / 50° behind the −x axis, plus the adopted mount and the behind-the-robot tilt-only position. Tilt 15–60° and pan −60…0° optimised on 40 trees, scored on 150. Tree heights × 1.0 and × 0.85. Script `offline_checks/camera_mount_refine.py`, log `experiment_results/camera_mount_refine.log`.
 
@@ -1652,7 +1668,7 @@ Means per 500 training decisions (TensorBoard windows; reward = rolling mean ove
 - **Decision (user, 2026-10-25/26):** the adopted mount, pan −30°, tilt 35° (30° if the real canopy is lower; fine-tuned from the live image). Documented for the real rig in `docs/RIG_SETUP.md`.
 - **Detection ceiling:** a single fixed camera sees about 75% of reachable fruit under the current foliage model, because leaves hide the rest. Re-looks after each pick reveal little: only about 7% of fruit hide behind other fruit (R12). Raising this is the wrist camera's job.
 
-## R31. Camera on the robot's y-axis, tilt only (user's question, 2026-10-25)
+## R31. [camera set-up, geometry] Camera on the robot's y-axis, tilt only (user's question, 2026-10-25)
 
 **Status: PROVISIONAL, geometry only.** It uses the R16/R18 model (botanical foliage, detection curve, arm at home for the first look and at the deposit pose afterwards) and the nominal 16:9 field of view (69.4 × 42.5°). Tilt (and portrait/landscape) chosen on 40 trees, scored on 150 (933 usable fruit). Script `offline_checks/camera_axis_study.py`, log `experiment_results/camera_axis_study.log`.
 
@@ -1685,7 +1701,7 @@ Means per 500 training decisions (TensorBoard windows; reward = rolling mean ove
   A shorter tree makes the front camera WORSE, not better. The near fruit then spread across a wider horizontal angle (the frame is 69° wide) and are seen at grazing angles through the foliage. Every low camera loses visibility on a lower canopy. The front position's problem is closeness, not the tree's height.
 - **Arm occlusion from behind:** the first look (arm at home, upright between camera and tree) detects 69.9% against 71.2% with the later looks (arm parked at the basket on the +x side). Cost about 1–2 points.
 
-## R30. v8i seed 0 on the validation trees (env-v5)
+## R30. [full knowledge] v8i seed 0 on the validation trees (env-v5)
 
 **Status: VALID, one training seed.** Run `eval_v8i_s0`, 2026-10-25 15:39 → 17:14 (one attempt). Validation trees 9000–9029, env-v5, budget 243 s; paired against the env-v5 rules (R28: same trees, same reachable sets). The "best" model (by training reward) is byte-identical to snapshot 1,250.
 
@@ -1706,7 +1722,7 @@ Means per 500 training decisions (TensorBoard windows; reward = rolling mean ove
 - **Pose usage:** robot side 60–63%, far side 0%; from below 62%; pose 11 51–52%, the same as under the rules.
 - **Conclusion for RQ2 (full knowledge), so far:** across two environments, a learned order matches but does not beat the best hand-written rule. Seeds 1–2 (env-v5) will firm this up.
 
-## R29. v8i seed 0 training in env-v5 (diagnostics) and the fruit-clearance decision rule
+## R29. [full knowledge] v8i seed 0 training in env-v5 (diagnostics) and the fruit-clearance decision rule
 
 **Status: VALID as training diagnostics; one seed.** Run `train_v8i_s0`, 2026-10-24 13:51 → 2026-10-25 00:15 (10.4 h, one attempt). Imitation start (DQfD-style) on `demos_nearest_v8.npz` (841 decisions), then 2,500 decisions on training trees; budget 243 s; low level v3. TensorBoard `tb_hier_v8i/`; pose totals `pose_usage_hier_v8i_seed0.json`.
 
@@ -1730,7 +1746,7 @@ Means per 500 training decisions (TensorBoard windows; reward = rolling mean ove
 - **Decision rule (OPEN_ITEMS, agreed 2026-10-24).** Failed recoveries in about 4.0% of episodes is **above the 2% limit**; failed options 6.0% are within 9%. The rule is triggered: add a **0.5 cm fruit clearance** in MoveIt, bundled into one environment version. Implementation pending the user's decision on scope (perception only, or perception + full knowledge).
 - **Pending:** validation-tree evaluation of v8i seed 0 (best and end of training, optionally snapshots).
 
-## R28. Rules in env-v5 (validated retreat) on the validation trees
+## R28. [full knowledge] Rules in env-v5 (validated retreat) on the validation trees
 
 **Status: VALID.** Run `rules_v5`, 2026-10-23 13:23 → 19:13 under `scripts/supervise.sh`. One Gazebo freeze at 14:32 was caught by the guard and restarted (attempt 2); quickest's 14 aborted trees were re-run. env-v5: 6 cm post-grasp retreat executed only if MoveIt validates the whole arm along it, plus carry recovery by validated back-out (the partial retrace came after this run). Low level v3. Census = the env-v4 cache, so the reachable fruit per tree are identical to R24/R26 (195). Files: `experiment_results/eval_v5/` (`analysis_r28.json` from `orange_rl/analyze_rules_v5.py`, `pose_usage_v5.csv`).
 
@@ -1760,7 +1776,7 @@ Means per 500 training decisions (TensorBoard windows; reward = rolling mean ove
 - **Run-to-run noise** (14 trees run twice under quickest, same code, two sessions): per-tree clearance at 214 s differs by a mean of +0.8 and a mean absolute 4.9 points (SD 10.1). The same number of fruit was picked on 12 of 14 trees. With 30 trees, an SD of 10 per tree gives about ±3.6 points on a mean difference, which matches the ±3–4-point noise floor assumed so far.
 - **Low-level pose usage (every rule):** robot side (−y) 58–66% of decisions, +x 19–25%, −x 13–18%, far side 0–2%. From below 59–67%, above 18–23%, level 13–22%. Pose 11 (robot side, from below, looking up 24°) is the most used under every rule (46–56%). The pose selector's preferences do not depend on the order rule. Physically, it comes from below the hanging fruit and from the robot's side, avoiding the lateral above and the trunk behind.
 
-## R27. First env-v5 attempt: the unchecked post-grasp retreat (diagnostic)
+## R27. [full knowledge] First env-v5 attempt: the unchecked post-grasp retreat (diagnostic)
 
 **Status: INVALID ENVIRONMENT, diagnostic only.** Run `rules_v5`, 2026-10-23 12:57 → 13:15, stopped by the user after a health check. Nearest-first, the first 13 validation trees. Files kept as a record: `experiment_results/eval_v5_discarded_2026-10-23/`, `supervise/rules_v5_discarded_2026-10-23/`.
 
@@ -1785,7 +1801,7 @@ Means per 500 training decisions (TensorBoard windows; reward = rolling mean ove
   3. The corridor extension is removed. Masks and census are the env-v4 ones; the env-v4 census cache is reused as `census_cache_eval_v5.json`, so the reachable sets are identical to R24/R26.
 - **Lesson for the thesis.** A motion executed without collision checking must be validated with the full robot geometry, not a proxy around the tool axis. This is also a safety point for the real arm.
 
-## R26. Learned sequencers in the final environment (v7i, v7) against nearest-first
+## R26. [full knowledge] Learned sequencers in the final environment (v7i, v7) against nearest-first
 
 **Status: VALID, one training seed per method.** Run `eval_v7`, 2026-10-22 12:00 → 21:58 under `scripts/supervise.sh`, one attempt, no restarts. env-v4; validation trees 9000–9029; low level v3 (frozen); paired against R24 (same trees, same 195 reachable fruit). Files: `experiment_results/eval_v4/` (`analysis_r26.json` from `orange_rl/analyze_eval_v4.py`); figure `docs/presentations/snapshot_curve.png`.
 
@@ -1830,7 +1846,7 @@ For reference (R24, same table): quickest −2.4, lam0.5 −1.5, lam1.0 −0.2, 
 - **Decision B (ROADMAP):** the row "v7i ≈ nearest-first and v7i ≥ v7". Carry v7i forward to env-v5 and perception (RQ3), with more seeds. Under full knowledge, report that learning matches but does not beat the best rule.
 - **Caveats.** One training seed per method. 30 trees resolve about ±3–4 points. Snapshot selection on these trees biases the chosen model upward. Final claims on the test trees (9100–9189) in env-v5.
 
-## R25. Remaining start-state collisions in the final environment (env-v4)
+## R25. [full knowledge] Remaining start-state collisions in the final environment (env-v4)
 
 **Status: VALID (diagnostic, in progress).** Source: the move_group log of the session that ran the demonstration top-up (07:30–08:32) and v7i training (from 08:33), read 2026-10-20 11:30.
 
@@ -1856,7 +1872,7 @@ For reference (R24, same table): quickest −2.4, lam0.5 −1.5, lam1.0 −0.2, 
   - (b) A small clearance margin around fruit as well.
   - (c) Accepting small start-state corrections (MoveIt jiggle fraction and start tolerance).
 
-## R24. Fruit-order rules in the final environment (env-v4: lateral fix + 1 cm wood margin)
+## R24. [full knowledge] Fruit-order rules in the final environment (env-v4: lateral fix + 1 cm wood margin)
 
 **Status: VALID, one run per rule.** Measured 2026-10-19, 16:34–21:51, in one session; commit c09377f. Ground-truth scene; low level v3 seed 0. Validation trees 9000–9029; 195 reachable fruit (census cache `census_cache_eval_v4.json`, signature `|lat2|wood0.01`). Files: `experiment_results/eval_v4/`. **This is the rules baseline that every v7 model is compared against.**
 
@@ -1898,7 +1914,7 @@ For reference (R24, same table): quickest −2.4, lam0.5 −1.5, lam1.0 −0.2, 
   - 1 cm costs about 1 fruit in 194 (within noise) and about 3% of approach poses: 17 of 30 trees lose some poses, at most 8 on one tree.
 - **Reading.** A 1 cm clearance around rigid wood is cheap in reachability. The thesis can therefore require that plans keep at least 1 cm from wood, as one would for the physical robot, without materially changing the task.
 
-## R22. Re-measurement of rules, v5 and v6r in one fixed set-up (evaluation v3)
+## R22. [full knowledge] Re-measurement of rules, v5 and v6r in one fixed set-up (evaluation v3)
 
 **Status: VALID, one training seed per learned method.** Ground-truth scene; low level v3 seed 0. Validation trees 9000–9029. Supersedes R14, R17 and R19.
 
@@ -1956,7 +1972,7 @@ For reference (R24, same table): quickest −2.4, lam0.5 −1.5, lam1.0 −0.2, 
   5. **Robustness.** Excluding the 5 flagged trees changes no conclusion.
 - **Caveat.** One seed per method, trained in the old environment. The v7 runs (fixed environment) will test whether these hold.
 
-## R21. Residual simulator artefact: physical arm-tree contact in Gazebo (after the R20 fix)
+## R21. [full knowledge] Residual simulator artefact: physical arm-tree contact in Gazebo (after the R20 fix)
 
 **Status: VALID (diagnostic).** Observed live during the v3 evaluation, 2026-10-18 17:43–17:54, with a monitor reading Gazebo's contact topic (`/gazebo/default/physics/contacts`) and the arm controller's state.
 
@@ -1981,7 +1997,7 @@ For reference (R24, same table): quickest −2.4, lam0.5 −1.5, lam1.0 −0.2, 
 - **Proposed fix (decision pending).** Make the tree visual-only in Gazebo for full-knowledge runs, so MoveIt is the only collision authority; the perception env's fruit are already visual-only. Optionally also add an explicit clearance (padding) around wood in MoveIt. That would change reachability, so it needs a separate decision.
 - **Files.** Monitor log `osc_events.log` (scratchpad), `eval_v3/health_per_tree.csv`, `eval_v3/health_alerts.txt`.
 
-## R20. Simulator artefact: start-state deviation rejections, varying by session (explains R13)
+## R20. [full knowledge] Simulator artefact: start-state deviation rejections, varying by session (explains R13)
 
 **Status: VALID (diagnostic).** Source: MoveIt `move_group` logs in `~/.ros/log/`.
 
@@ -2010,7 +2026,7 @@ For reference (R24, same table): quickest −2.4, lam0.5 −1.5, lam1.0 −0.2, 
 - **Run-to-run variation of the same rule (v2 against v1, both 30 trees):** nearest 77.1% against 80.3%, quickest 78.5% against 77.7%, easiest 74.2% against 72.6%. So the same rule moves by up to ±3 points between runs. The R14 ranking among the top rules is within this noise.
 - **Files.** `eval_v5_control.log`; move_group logs listed by session in `~/.ros/log/`.
 
-## R19. Learned sequencer with the residual nearest-first prior (v6r), seed 0 (RQ2, full knowledge)
+## R19. [full knowledge] Learned sequencer with the residual nearest-first prior (v6r), seed 0 (RQ2, full knowledge)
 
 **Status: PROVISIONAL (2026-10-18): session confound, see R20.** Ground-truth scene; low level v3 seed 0 underneath. Validation trees 9000–9029, the same 195 reachable fruit as R14/R17 (census cache).
 
@@ -2050,7 +2066,7 @@ For reference (R24, same table): quickest −2.4, lam0.5 −1.5, lam1.0 −0.2, 
   - The best model gives up on more fruit than nearest (unlimited time 95.3% vs 96.7%) and has more failed options (15% vs 6%).
 - **Files.** `eval_v6r_seed0.log`, `eval_curves.json` (arms `learned0`, `final0`, `s0@1500`, `s0@2500`, `v5b0`, `v5f0`), `eval_baselines_partial.json`.
 
-## R18. Camera distance from the robot: base mount against the current mount (RQ3 set-up)
+## R18. [camera set-up, geometry] Camera distance from the robot: base mount against the current mount (RQ3 set-up)
 
 **Status: PROVISIONAL.** Geometry only. It uses the R16 model (botanical foliage at 35 leaves per fruit, detection curve), with the arm at home for the first look and at the deposit pose afterwards. The field of view is nominal.
 
