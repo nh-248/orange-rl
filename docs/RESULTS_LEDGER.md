@@ -44,6 +44,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R74 | 2026-11-13 | env-v6 (6-R61), **[basket] + [direct] [full knowledge]: simulator noise floor and per-tree rule switching** (offline) | VALID | same rule twice: 20/26 trees identical, RMS 1.2 picks per tree; detectable 13–18 fruit/h (30 trees), 7–10 (90); feature-based switching ≈ 0 |
 | R73 | 2026-11-13 | env-v6 (6-R61), **[direct] [full knowledge]: lowest arm point (catch-net height)** (FK of logged postures) | VALID (postures); PROVISIONAL (net height) | elbow down to 0.036 m above the desk; 11% of postures below 0.20 m over the tree; gripper tip ≥ 0.26 m |
 | R72 | 2026-11-13 | env-v6 (6-R61), **[basket] + [direct] [full knowledge]: per-tree standard deviations of R63–R70** | VALID (descriptive) | per-tree fruit/h SD 22–57; paired SD vs nearest 19–51; cycle effect ≈ 1 paired SD |
+| R71 | 2026-11-13 | env-v6 (6-R61), **V2c [direct] [full knowledge]: online leaving rules vs the offline reading** | VALID (validation trees; pre-set check passed) | no_fresh online 211.7 vs offline 210.1 (+0.7%), cap 107 s 221.9 vs 212.4 (+4.5%), both within 5% → offline leave columns accepted; re-run noise ≈ ± 10 fruit/h; `env6-R61/eval_v6_direct/`, `supervise/rules_v6d_leave/` |
 | R70 | 2026-11-13 | env-v6 (6-R61), **V2 [direct] [full knowledge]: 8 fruit-to-fruit rules** | VALID (validation trees; test trees later) | best lam1.0 223.9 fruit/h (+11.6 vs nearest, n.s.); random −18.7; direct vs basket best rule +41.3 (+28.0 to +55.2); `env6-R61/eval_v6_direct/` |
 | R69 | 2026-11-12 | env-v6 (6-R61), **V1 [basket] [full knowledge]: 7 sequencing rules** | VALID (validation trees; test trees later) | no rule beats nearest-first (177.9 fruit/h); best quickest 181.5 (+3.6, CI −3.9 to +11.8); `env6-R61/eval_v6/` |
 | R68 | 2026-11-11 | env-v6 (6-R61), **L1-RQ1o [basket] [full knowledge]: the pose result under the lam1.0 order** | VALID (validation trees) | selector − random +8.2 (+1.4 to +15.2); selector − shortest −0.1 |
@@ -138,6 +139,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R74 | **[basket] + [direct] [full knowledge] Noise floor and rule switching.** The same rule run twice repeats on 20 of 26 trees, ± 1.2 picks per tree (stuck-arm trees); a paired difference of 13–18 fruit/h is detectable on 30 trees, 7–10 on 90. Switching rules by a first-look tree feature gains ≈ 0 under full knowledge (hindsight bound +11 / +18 is mostly noise); camera untested | VALID |
 | R73 | **[direct] [full knowledge] The elbow, not the gripper, sets the catch-net height.** It folds down to 4 cm above the desk top 0.4–0.65 m in front of the robot (11% of postures below 0.20 m over the tree); the planner's only floor is the desk. A net needs a raised MoveIt floor (revision bump) and a floor-height study | VALID / PROVISIONAL |
 | R72 | **[basket] + [direct] [full knowledge] Spread of the env-v6 results.** Single trees vary by ± 22–57 fruit/h (SD); paired SDs 19–51 give 30-tree intervals of ± 7–18, so 5–10 fruit/h differences need the 90 test trees; the cycle effect (+34 to +41) is ≈ 1 paired SD per tree. Under fruit to fruit the fastest rule (lam1.0) has lower clearance than nearest-first (84% vs 87%): report both metrics | VALID |
+| R71 | **[direct] [full knowledge] The leaving rules run online agree with the offline reading.** nearest + no_fresh 211.7 vs offline 210.1 (+0.7%), nearest + cap 107 s 221.9 vs 212.4 (+4.5%); both within the pre-set 5%, so the offline leave columns stand for every rule, and leaving early still does not pay. The cap arm's gain is re-run noise (2 trees left early): re-running nearest-first moved fruit/h by +9.5 (n.s.), as much as lam1.0's lead | VALID |
 | R70 | **[direct] [full knowledge] Under fruit to fruit, order matters, and the cycle is the largest effect.** Random −18.7 vs nearest; lam1.0 best (223.9, +11.6, n.s. at τ 30 s). Fruit to fruit beats basket by +34 (nearest) to +41 fruit/h (best rule vs best rule, +23%), through time per tree, not picks | VALID |
 | R69 | **[basket] [full knowledge] Under basket, fruit order does not change throughput.** Every rule, random included, within 4 fruit/h of nearest-first (177.9) at every τ; keystone lower through stuck-arm trees | VALID |
 | R68 | **[basket] [full knowledge] The pose result holds under the lam1.0 order.** Selector − random +8.2 (+1.4 to +15.2); selector ties shortest (−0.1) | VALID |
@@ -309,6 +311,42 @@ Fruit to fruit − basket, per-tree paired SD: nearest − nearest 32.6; best ru
 4. **Both metrics are needed.** Under fruit to fruit, the highest-throughput rule (lam1.0, 222.7 fruit/h) has a lower reachable clearance than nearest-first (84.1% vs 87.1%): it is faster per fruit but leaves slightly more fruit on the tree.
 
 **Code (same day).** `throughput.py` gains `Arm.at`, `spread`, `paired_sd`; the evaluator report prints per-tree mean ± SD of fruit/h and clearance for every arm and the paired SD next to every interval (saved in the curves file under `throughput.spread` and `sweeps.*.paired_sd_at_nominal`); the pose-level results CSV gains `fruit_per_hour` and `sd_tree_fruit_per_hour` beside the clearance columns. New `offline_checks/check_spread.py`. Applied after V2c finishes (it runs from the installed copy).
+
+## R71. [direct] [full knowledge] V2c: the leaving rules run online agree with the offline reading; the offline leave columns stand for every rule (2026-11-13)
+
+**Status: VALID** (validation trees; pre-set check passed). Final numbers on the test trees later (queue #21).
+
+**Run.** `rules_v6d_leave` = `run_hier_eval_only.py --direct --leave-arms` under `scripts/supervise.sh`, 2026-11-13 14:11 → 15:37. Attempt 1, 0 tracebacks, 0 GazeboLinkLost, 0 restarts. Commit 75811d8 (code as R70's 17d67cb; install identical to the source during the run). Env revision 6-R61, low level `lowlevel_v4d_lambda0.0_seed0_selected`, 30 validation trees 9000–9029. The run loaded V2's eight rule records from disk (R70, same folder `env6-R61/eval_v6_direct/`) and ran only two new arms:
+- `nearest+no_fresh`: nearest-first that leaves once every selectable fruit has failed.
+- `nearest+cap107`: nearest-first that leaves at the first decision after T* = 107 s, nearest-first's cap_nominal from R70.
+
+The leave arms' rows are in the same folder: `eval_baselines_partial_v6_direct.json`, `health_per_tree.csv`, `eval_curves_v6_direct.json`. Option logs are in `option_logs/v6/direct/rules_v6d_leave/`; the supervisor log is in `supervise/rules_v6d_leave/`.
+
+**Pre-set check (ROBUSTNESS_PLAN V2c):** if each online arm's fruit/h at τ 30 s is within 5% of its offline reading, the offline reading is accepted for every rule.
+
+| online arm | online fruit/h τ 30 s | offline reading (R70) | online − offline | trees left early | picks (V2 nearest: 191) | time per tree (V2 nearest: 78.3 s) | − V2 nearest, paired |
+|---|---|---|---|---|---|---|---|
+| nearest + no_fresh | 211.7 | no_fresh 210.1 | **+0.7% → ACCEPTED** | 6 of 30 | 184 | 74.3 s | −0.7 (−25.6 to +19.3) |
+| nearest + cap 107 s | 221.9 | cap_nominal 212.4 | **+4.5% → ACCEPTED** | 2 of 30 | 192 | 73.8 s | +9.5 (−5.8 to +23.3) |
+
+The evaluator printed both checks ("offline reading ACCEPTED"). Neither online arm differs from nearest-first significantly at any τ from 0 to 180 s. **Consequence:** the offline leave columns of R69/R70 (cap_nominal, no_fresh, oracle) stand without online re-runs. "Leaving early barely pays" (R70) holds online too.
+
+**Why cap 107 s comes close to the tolerance: re-run noise, not the leaving rule.** It left only 2 trees early, and offline cap_nominal − until done is only +0.8 for nearest. So nearly all of its +9.5 over V2's nearest-first comes from re-running almost the same policy.
+- On the 18 trees where V2 and V2c made identical decisions and picks (from the option logs), V2c was 1.3 s per tree faster (median 2.5 s). That splits into executed trajectories −0.4 s, escapes −0.8 s, and planning time −0.2 s.
+- The rest comes from trees whose decisions diverged after a start-state rejection or retry: MoveIt start rejections were 5.2% here vs 14.3% in V2's nearest.
+
+So the spread comes from planner randomness (RRTConnect paths, which rejections happen), not from machine load: the planning-time difference is negligible. It adds to R74's noise floor. Re-running a nearest-first-like policy on the same 30 trees moved fruit/h by +9.5 (CI −5.8 to +23.3), about as much as lam1.0's lead in R70 (+11.6). So rule differences of about 10 fruit/h are not separable from simulator noise on 30 trees (R74: 7–10 fruit/h detectable on the 90 test trees).
+
+**Health:**
+- End stow: no_fresh 23 ok / 0 failed; cap 107 23 ok / 2 failed (trees 9004, 9016). R61's stow rule over V2 + V2c: 13 of 300 trees = 4.3% < 5%.
+- Escapes failed: no_fresh 6 of 17, cap 107 3 of 17.
+- MoveIt start rejections: no_fresh 15.2%, cap 107 5.2%.
+- Census deadlocks: 9020 and 9026, 2 fruit each, as in V1/V2.
+
+**Reading.**
+1. The offline leaving analysis is validated online for fruit to fruit: within 1% for no_fresh and 4.5% for the cap. The thesis can quote R69/R70's leave columns, and the learner's LEAVE action is judged against them.
+2. Leaving early does not raise fruit/h under fruit to fruit with full knowledge: both online arms tie nearest-first. The demonstrator keeps DEMO_LEAVE_RULE_DIRECT = 'never'.
+3. Re-run noise of about ± 10 fruit/h on 30 trees is now measured directly. Lean on the 90 test trees for any rule or learner difference below about 10 fruit/h. The cycle effect (+34 to +41, R70) is well clear of it.
 
 ## R70. [direct] [full knowledge] V2: the eight fruit-to-fruit rules in env-v6; fruit order matters here (random clearly worse), lam1.0 leads but not significantly at τ 30 s; fruit to fruit beats basket by about 20% on the same trees (2026-11-13)
 
