@@ -560,6 +560,76 @@ The ranking does not depend on the discount strength: lam1.0 ties nearest-first 
 
 **Reading.** On most trees nothing happens after the last pick, but under direct a minority of trees spend minutes on failed attempts after it (stuck in-canopy postures, retries up to the caps), 14–19% of all time. A time-discounted objective gives no incentive to cut this (no future pick to delay), and the within-budget metric does not see it either; a throughput (fruit per hour, orchard) objective would. Report it as a cost of the topology and as a limitation of the discounted objective; candidate remedy = average-reward formulation with a "move on" decision (not implemented).
 
+## R70. [direct] V2: the eight fruit-to-fruit rules in env-v6; fruit order matters here (random clearly worse), lam1.0 leads but not significantly at τ 30 s; fruit to fruit beats basket by about 20% on the same trees (2026-11-13)
+
+**Status: VALID** on the validation trees (method choice and trainer settings). Final numbers on the test trees later (queue #21).
+
+**Run.** `rules_v6d` = `run_hier_eval_only.py --direct` under `scripts/supervise.sh`, 2026-11-12 13:24 → 20:07. Commit f1ce13e, env revision 6-R61. Low level `lowlevel_v4d_lambda0.0_seed0_selected` (R65), full knowledge, 30 validation trees 9000–9029, 8 rules × 30 trees. **One restart:** at 18:36, during the random rule (tree 27 of 30), Gazebo's spawn service stopped answering 3 times in a row; the GazeboLinkLost guard stopped the job before that tree was saved (the run's only traceback). The supervisor restarted the simulator; attempt 2 (18:37) loaded the six finished rules from disk, re-ran random from its first tree, then tsp, and finished cleanly. Folder `experiment_results/env6-R61/eval_v6_direct/`: `eval_curves_v6_direct.json`, `eval_baselines_partial_v6_direct.json`, `health_per_tree.csv` (random appears twice: the 26 discarded trees of attempt 1, then the 30 kept), `health_alerts.txt`, `health_moveit_per_arm.csv`, `pose_usage_v6_direct.csv`; log `env6-R61/supervise/rules_v6d/`. **Repeatability, from the restart:** on the 26 trees run twice under random, 20 have the same number of picks; 166 vs 168 picks in total.
+
+**Throughput** (primary metric, fruit/h; `cap_nominal` = dwell cap chosen once at τ 30 s; paired vs nearest-first, 95% bootstrap over trees, as printed by the evaluator):
+
+| rule | fruit/h τ 30 s (cap_nominal) | until done | reachable clearance | picks/min | − nearest at τ 30 s | over τ 0–180 s |
+|---|---|---|---|---|---|---|
+| lam1.0 | **223.9** (T* 90 s) | 222.7 | 83% | 5.30 | +11.6 (−0.8 to +24.6) | above nearest for τ 0–25 s only |
+| tsp | 218.8 (no cap) | 218.8 | 87% | 5.21 | +6.4 (−5.8 to +19.1) | never significant |
+| lam0.5 | 217.9 (T* 103 s) | 216.9 | 85% | 5.24 | +5.5 (−1.5 to +12.4) | never significant |
+| quickest | 214.2 (T* 96 s) | 213.8 | 86% | 5.01 | +1.8 (−5.4 to +8.0) | never significant |
+| nearest-first | 212.4 (T* 107 s) | 211.6 | 87% | 5.03 | — | — |
+| keystone | 210.9 (T* 131 s) | 210.8 | 87% | 5.00 | −1.5 (−13.1 to +8.8) | never significant |
+| easiest | 194.3 (T* 97 s) | 188.1 | 81% | 4.58 | **−18.0 (−36.7 to −0.9)** | below nearest for τ 8–180 s |
+| random | 193.7 (T* 118 s) | 193.4 | 86% | 4.56 | **−18.7 (−34.6 to −0.0)** | below nearest for τ 0–30 s |
+
+Clearance within the calibrated budget (secondary; budget 79 s = the best heuristic's 80% point): quickest 80.2%, lam1.0 80.2%, lam0.5 79.5%, tsp 79.1%, nearest 78.0%, keystone 76.8%, random 74.7%, easiest 74.4%.
+
+**lam1.0 vs nearest-first (env-v5 replication question).** Picks 187 vs 191, time per tree 70.8 vs 78.3 s: the gain is time, not picks. Faster on 21 of 30 trees and slower on 8 (median −4.8 s); per-tree fruit/h higher on 19, lower on 11. Without its three largest-gain trees (9017, 9018, 9016): +4.2. Direction as in env-v5 (R40: lam1.0 +8.3 clearance points within budget, Holm-significant), smaller and not significant at the headline τ.
+
+**Stuck-arm sensitivity** (until done, τ 30 s, my bootstrap, 20,000 resamples). 56 of the 59 failed escapes are on trees 9018 (34), 9002 (13) and 9007 (9). Without these three trees (n = 27), each rule − nearest: random −19.4 (−31.5 to −7.5); easiest −5.6 (−15.9 to +5.1); keystone −4.0 (−13.8 to +5.5); quickest +1.0 (−5.6 to +7.9); tsp +2.7 (−6.1 to +11.9); lam0.5 +3.7 (−2.6 to +9.5); lam1.0 +7.2 (−1.9 to +16.0). So **random's deficit is a property of the order** (it survives without the stuck trees). Easiest's comes from tree 9002 (1 of 6 fruit picked in 139 s; every other rule picks 6). The same cut under basket (V1, R69): random −3.5 (−10.0 to +2.5), lam1.0 −5.1 (−16.4 to +4.0).
+
+**Fruit to fruit vs basket, same 30 trees** (the thesis comparison, system vs system: each condition with its own pose selector, v4d / v4, R54; until done, τ 30 s, paired over trees, my bootstrap):
+
+| rule | direct | basket (R69) | difference | time per tree | picks |
+|---|---|---|---|---|---|
+| nearest-first | 211.6 | 177.8 | **+33.7 (+21.8 to +46.0)** | 78.3 vs 94.8 s | 191 vs 185 |
+| quickest | 213.8 | 181.4 | +32.4 (+15.6 to +47.4) | 76.1 vs 95.7 s | 189 vs 190 |
+| lam1.0 | 222.7 | 177.0 | +45.7 (+29.3 to +65.0) | 70.8 vs 94.7 s | 187 vs 184 |
+| random | 193.4 | 178.3 | +15.1 (+1.8 to +28.9) | 87.9 vs 93.8 s | 190 vs 184 |
+| best rule of each (lam1.0 vs quickest) | 222.7 | 181.4 | **+41.3 (+28.0 to +55.2)**, +22.8% | 70.8 vs 95.7 s | 187 vs 190 |
+
+Only τ 30 s was checked across the two conditions.
+
+**Health.**
+- **R61 stow rule (pre-set: end-stow failures < 5% of direct trees in V2): PASS, 11 of 240 trees = 4.6%** (with the 26 discarded random trees: 13 of 266 = 4.9%). The failures, by rule:
+  - nearest: 9018
+  - quickest: 9018
+  - easiest: 9002, 9008, 9018
+  - lam0.5: 9005, 9016, 9018
+  - lam1.0: 9016
+  - random: 9007, 9018
+  - keystone, tsp: none
+- **Escapes:** 133 ok and 59 failed = **30.7% failed** (L1 training, R65: 10.4%). 56 of the 59 are on the three stuck trees; keystone and tsp have 0. There is no V2 gate on escapes (R65: reported as a property of the condition).
+- **MoveIt start rejections per rule:** easiest 45%, random 29%, lam0.5 21%, nearest 14%, lam1.0 7%, keystone 5%, tsp 4%, quickest 2%.
+- **Census deadlocks:** trees 9020 and 9026, 2 fruit each, every rule (as in V1).
+- **Kept session** (attempt 2): release_in_place 382, retreat_failed 21, exec_start_rejected 157 (retry gave up 49).
+
+**Leaving.** It barely pays under fruit to fruit either. cap_nominal − until done is +0.8 for nearest and at most +6.2 (easiest). The oracle leave (right after the last pick) bounds nearest at 216.0, +3.6 over cap_nominal. The env-v5 tail of failed attempts after the last pick (R47: 14–19% of direct time) has mostly gone, through the escape back-out and the end stow (R52, R61).
+
+**Trainer settings printed (R51, from the rules):**
+- RHO_FRUIT_PER_H_DIRECT = 223.9 (lam1.0, cap_nominal, τ 30 s)
+- TIME_CAP_S_DIRECT = 252 (2 × nearest's longest tree)
+- DEMO_LEAVE_RULE_DIRECT = 'never' (nearest no_fresh − until done −1.5 /h, CI −5.4 to +0.5; pre-set: no_fresh only if above 0)
+- nearest-first T* = 107 s (for `--leave-arms`, V2c)
+- TIME_BUDGET_S_DIRECT = 79 for the `--discounted` ablation
+
+No V1 or V2 rule episode would have hit the caps (longest 195 s basket, 201 s direct). The evaluator applies TIME_CAP_S only to learned sequencers.
+
+**ρ check (pre-set, ROBUSTNESS_PLAN ◆ after #8), fruit-to-fruit half:** pose-selector ρ 185.9 vs the best rule's 223.9 → gap 20.4% < 25% → **no fine-tune**. Both halves pass (basket 14.9%, R69), so the trainer settings go into `run_hier_experiments.py`. ρ was learned under the pose-level accounting, which is ≈ 4% low (R69); this inflates the gap and does not change the outcome.
+
+**Reading.**
+1. **Under fruit to fruit the order matters; under basket it does not.** Random is ≈ 19 fruit/h below nearest-first here, robust to the stuck-arm trees, while under basket it ties (R69). This confirms R69's reading: the order effect belongs to the fruit-to-fruit cycle, where each move starts from the previous fruit, so the travel between fruit depends on the order. Under basket every move starts from the deposit pose.
+2. **No rule beats nearest-first significantly at the headline τ.** lam1.0 is best (+11.6, CI −0.8 to +24.6; significant only for τ ≤ 25 s), then tsp and lam0.5. The env-v5 lam1.0 edge (R40) repeats in direction but not significantly on 30 trees. Headroom over nearest-first for the learned direct sequencer (V6d/V7) is therefore ≈ 0–25 fruit/h. A learned policy must beat lam1.0 (223.9), not only nearest-first.
+3. **Cycle design is the largest effect so far.** Fruit to fruit gives +34 fruit/h (+19%) for nearest-first and +41 (+23%) best rule vs best rule, on the same trees. The source is time per tree (−17 to −25 s), not picks (within ±6). This is the thesis's primary comparison (cycle throughput), measured system vs system with each condition's own low level, under full knowledge.
+4. **Escape failures (31%) are concentrated on three trees where the arm gets stuck in the canopy.** They are a cost of the fruit-to-fruit condition; the stow rule passes narrowly.
+
 ## R69. [basket] V1: the seven sequencing rules in env-v6; no rule beats nearest-first, random included (2026-11-12)
 
 **Status: VALID** on the validation trees (method choice and trainer settings). Final numbers on the test trees later (queue #21).

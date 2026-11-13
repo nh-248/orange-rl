@@ -257,12 +257,12 @@ DEMO_FILE = None                          # set below, once DEMO_LEAVE_RULE is k
 # env-v6 (2026-11-04): 65 mm fruit change reachability, corridors and contacts, so the env-v5
 # budgets (basket 243 s, R28; direct 161 s, R40) do not carry over. None until nearest-first's
 # 80% point is read from the env-v6 rules runs (same rule as before, set from the rules only).
-TIME_BUDGET_S = None                      # env-v5: 243.0
+TIME_BUDGET_S = 108.0                     # env-v6 (6-R61): V1 rules_v6, 2026-11-12 (R69); env-v5: 243.0
 BUDGET_TARGET = 0.80                      # calibration target (user: best heuristic 75-85%)
 # --direct has its OWN budget, set by the same rule (nearest-first's 80% point) from the direct
 # rules run, BEFORE any direct demos or training. None = not calibrated yet: the evaluator then
 # calibrates on the fly, and the trainer refuses to collect demos or train (see main()).
-TIME_BUDGET_S_DIRECT = None    # env-v5: 161.0 (2026-11-02, ledger R40, rules_v5d)
+TIME_BUDGET_S_DIRECT = 79.0    # env-v6 (6-R61): V2 rules_v6d, 2026-11-13 (R70); env-v5: 161.0 (R40)
 if DIRECT:
     TIME_BUDGET_S = TIME_BUDGET_S_DIRECT
 # (TIME_BUDGET_S above is used by the --discounted ablation only since R51.)
@@ -274,18 +274,20 @@ NOMINAL_TAU_S = 30.0
 # RHO (fruit per HOUR): Dinkelbach step 1 = the best rule's fruit per hour at NOMINAL_TAU_S with its
 # best dwell cap (max over the rules, random excluded). After training, step 2: set it to the
 # learned policy's own fruit per hour and fine-tune once (own model name).
-RHO_FRUIT_PER_H = None
-RHO_FRUIT_PER_H_DIRECT = None
+# env-v6 (6-R61), set from the rules before any demos or training: basket V1 (R69, quickest),
+# direct V2 (R70, lam1.0); both pass the pre-set rho check against the pose selectors (< 25%).
+RHO_FRUIT_PER_H = 181.5
+RHO_FRUIT_PER_H_DIRECT = 223.9
 # SAFETY CAP (s): 2 x the longest nearest-first episode without a limit. Never binds a sensible
 # policy; stops a pathological one. A time-out (bootstraps), like the old budget.
-TIME_CAP_S = None
-TIME_CAP_S_DIRECT = None
+TIME_CAP_S = 307           # R69
+TIME_CAP_S_DIRECT = 252    # R70
 # DEMONSTRATOR'S LEAVING RULE for imitation: 'never' (nearest-first stays until nothing is
 # selectable) or 'no_fresh' (nearest-first, leaving once every selectable fruit has failed before).
 # PRE-SET RULE: 'no_fresh' only if, on the rules' validation records at NOMINAL_TAU_S, it beats
 # 'never' in fruit per hour with the paired 95% bootstrap interval above 0; else 'never'.
-DEMO_LEAVE_RULE = None
-DEMO_LEAVE_RULE_DIRECT = None
+DEMO_LEAVE_RULE = 'never'          # R69: no_fresh +0.7 /h (CI -0.4 to +2.6), not above 0
+DEMO_LEAVE_RULE_DIRECT = 'never'   # R70: no_fresh -1.5 /h (CI -5.4 to +0.5), not above 0
 if DIRECT:
     RHO_FRUIT_PER_H, TIME_CAP_S, DEMO_LEAVE_RULE = RHO_FRUIT_PER_H_DIRECT, TIME_CAP_S_DIRECT, DEMO_LEAVE_RULE_DIRECT
 DEMO_FILE = os.path.join(OUT_DIR, 'demos_nearest_v9' + ('g' if DISCOUNTED else '') + ('d' if DIRECT else '')
