@@ -41,6 +41,8 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | measured | environment | use for the thesis | notes |
 |---|---|---|---|---|
+| R74 | 2026-11-13 | env-v6 (6-R61), **[basket] + [direct] [full knowledge]: simulator noise floor and per-tree rule switching** (offline) | VALID | same rule twice: 20/26 trees identical, RMS 1.2 picks per tree; detectable 13–18 fruit/h (30 trees), 7–10 (90); feature-based switching ≈ 0 |
+| R73 | 2026-11-13 | env-v6 (6-R61), **[direct] [full knowledge]: lowest arm point (catch-net height)** (FK of logged postures) | VALID (postures); PROVISIONAL (net height) | elbow down to 0.036 m above the desk; 11% of postures below 0.20 m over the tree; gripper tip ≥ 0.26 m |
 | R72 | 2026-11-13 | env-v6 (6-R61), **[basket] + [direct] [full knowledge]: per-tree standard deviations of R63–R70** | VALID (descriptive) | per-tree fruit/h SD 22–57; paired SD vs nearest 19–51; cycle effect ≈ 1 paired SD |
 | R70 | 2026-11-13 | env-v6 (6-R61), **V2 [direct] [full knowledge]: 8 fruit-to-fruit rules** | VALID (validation trees; test trees later) | best lam1.0 223.9 fruit/h (+11.6 vs nearest, n.s.); random −18.7; direct vs basket best rule +41.3 (+28.0 to +55.2); `env6-R61/eval_v6_direct/` |
 | R69 | 2026-11-12 | env-v6 (6-R61), **V1 [basket] [full knowledge]: 7 sequencing rules** | VALID (validation trees; test trees later) | no rule beats nearest-first (177.9 fruit/h); best quickest 181.5 (+3.6, CI −3.9 to +11.8); `env6-R61/eval_v6/` |
@@ -133,6 +135,8 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | Result | Status |
 |---|---|---|
+| R74 | **[basket] + [direct] [full knowledge] Noise floor and rule switching.** The same rule run twice repeats on 20 of 26 trees, ± 1.2 picks per tree (stuck-arm trees); a paired difference of 13–18 fruit/h is detectable on 30 trees, 7–10 on 90. Switching rules by a first-look tree feature gains ≈ 0 under full knowledge (hindsight bound +11 / +18 is mostly noise); camera untested | VALID |
+| R73 | **[direct] [full knowledge] The elbow, not the gripper, sets the catch-net height.** It folds down to 4 cm above the desk top 0.4–0.65 m in front of the robot (11% of postures below 0.20 m over the tree); the planner's only floor is the desk. A net needs a raised MoveIt floor (revision bump) and a floor-height study | VALID / PROVISIONAL |
 | R72 | **[basket] + [direct] [full knowledge] Spread of the env-v6 results.** Single trees vary by ± 22–57 fruit/h (SD); paired SDs 19–51 give 30-tree intervals of ± 7–18, so 5–10 fruit/h differences need the 90 test trees; the cycle effect (+34 to +41) is ≈ 1 paired SD per tree. Under fruit to fruit the fastest rule (lam1.0) has lower clearance than nearest-first (84% vs 87%): report both metrics | VALID |
 | R70 | **[direct] [full knowledge] Under fruit to fruit, order matters, and the cycle is the largest effect.** Random −18.7 vs nearest; lam1.0 best (223.9, +11.6, n.s. at τ 30 s). Fruit to fruit beats basket by +34 (nearest) to +41 fruit/h (best rule vs best rule, +23%), through time per tree, not picks | VALID |
 | R69 | **[basket] [full knowledge] Under basket, fruit order does not change throughput.** Every rule, random included, within 4 fruit/h of nearest-first (177.9) at every τ; keystone lower through stuck-arm trees | VALID |
@@ -229,6 +233,41 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 # PART A. CURRENT ENVIRONMENT: env-v6, revision 6-R61 (from 2026-11-07)
 
 **Every entry in this part was measured in the current, corrected environment** (env-v6 at revision 6-R61: 65 mm fruit, fruit clusters and the gripper envelope, real arm speed, escape back-out, every R57–R61 correction). Results folder `~/agri_ws/experiment_results/env6-R61/`, code tag `env6-R61`. These are the numbers to quote, each with its cycle and knowledge tag. Newest first. A new environment revision starts a new part above this one.
+
+## R74. [basket] + [direct] [full knowledge] Simulator noise floor, and what switching rules per tree could gain (2026-11-13)
+
+**Status: VALID** (offline, from the V1/V2 records; nothing re-run). User questions: "is our std within acceptable bounds?" and whether an adaptive policy that switches by tree difficulty is worth building.
+
+**Noise floor (same rule, same trees, run twice).** V2's restart (R70) ran the random rule twice on trees 9000–9025 (attempt 1, discarded, vs attempt 2, kept: `eval_v6_direct/health_per_tree.csv`, the first 26 'random' rows vs the next 30). As R70 reports: 20 of 26 trees gave identical picks, 166 vs 168 picks in total. The other 6 differed by 1–4 picks (attempt 2 − attempt 1: 9002 +3, 9004 +3, 9007 −4, 9017 +1, 9018 −2, 9021 +1), mostly on trees where the arm got stuck in the canopy. SD of the per-tree difference 1.3 picks (RMS 1.2). On a tree of about 90 s + 30 s travel, one pick is about 30 fruit/h, so a single tree's fruit/h repeats only to about ± 35 fruit/h. Much of the per-tree paired SD between rules (19–51, R72) is therefore simulator noise from stuck-arm events, not rule effects.
+
+**Detectable differences.** For a paired comparison (two-sided 5%, 80% power), the minimum detectable difference ≈ 2.8 × paired SD / √n. With the typical paired SDs of 25–35 fruit/h: 13–18 fruit/h on the 30 validation trees, 7–10 fruit/h on the 90 test trees, and about 5 fruit/h would need about 250–400 trees. The cycle effect (+34 to +41) is detectable now. Rule differences of 4–12 fruit/h are marginal even on the test trees. The single biggest lever on the noise is fewer stuck-arm trees, not more trees.
+
+**Switching rules per tree (full knowledge, τ 30 s; random excluded).**
+
+| | [basket] | [direct] |
+|---|---|---|
+| best single rule | quickest 181.4 | lam1.0 222.7 |
+| hindsight: the best rule on every tree (an upper bound, inflated by the noise above) | 192.1 (+10.7) | 241.1 (+18.4) |
+| switch by reachable fruit count at the first look, chosen on 15 trees, scored on the other 15 (2,000 splits) | +1.4 (middle 95% −8.3 to +10.8) | −0.6 (−14.3 to +12.0) |
+| switch by how many fruit block others | +0.1 (−16.2 to +8.3) | −1.0 (−15.2 to +13.0) |
+
+**Reading.** Under full knowledge, no tree feature tested predicts which rule wins: a realistic switch gains about 0, and the hindsight bound is mostly noise. The idea is untested under the camera, where tree difficulty (occlusion at the first look) varies most. Test proposed for after V3/V4, from their records: stratify trees by the share of fruit hidden at the first look and check, on held-out trees, whether the best rule or leaving threshold differs by stratum. Pre-set rule: build a switching or conditioned policy only if the cross-validated gain's interval is above 0.
+
+## R73. [direct] [full knowledge] How low the arm goes: the height a catch net must stay below (2026-11-13)
+
+**Status: VALID** for the logged postures; **PROVISIONAL** as a net height (the planned trajectories between postures are not logged). User request: "there must be a height where the arm doesn't go below, we need to figure it out."
+
+**Method.** UR5e forward kinematics through the real link tubes (`vision_model.ur5e_skeleton`, checked against the URDF in R49), sampled along every link, for every logged posture of V2 and V2c (fruit to fruit): 3,058 postures at the start of an attempt, i.e. where the previous fruit was released. Plus 1,710 decision postures and 397 postures where the arm stowed or escaped to park, from the records. z is measured from the robot base = the desk top (RIG_SETUP.md).
+
+**Results** (centre-line of the arm; the tubes add about 4.5–6 cm of radius):
+- **The gripper stays high:** tip lowest 0.26 m, 5% below 0.35 m; tool0 (wrist 3) lowest 0.17 m.
+- **The elbow sets the limit.** More than 0.3 m from the base axis (over the tree side), 11.4% of postures have some arm point below 0.20 m, 6.7% below 0.15 m and 3.6% below 0.10 m. The lowest is 0.036 m: the upper arm and elbow, 0.4–0.65 m in front of the robot, folded down to reach low fruit from below.
+- **The planner allows this:** MoveIt's only floor is the desk top (a ground box at z = 0, `cluster_foliage_env._add_ground_to_scene`), and the tree stands on the desk (RIG_SETUP). With the arm as it plans today, no net height above the desk is guaranteed clear.
+- Approximate paths (linear in joint space between consecutive decision postures) give the same lowest point (0.036 m; 1% below 0.12 m).
+
+**Fruit heights** (census, 30 validation trees): reachable fruit 0.38–1.00 m above the desk top (5% below 0.44 m, median 0.63 m).
+
+**Consequence.** A net under the canopy needs a raised virtual floor in MoveIt, at the net height plus a margin, so the elbow is kept above it. That changes the environment (revision bump) and costs some reachability. Proposed measurement, as for the wood margin (R23, `measure_wood_margin.py`): census and plan success with the floor at 0.10, 0.15, 0.20 and 0.25 m, then choose the net height by a pre-set rule (for example the highest floor that costs < 2% of reachable fruit). Drop heights then: with the net at 0.20 m, 0.18–0.80 m (median about 0.43 m). The only drop guideline found is about 30 cm for mandarins onto packing lines, with soft padding (UF/IFAS PHNL 181); padded, raised catch canvases reduce citrus damage. A drop test on the chosen net is needed.
 
 ## R72. [basket] + [direct] [full knowledge] Per-tree spread (standard deviations) of the env-v6 results (2026-11-13)
 
