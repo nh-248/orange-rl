@@ -61,8 +61,8 @@ show("vegetative leaves stay within 30 cm of a branch (asserted per tree above)"
 # ── 3. camera ──
 c = vm.GlobalCamera()
 show(f"default camera = the chosen mount {tuple(c.c)}, looking up {vm.MOUNT_TILT_DEG:.0f} deg and turned "
-     f"toward +x (forward {np.round(c.forward, 2)})", np.allclose(c.c, (-0.57, -0.19, 0.07))
-     and c.forward[0] > 0 and c.forward[1] > 0 and abs(np.rad2deg(np.arcsin(c.forward[2])) - 35) < 1e-6)
+     f"toward +x (forward {np.round(c.forward, 2)})", np.allclose(c.c, (-0.985, 0.174, 0.15))   # R80 mount (6-R79)
+     and c.forward[0] > 0 and c.forward[1] > 0 and abs(np.rad2deg(np.arcsin(c.forward[2])) - 30) < 1e-6)
 show("camera axes are orthonormal, image-down points downward",
      abs(c.forward @ c.right) < 1e-9 and abs(c.forward @ c.down) < 1e-9 and c.down[2] < 0
      and np.isclose(np.linalg.norm(c.right), 1) and np.isclose(np.linalg.norm(c.down), 1))

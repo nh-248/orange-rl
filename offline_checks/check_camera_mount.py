@@ -1,5 +1,5 @@
-"""Offline check of the new global-camera mount (2026-10-15, R18): fixed on the ground 0.6 m
-left-behind of the base, 16:9 view, a MoveIt obstacle in the perception env only."""
+"""Offline check of the global-camera mount (2026-10-15, R18; moved 2026-11-15, R80: 1.0 m left of the base,
+15 cm up), 16:9 view, a MoveIt obstacle in the perception env only."""
 import sys
 sys.path.insert(0, '/home/eue/agri_ws/src/orange_rl')
 sys.path.insert(0, '/home/eue/agri_ws/src/orange_rl/offline_checks')
@@ -14,8 +14,9 @@ def show(msg, cond):
     assert cond
 
 c = vm.GlobalCamera()
-show(f"mount {tuple(c.c)}: {np.hypot(*c.c[:2]):.2f} m from the base, on the left-behind side (x<0, y<0)",
-     abs(np.hypot(*c.c[:2]) - 0.6) < 0.01 and c.c[0] < 0 and c.c[1] < 0 and c.c[2] < 0.1)
+show(f"mount {tuple(c.c)}: {np.hypot(*c.c[:2]):.2f} m from the base on the left (x<0), 10 deg in front of -x, "
+     f"low (R80, 6-R79; was 0.6 m left-behind, R18)",
+     abs(np.hypot(*c.c[:2]) - 1.0) < 0.01 and c.c[0] < 0 and 0 < c.c[1] < 0.25 and c.c[2] <= 0.2)
 show("16:9 view 69.4 x 42.5 deg", np.isclose(np.rad2deg(c.hfov), 69.4) and np.isclose(np.rad2deg(c.vfov), 42.5))
 show("one fixed camera per env (no pose change during an episode: _init_perception keeps it)",
      "if getattr(self, \"_camera\", None) is None" in open(

@@ -799,10 +799,13 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         obj.id = "col_camera"
         shape = SolidPrimitive()
         shape.type = SolidPrimitive.BOX
-        shape.dimensions = [float(v) for v in self.CAMERA_BOX]
+        # box from the desk top up past the camera body (D435i 25 mm tall + margin), so a raised
+        # mount (6-R79, R80: z 0.15) is still covered; at least CAMERA_BOX[2] (the low mount)
+        height = max(float(self.CAMERA_BOX[2]), float(MOUNT_POSITION[2]) + 0.045)
+        shape.dimensions = [float(self.CAMERA_BOX[0]), float(self.CAMERA_BOX[1]), height]
         p = Pose()
         p.position.x, p.position.y = float(MOUNT_POSITION[0]), float(MOUNT_POSITION[1])
-        p.position.z = self.CAMERA_BOX[2] / 2.0
+        p.position.z = height / 2.0
         p.orientation.w = 1.0
         obj.primitives.append(shape)
         obj.primitive_poses.append(p)

@@ -50,6 +50,10 @@ OUTCOMES THAT ONLY EXIST HERE
            The stem-length threshold is PROVISIONAL until the real-rig contact test (run queue
            Q21). CONTACT_RULE: "severity" (default) | "felt" (every contact is firm) | "old" (a
            contact fails the attempt, the fruit stays unknown; R34-R37 were made with "old").
+           DETECTED FRUIT (Q20, user 2026-11-15, part of 6-R79): the same rule at the TRUE surface
+           of fruit the planner knows only at their camera estimate; depth = only the part the
+           position error causes (DETECTED_CONTACTS, _classify_detected). Firm -> the attempt
+           fails; brush -> counted. Separate counters contacts_detected / brushes_detected.
   miss     the gripper went to the reported position, but that is further than GRASP_TOL
            from the fruit -> nothing grasped; the fruit is given up (a second try with the
            same estimate would miss again -- refining it is the wrist camera's job).
@@ -133,6 +137,7 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
         # public (readable through gym wrappers): per-episode perception counters
         self.percept = dict(looks=0, detected=0, detected_at_start=0, contacts=0,
                             carry_contacts=0, misses=0, touch_discovered=0, brushes=0,
+                            contacts_detected=0, brushes_detected=0, carry_contacts_detected=0,   # Q20
                             brush_depths=[], leaves=len(self._foliage))
         for o in self.oranges:
             o["brushes"], o["brush_max"] = 0, 0.0
@@ -252,6 +257,9 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
                     carry_contacts=self.percept["carry_contacts"], misses=self.percept["misses"],
                     touch_discovered=self.percept.get("touch_discovered", 0),
                     brushes=self.percept.get("brushes", 0),
+                    contacts_detected=self.percept.get("contacts_detected", 0),          # Q20
+                    brushes_detected=self.percept.get("brushes_detected", 0),
+                    carry_contacts_detected=self.percept.get("carry_contacts_detected", 0),
                     brushed_fruit=sum(1 for o in self.oranges if o.get("brushes", 0) > 0),
                     brushed_then_picked=sum(1 for o in self.oranges
                                             if o.get("brushes", 0) > 0 and o["picked"]),
@@ -326,6 +334,71 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
                 self.percept["brushes"] = self.percept.get("brushes", 0) + 1
                 self.percept.setdefault("brush_depths", []).append(depth)
         return firm, brush
+
+    # ── Q20 (user, 2026-11-15: "i need to penalize contact with fruit surface") ──
+    # A DETECTED fruit is planned around at its REPORTED position (error 4-12 mm, MoveIt margin
+    # FRUIT_MARGIN), so the arm can still reach its TRUE surface. The severity rule (brush / firm)
+    # now applies to detected fruit too, with depth = the part of the contact the position error
+    # causes: max(0, C - d_true) - max(0, C - d_reported), C = CONTACT_CLEARANCE, d = closest
+    # arm centre-line distance along the path. A perfectly detected fruit therefore never counts
+    # (the planner kept the arm clear of it); where the reported position was already clear by the
+    # proxy, depth is the same as for a hidden fruit. Firm -> the attempt fails (contact, motion
+    # time charged); the fruit stays at its camera estimate (the touch error, TOUCH_POS_SIGMA, is
+    # larger than the camera's). Brush -> counted (bruising), no effect. Counted in the totals and
+    # separately: percept contacts_detected / brushes_detected. The target itself is excluded.
+    DETECTED_CONTACTS = True
+
+    def _detected_fruit(self, exclude=None):
+        return [(i, o) for i, o in enumerate(self.oranges)
+                if not o["picked"] and not o.get("unknown") and i != exclude]
+
+    def _severity(self, items, depths):
+        """(firm, brush) from [(i, o)] and their contact depths (<= 0: no contact); brushes counted."""
+        firm, brush = [], []
+        for (i, o), depth in zip(items, depths):
+            if not depth > 0:
+                continue
+            stem = float(o.get("stem", self.FIRM_DEPTH_DEFAULT))
+            if self.CONTACT_RULE != "severity" or depth > stem:
+                firm.append(i)
+            else:
+                brush.append(i)
+                o["brushes"] = o.get("brushes", 0) + 1
+                o["brush_max"] = max(float(o.get("brush_max", 0.0)), float(depth))
+                self.percept["brushes"] = self.percept.get("brushes", 0) + 1
+                self.percept["brushes_detected"] = self.percept.get("brushes_detected", 0) + 1
+                self.percept.setdefault("brush_depths", []).append(float(depth))
+        return firm, brush
+
+    def _classify_detected(self, path, det):
+        """Q20 along an executed joint path: (firm, brush) among detected fruit `det`."""
+        if not det or not path or not self.DETECTED_CONTACTS:
+            return [], []
+        C = self.CONTACT_CLEARANCE
+        d_true = vm.path_min_dist(path, [o["true_pos"] for _, o in det])
+        d_rep = vm.path_min_dist(path, [o["pos"] for _, o in det])
+        return self._severity(det, np.maximum(0.0, C - d_true) - np.maximum(0.0, C - d_rep))
+
+    def _classify_envelope_detected(self, pose, det):
+        """Q20 for the GRASP: the gripper envelope around the reported target against detected
+        neighbours, true vs reported position (same depth rule, threshold = fruit radius)."""
+        from orange_rl.gripper_model import envelope_distance
+        if not det or not self.DETECTED_CONTACTS or pose is None or getattr(self, "orange_position", None) is None:
+            return [], []
+        target = np.asarray(self.orange_position, dtype=float)
+        u = target - np.asarray(pose[:3], dtype=float)
+        if np.linalg.norm(u) < 1e-9:
+            return [], []
+        kw = dict(tip_offset=self.ORANGE_RADIUS + self.GRASP_INSET, length=self.GRIPPER_LEN,
+                  standoff=(self.STANDOFF_DIST if self.TWO_STAGE else 0.0))
+        R = self.ORANGE_RADIUS
+        d_true = np.asarray(envelope_distance(target, u / np.linalg.norm(u), [o["true_pos"] for _, o in det], R, **kw), float)
+        d_rep = np.asarray(envelope_distance(target, u / np.linalg.norm(u), [o["pos"] for _, o in det], R, **kw), float)
+        return self._severity(det, np.maximum(0.0, R - d_true) - np.maximum(0.0, R - d_rep))
+
+    def _count_detected_contact(self, firm):
+        self.percept["contacts_detected"] = self.percept.get("contacts_detected", 0) + 1
+        self._last_contact = firm
 
     def _classify_envelope(self, pose, unk):
         """R56: as _classify_contacts, for the GRASP: the gripper envelope (gripper_model) around
@@ -403,6 +476,15 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
                 ex["exec_s"] = ex.get("traj_s", 0.0)   # the motion happened: charge its time
                 self._discover_by_touch(firm)          # ...and the contact was felt (Q17)
                 return False, True                     # the attempt ends as a CONTACT
+        # 1a. Q20: ...or the TRUE surface of a fruit the planner knew only at its camera estimate?
+        det = self._detected_fruit(exclude=self.target_idx)
+        if det and ex.get("path"):
+            firm, _brush = self._classify_detected(ex["path"], det)
+            if firm:
+                self.percept["contacts"] += 1
+                self._count_detected_contact(firm)
+                ex["exec_s"] = ex.get("traj_s", 0.0)
+                return False, True
         # 1b. R56: the grasp itself -- the gripper envelope (body + fingers closing around the
         #     target) against fruit the camera has not seen, e.g. the hidden half of a cluster
         unk = self._unknown_fruit()
@@ -414,6 +496,15 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
                 self._last_contact = firm
                 ex["exec_s"] = ex.get("traj_s", 0.0)
                 self._discover_by_touch(firm)
+                return False, True
+        det = self._detected_fruit(exclude=self.target_idx)          # Q20, the grasp envelope
+        if ok and det and getattr(self, "GRIPPER_ENVELOPE", False):
+            firm, _brush = self._classify_envelope_detected(pose, det)
+            if firm:
+                self.percept["contacts"] += 1
+                self.percept["grasp_contacts"] = self.percept.get("grasp_contacts", 0) + 1
+                self._count_detected_contact(firm)
+                ex["exec_s"] = ex.get("traj_s", 0.0)
                 return False, True
         # 2. the gripper is at the REPORTED position: is the fruit actually there?
         if ok and self.target_idx is not None:
@@ -437,6 +528,12 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
             if firm:
                 self.percept["carry_contacts"] += 1    # counted; the pick stands
                 self._discover_by_touch(firm)          # felt -> known (Q17)
+        det = self._detected_fruit()                   # Q20: detected fruit on the way out
+        if det and path:
+            firm, _brush = self._classify_detected(path, det)
+            if firm:
+                self.percept["carry_contacts"] += 1    # counted; the pick stands
+                self.percept["carry_contacts_detected"] = self.percept.get("carry_contacts_detected", 0) + 1
 
     def _primitive_dt(self, picked):
         dt = super()._primitive_dt(picked)

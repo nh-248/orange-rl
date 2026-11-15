@@ -30,19 +30,21 @@ The simulator randomises the trunk position within 0.70–0.80 m (y) and ±0.08 
 
 | item | value | notes |
 |---|---|---|
-| position (optical centre of the **colour** sensor) | **(−0.57, −0.19, 0.07)** m | 57 cm to the robot's −x side, 19 cm behind the base, 7 cm above the desk top; on the side away from the basket |
-| tilt | **35° up** (30° if the canopy turns out lower) | fine-tune from the live image: the fruit band should sit in the middle of the frame |
-| pan | **−30°** | turned 30° from +y back toward +x, so it looks diagonally across at the trunk (about 1.1 m away) |
+| position (optical centre of the **colour** sensor) | **(−0.985, +0.174, 0.15)** m | 98.5 cm to the robot's −x side, 17.4 cm in FRONT of the base (toward the tree), 15 cm above the desk top (a small stand or tripod; may be off the desk edge). Equivalently: 1.00 m from the base centre, on a bearing 10° in front of the −x axis. On the side away from the basket |
+| tilt | **30° up** | fine-tune from the live image: the fruit band should sit in the middle of the frame |
+| pan | **−65°** | turned 65° from +y toward +x, so it looks across at the canopy from the side |
 | roll | 0° | camera level side to side |
 | stream | **848 × 480 colour (16:9)** + depth aligned to colour | 16:9 uses the full sensor width (69.4 × 42.5° field of view); 640 × 480 crops it to 55° |
 | never moved or re-aimed during a run | — | the transform must stay valid; only the future wrist camera moves |
 
-**Why this mount** (results ledger R18, R31, R32):
+**Why this mount** (results ledger R80, 2026-11-15; replaces R18 / R32's (−0.57, −0.19, 0.07), 35° / −30°, which was chosen with an arm model that put the upper arm 13.8 cm off, R49):
 
-- It is the best position found, with tilt and pan both optimised: 75.8% of reachable fruit detected on the simulated trees, 72.4% if the tree is 15% shorter.
-- In front of the robot it would see only 13–42% (the reachable canopy is overhead). Behind the robot with tilt only, it would see 71%.
-- It is on the opposite side from the basket, so the arm parked at the basket (where every look after a carry is taken) stays out of view.
-- It is low and outside the arm's working space.
+- With the corrected arm, the arm parked at the deposit pose (the first look of every tree and every look after a carry) hides much of the lower front canopy from the old mount: first-look detection 53.6% of reachable fruit, against 72.1% with no arm in the way.
+- This mount, the best of 132 positions searched (radius 0.45–1.5 m, heights 0.07–0.45 m) under a rule set before the search, detects **63.5% (+9.9 points, 95% CI +6.8 to +12.9)** and keeps 98% of the reachable canopy in the frame ("the most encompassing view", user, 2026-11-15). Several positions 0.9–1.1 m out at 7–15 cm height are within 1 point of it, so a few centimetres of placement error do not matter.
+- It stays at least 0.30 m from the arm in every sampled working posture (the old mount came within 0.18 m), outside the catch net, and its median distance to the fruit is 1.10 m (old 1.02 m; D435i depth error grows with distance squared).
+- Looks taken with the arm inside the canopy (fruit to fruit, after each pick) are blocked about equally from either mount.
+
+**Check on the real rig before the first camera run:** park the arm at the deposit pose (joints in §3) and look at the live colour image: the upper arm should not cover the lower front of the canopy.
 
 ## 3. Basket
 

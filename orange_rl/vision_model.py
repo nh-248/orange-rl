@@ -253,7 +253,7 @@ def foliage_sdf(fol, name="foliage", n_points=10, thickness=0.001):
 # config/rig.yaml (or the file named by ORANGE_RL_RIG) every time a GlobalCamera is built with
 # default arguments. The values below are only the fallback when no file is found.
 RIG_FILE_DEFAULT = os.path.expanduser('~/agri_ws/src/orange_rl/config/rig.yaml')
-_FALLBACK_MOUNT = dict(position=(-0.57, -0.19, 0.07), tilt_deg=35.0, pan_deg=-30.0,
+_FALLBACK_MOUNT = dict(position=(-0.985, 0.174, 0.15), tilt_deg=30.0, pan_deg=-65.0,   # R80 (6-R79); was (-0.57, -0.19, 0.07), 35, -30
                        hfov_deg=69.4, vfov_deg=42.5)
 
 

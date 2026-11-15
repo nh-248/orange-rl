@@ -5,8 +5,11 @@
 # Override the file with the environment variable ORANGE_RL_RIG=/path/to/other.yaml.
 
 global_camera:
-  position: [-0.57, -0.19, 0.07]   # optical centre of the D435i COLOUR sensor
-  tilt_deg: 35.0                   # above horizontal
-  pan_deg: -30.0                   # about +z, measured from +y; negative = turned toward +x
+  # 6-R79 mount (2026-11-15, ledger R80 / V2b, user: "the most encompassing view"): 1.0 m from the
+  # base on a bearing 10 deg in front of the -x axis, 15 cm above the desk top; out of the parked
+  # arm's shadow. Before (R18/R32, chosen with the wrong arm model): [-0.57, -0.19, 0.07], 35 / -30.
+  position: [-0.985, 0.174, 0.15]  # optical centre of the D435i COLOUR sensor
+  tilt_deg: 30.0                   # above horizontal
+  pan_deg: -65.0                   # about +z, measured from +y; negative = turned toward +x
   hfov_deg: 69.4                   # 848x480 colour stream (16:9); read the real intrinsics
   vfov_deg: 42.5
