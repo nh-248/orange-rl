@@ -260,6 +260,7 @@ All on the 30 validation trees with full knowledge; test-tree numbers come later
 | same rule run twice (simulator noise) | — | 20 of 26 trees identical; ± 1.2 picks per tree | QUOTE | R74 |
 | whole system with the shortest-joint-move pose rule instead of the learned selector (V1h / V2h, new runs; V1 / V2 kept): best rule vs best rule, shortest − learned | **+1.7 (−4.1 to +7.1)**; every rule n.s. except keystone +21.0 (V1's stuck-arm trees not recurring) | **−1.4 (−16.3 to +11.4)**; every rule n.s.; random − nearest −23.8 again (order effect replicates), lam1.0's lead does not | QUOTE (validation): under full knowledge the low level's choice does not change system throughput | R77, R78 |
 | catch net under the canopy (MoveIt box 0–25 cm above the desk) | no reachable fruit lost up to 25 cm; plan success within noise; arm kept above it | (shared census) | QUOTE (method / rig design); net not adopted | R76 |
+| camera mount re-check (V2b; offline geometry with the 6-R79 net, corrected arm) [camera set-up] | first look (arm at park), both cycles: current mount 53.6% of usable fruit detected (72.1% without the arm); proposed (−0.90, 0.00, 0.07), 30° / −55°: **60.5%, +6.9 (+4.2 to +9.7)** | looks after a pick (arm in the canopy): 51.4% vs 51.0%, mount does not matter | PROVISIONAL (geometry); adoption with the user | R80 |
 | learned sequencer | not trained yet (V5–V7) | not trained yet | — | — |
 
 ## 7. In progress / not yet measured

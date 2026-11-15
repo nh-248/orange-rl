@@ -41,7 +41,8 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | measured | environment | use for the thesis | notes |
 |---|---|---|---|---|
-| — | — | env-v6 (6-R79) | no results yet | re-measure queue: ROBUSTNESS_PLAN.md, "env-v6 6-R79 re-measure" |
+| R80 | 2026-11-15 | env-v6 (6-R79 geometry: offline, with the catch net; computed on 6-R61 code), **[basket] + [direct] [camera set-up, geometry]: V2b camera mount / park pose re-check with the corrected arm** | PROVISIONAL (geometry); mount decision with the user | pre-set rule → move the camera to (−0.90, 0.00, 0.07), tilt 30°, pan −55°: first-look detection 53.6 → 60.5% (+6.9, +4.2 to +9.7); current mount fails the 0.20 m arm clearance (0.18 m); park variants report only; `env6-R61/v2b_camera_park_recheck.{log,json}` |
+| — | — | env-v6 (6-R79) | no simulator results yet | re-measure queue: ROBUSTNESS_PLAN.md, "env-v6 6-R79 re-measure" |
 
 ### A2. PREVIOUS REVISION: env-v6, 6-R61 (2026-11-07 → 11-15). VALID for 6-R61; it differs from 6-R79 only by the catch net (R76: no measurable cost in reachability or planning). Quote with its revision; the final thesis numbers are re-measured in 6-R79.
 
@@ -147,7 +148,8 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | Result | Status |
 |---|---|---|
-| — | No results yet in 6-R79 (re-measure queue in ROBUSTNESS_PLAN.md) | — |
+| R80 | **[basket] + [direct] [camera set-up, geometry] The parked arm costs the current camera 15–18 points of first-look detection; moving the camera to (−0.90, 0.00, 0.07), tilt 30°, pan −55° wins back +6.9 (+4.2 to +9.7).** 53.6 → 60.5% of usable fruit (arm radius 0.07; real 0.054: 57.1 → 62.5%). The gain comes only from leaving the upper arm's shadow (without the arm the current spot is 3 points better). The current mount is 0.18 m from the arm's centre-line (rule ≥ 0.20 m); the new one 0.29 m. Net costs 0 / 2.6 points. Looks with the arm in the canopy (direct) unchanged (51.4 vs 51.0%). Park turned 30° would add +6.6 at the current mount (report only). Adoption pending the user (desk space) | PROVISIONAL |
+| — | No simulator results yet in 6-R79 (re-measure queue in ROBUSTNESS_PLAN.md) | — |
 
 ### A2. PREVIOUS REVISION (env-v6, 6-R61): valid for 6-R61, re-measure in 6-R79 for the final numbers
 
@@ -258,7 +260,44 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 **Every entry in this part is measured in the current environment:** env-v6 at revision 6-R79 = 6-R61 plus the catch net under the canopy (R79). Results folder `~/agri_ws/experiment_results/env6-R79/`, code tag `env6-R79`. These are the numbers to quote, each with its cycle and knowledge tag. Newest first.
 
-*No results yet.* The re-measure queue is in ROBUSTNESS_PLAN.md ("env-v6 6-R79 re-measure").
+*No simulator results yet.* The re-measure queue is in ROBUSTNESS_PLAN.md ("env-v6 6-R79 re-measure").
+
+## R80. [basket] + [direct] [camera set-up, geometry] V2b: camera mount and park pose re-checked with the corrected arm and the catch net; the pre-set rule moves the camera to (−0.90, 0.00, 0.07) (2026-11-15)
+
+**Status: PROVISIONAL** (geometry only, no simulator; arm as capsules on the URDF centre-line; foliage model and detection curve PROVISIONAL as in R16/R18). **Offline geometry with the 6-R79 net, computed on 6-R61 code** (vision_model unchanged by R79; the net is an extra opaque box in this script only, real top 0.20 m, footprint x −0.75..0.75, y 0.25..1.25). Queue N3 / plan V2b. User request (2026-11-15): "go ahead with this re-check the camera mount and park pose first". Script `offline_checks/camera_park_recheck.py` (commit ff25385; pre-set rule in its docstring, written before any number), run 2026-11-15, 247 s, log + json `experiment_results/env6-R61/v2b_camera_park_recheck.{log,json}` (the env6-R79 folder did not exist yet).
+
+**Method.** Same model as the perception env's look (`_observe`): 9-ray visible share per fruit through leaves, wood, other fruit, the arm (`ur5e_skeleton`, radius ARM_VIEW_RADIUS 0.07 m; real tube 0.054 m as a check) and the net; detection probability from the visible share; usable fruit = some pose in the workspace with a wood-clear corridor (as R32). Env-v6 trees (65 mm fruit), tilt / pan tuned on trees 1000–1039 (253 usable fruit), scored on 0–149 (947 usable). Arm at park (= deposit pose), i.e. the first look in both cycles and every basket look. Candidates: the current mount + 48 positions, radius 0.45 / 0.60 / 0.75 / 0.90 m from the base on bearings 20° in front of, on, 20° and 35° behind the −x axis, at heights 0.07 / 0.25 / 0.45 m; tilt 15–65°, pan −75…+15° in 5° steps. Paired 95% bootstrap over trees (2,000), ratio of sums.
+
+**Pre-set rule.** Adopt a candidate only if (a) ≥ +3.0 points over the current mount with the CI above 0, (b) ≥ 0.20 m from the arm's centre-line at park, home and 4,122 working postures (post-pick postures of the env-v5 direct demonstrations, their approach starts, straight paths to park) and outside the net footprint, (c) median camera–fruit distance ≤ 1.25 × the current mount's (D435i depth error grows ~ d²). A tilt / pan re-tune alone on the same 3-point rule. Park variants report only.
+
+| mount | detected, first look (arm at park) | vs current (95%) | arm clearance | median distance | passes |
+|---|---|---|---|---|---|
+| **current (−0.57, −0.19, 0.07), 35° / −30°** | 53.6% | — | **0.18 m** | 1.02 m | (clearance fails) |
+| **(−0.90, 0.00, 0.07), 30° / −55°** | **60.5%** | **+6.9 (+4.2 to +9.7)** | 0.29 m | 1.11 m | **all → ADOPT under the rule** |
+| (−0.75, 0.00, 0.07), 35° / −40° | 59.6% | +6.0 (+3.4 to +8.7) | 0.21 m | 1.01 m | all |
+| (−0.90, 0.00, 0.25), 25° / −50° | 58.6% | +5.0 (+2.2 to +7.6) | 0.23 m | 1.03 m | all |
+| (−0.60, 0.00, 0.07), 40° / −35° | 57.5% | +3.8 (+1.0 to +6.4) | 0.16 m | 0.93 m | clearance fails |
+| (−0.85, −0.31, 0.07), 20° behind | 55.8% | +2.1 (+0.5 to +3.7) | 0.47 m | 1.24 m | gain fails |
+
+Re-tuning tilt / pan at the current position: the tune trees choose the configured 35° / −30° again (+0.0). Higher mounts lose: at 0.45 m the camera looks across the canopy edge and the arm's reach (clearance < 0.2 m for most). Positions 20° in front of the −x axis fail: the arm reaches them, or the tree leaves the field of view. **The winner is at the grid's edge (r 0.90 m); larger radii were not tested.**
+
+**What the arm and the net cost (detected share of usable fruit, test trees):**
+
+| | no arm, no net | no arm, net | arm at park, r 0.054 (real) | arm at park, r 0.07 (sim) | arm at home, r 0.07 |
+|---|---|---|---|---|---|
+| current mount | 72.1% | 72.1% | 57.1% | 53.6% | 56.5% |
+| (−0.90, 0.00, 0.07) | 68.9% | 66.3% | 62.5% | 60.5% | 61.7% |
+
+**Park variants (report only; turning park / deposit changes every full-knowledge result):** park with the shoulder pan turned −30° / −15° / +15° / +30°: current mount 60.3 (+6.6, +5.2 to +8.0) / 57.0 (+3.3) / 50.4 (−3.2) / 49.7% (−3.9); at the new mount +2.2 / +1.0 / +0.1 / −2.2.
+
+**Fruit to fruit, looks after a pick (arm in the canopy, 120 post-pick postures × 25 test trees):** current 71.2% without the arm → 51.4% with it (10th pct 35.7%); new mount 65.0% → 51.0% (35.3%). The in-canopy looks are equally blocked from both mounts.
+
+**Reading.**
+1. **The parked arm is the largest single loss at the current mount:** 72.1% → 53.6% (−18.5 points with the simulator's arm radius; −15.0 with the real tube). R49 measured the hidden share of visible fruit (11–16%); in detection terms the cost is larger, because partly hidden fruit are also detected less often.
+2. **Moving the camera 33 cm further left, level with the base, recovers +6.9 points** for the first look and every basket look, by leaving the upper arm's shadow. It sees the canopy at a flatter angle (−3.2 points without any arm, −2.6 more from the net), so it is not a better view of the tree, only a less blocked one.
+3. **The current mount is too close to the arm** (0.18 m from the centre-line in some working postures; the camera is a MoveIt obstacle in the perception env, so the planner would route around it at a cost). The new mount is 0.29 m away.
+4. **Under fruit to fruit the mount does not matter for the looks after each pick** (51.4 vs 51.0%): the arm inside the canopy blocks both views alike. The first look and the final look from park (R45) gain as in basket.
+5. **Decision for the user:** the pre-set rule says MOVE. It needs room for the camera 0.90 m to the left of the base centre, level with it (y = 0), 7 cm above the desk top, which may be off the desk edge (tripod). Check on the real rig with the arm at the deposit pose and the live image. If adopted: `config/rig.yaml` + `docs/RIG_SETUP.md` changed before the first 6-R79 perception run (N4 / N5), no extra revision bump (agreed with the other session).
 
 ---
 ---
