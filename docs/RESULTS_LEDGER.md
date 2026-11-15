@@ -41,6 +41,8 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | measured | environment | use for the thesis | notes |
 |---|---|---|---|---|
+| R78 | 2026-11-13/14 | env-v6 (6-R61), **[direct] [full knowledge]: V2h, the eight fruit-to-fruit rules with the shortest-joint-move pose rule instead of the learned selector** (new run; V2 = R70 untouched) | VALID | best vs best −1.4 (−16.3 to +11.4); every rule n.s. vs its V2 self; random −23.8 vs nearest (order effect replicates); lam1.0's V2 lead does not; start rejections 2.4× V2; `env6-R61/eval_v6_direct_poseshortest/` |
+| R77 | 2026-11-13 | env-v6 (6-R61), **[basket] [full knowledge]: V1h, the seven basket rules with the shortest-joint-move pose rule instead of the learned selector** (new run; V1 = R69 untouched) | VALID | best vs best +1.7 (−4.1 to +7.1); every rule within ± 4.3 n.s. of its V1 self except keystone +21.0 (its V1 stuck-arm trees); still no rule beats nearest; `env6-R61/eval_v6_poseshortest/` |
 | R76 | 2026-11-13 | env-v6 (6-R61), **[basket] + [direct] [full knowledge]: catch-net study (net box 0–25 cm in MoveIt, census + plan-only)** | VALID (measurement; net not adopted) | no reachable fruit lost up to 25 cm; plan success unchanged (within noise); arm kept above the net (≥ 3.3 cm centre-line); rule → 20 cm; `env6-R61/net_floor_study.json` |
 | R75 | 2026-11-13 | env-v6 (6-R61), **[basket] + [direct] [full knowledge]: leaving rule "slower" (marginal value theorem) re-scored on V1/V2/V2c** (offline) | VALID | m = 1 never significantly hurts; rescues stuck rules (basket keystone +7.8, CI +0.2 to +16.4); best rules +0.0 / −0.5; m = 0.5 too strict |
 | R74 | 2026-11-13 | env-v6 (6-R61), **[basket] + [direct] [full knowledge]: simulator noise floor and per-tree rule switching** (offline) | VALID | same rule twice: 20/26 trees identical, RMS 1.2 picks per tree; detectable 13–18 fruit/h (30 trees), 7–10 (90); feature-based switching ≈ 0 |
@@ -138,6 +140,8 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | Result | Status |
 |---|---|---|
+| R78 | **[direct] [full knowledge] V2h: swapping the learned pose selector for the shortest-joint-move rule does not change fruit-to-fruit throughput.** Best vs best: tsp 222.6 vs lam1.0 223.9, −1.4 (−16.3 to +11.4); no rule differs from its V2 self (all CIs contain 0). Random is again clearly worse than nearest (−23.8, −41.7 to −4.0; −18.0 without the stuck trees), so the order effect replicates; lam1.0's V2 lead does not (−6.2 vs nearest here), so no single order rule is best. Shortest moves double the start rejections (1,265 vs 524; 75% on 3 trees) and end-stow failures reach 5.8% of trees | VALID |
+| R77 | **[basket] [full knowledge] V1h: swapping the learned pose selector for the shortest-joint-move rule does not change basket throughput.** Best vs best: lam1.0 183.2 vs quickest 181.5, +1.7 (−4.1 to +7.1); six of seven rules within ± 4.3 (all n.s.) of their V1 selves; keystone +21.0 (+4.5 to +35.0) only because its V1 stuck-arm trees did not recur (+4.8, −0.5 to +9.4 without them). Still no rule beats nearest-first (lam1.0 +3.4, significant only at τ 0–20 s). Start rejections fell 540 → 212 | VALID |
 | R76 | **[basket] + [direct] [full knowledge] A catch net up to 25 cm above the desk costs nothing measurable.** No reachable fruit lost (beyond census noise), plan success unchanged; with the net in its scene MoveIt keeps the arm above it. Proposed choice 20 cm (drops 0.18–0.80 m, median 0.43 m); model it in MoveIt ~5 cm above its real top; adopting it = revision bump | VALID |
 | R75 | **[basket] + [direct] [full knowledge] "Leave when slower than the orchard rate" is a safety net, not a throughput gain.** Giving-up time 3600/ρ (16–20 s): never significantly hurts at m = 1, rescues the rules that get stuck (basket keystone +7.8, direct easiest +13.8), leaves the best rules unchanged (quickest −0.5, lam1.0 +0.0) at every τ; a strict m = 0.5 costs fruit (direct tsp −7.0) | VALID |
 | R74 | **[basket] + [direct] [full knowledge] Noise floor and rule switching.** The same rule run twice repeats on 20 of 26 trees, ± 1.2 picks per tree (stuck-arm trees); a paired difference of 13–18 fruit/h is detectable on 30 trees, 7–10 on 90. Switching rules by a first-look tree feature gains ≈ 0 under full knowledge (hindsight bound +11 / +18 is mostly noise); camera untested | VALID |
@@ -239,6 +243,67 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 # PART A. CURRENT ENVIRONMENT: env-v6, revision 6-R61 (from 2026-11-07)
 
 **Every entry in this part was measured in the current, corrected environment** (env-v6 at revision 6-R61: 65 mm fruit, fruit clusters and the gripper envelope, real arm speed, escape back-out, every R57–R61 correction). Results folder `~/agri_ws/experiment_results/env6-R61/`, code tag `env6-R61`. These are the numbers to quote, each with its cycle and knowledge tag. Newest first. A new environment revision starts a new part above this one.
+
+## R78. [direct] [full knowledge] V2h: the fruit-to-fruit rules with the shortest-joint-move pose rule; throughput unchanged vs the learned selector (V2), the order effect replicates, lam1.0's lead does not (2026-11-14)
+
+**Status: VALID** (validation trees, one run). **What is new and what is old:** V2h is a NEW run; **V2 (R70, `eval_v6_direct/`) is untouched and stays the reference for the learned selector.** The ONLY change from V2 is the pose choice: learned `lowlevel_v4d` → shortest joint move (`pose_rules.py`, `--pose-rule shortest`). Same 30 validation trees (9000–9029), same eight rules, same environment revision 6-R61; the code adds only reporting since V2 (per-tree SDs R72, slower rule R75). Run `rules_v6d_poseshortest` = `run_hier_eval_only.py --direct --pose-rule shortest` under `scripts/supervise.sh`, launched by `supervise/chain_v1h_v2h.sh`, 2026-11-13 22:21 → 2026-11-14 04:17, attempt 1, 0 restarts, 0 tracebacks, 0 health alerts, commit 31035e4 (install = source checked at launch), `env6-R61/eval_v6_direct_poseshortest/` (META pose_rule shortest). The trainer settings it prints are flagged NOT FOR TRAINING; those of R70 stay in force. Paired analysis: `TP.paired_bootstrap` (throughput.py, the evaluator's own code), 1,000 resamples over trees, τ 30 s, park-move model fitted per run as the evaluator does. **Noise floor:** the same rule run twice differs by about ± 10 fruit/h on 30 trees (R71/R74); under fruit to fruit, single stuck-arm trees move a rule by 15–20 fruit/h.
+
+**Shortest − learned, the same rule on the same trees (fruit/h, τ 30 s, cap_nominal; until-done in brackets where it differs by more than 3):**
+
+| rule | V2 learned | V2h shortest | shortest − learned (95%) | picks V2 / V2h | time per tree V2 / V2h (s) |
+|---|---|---|---|---|---|
+| tsp | 218.8 | 222.6 | +3.8 (−9.8 to +16.4) | 192 / 192 | 75.3 / 73.5 |
+| lam0.5 | 217.9 | 217.9 | +0.1 (−15.5 to +14.6) | 188 / 191 | 74.0 / 75.2 |
+| nearest | 212.4 | 218.9 | +6.6 (−8.2 to +21.6) | 191 / 188 | 78.3 / 73.7 |
+| keystone | 210.9 | 215.5 | +4.6 (−13.9 to +18.9) [until done −5.2] | 191 / 184 | 78.7 / 77.4 |
+| lam1.0 | 223.9 | 212.8 | −11.2 (−27.2 to +5.9) | 187 / 189 | 70.8 / 77.6 |
+| easiest | 194.3 | 208.5 | +14.2 (−14.1 to +40.0) [until done +20.5] | 182 / 181 | 86.1 / 74.1 |
+| quickest | 214.2 | 207.3 | −6.9 (−33.6 to +17.8) [until done −15.5] | 189 / 181 | 76.1 / 79.6 |
+| random | 193.7 | 195.2 | +1.5 (−16.8 to +19.1) | 190 / 185 | 87.9 / 86.3 |
+| **best vs best** | lam1.0 223.9 | tsp 222.6 | **−1.4 (−16.3 to +11.4)** | | |
+
+Mean over the eight rules (until done): −0.5 fruit/h. No interval excludes 0 at any τ 0–180 s.
+
+**Rules within V2h (vs nearest-first 218.9, T* 110 s):** tsp +3.6 (−8.3 to +15.7), lam0.5 −1.0, keystone −3.4, lam1.0 −6.2 (−16.6 to +4.2), easiest −10.4, quickest −11.7, **random −23.8 (−42.2 to −3.7), below 0 at every τ 0–180 s**. Without the four stuck-arm trees of this run (9017, 9025, 9018, 9008): random −18.0 (−32.9 to −1.2).
+
+**Direct − basket under the shortest rule (V2h − V1h, same trees):** nearest +39.1 (+25.4 to +53.9); best vs best (tsp vs lam1.0) +39.4 (+26.6 to +51.4). R70 with the learned selectors: +33.7 / +41.3.
+
+**Health.** Over the 240 tree runs: exec_start_rejected **1,265 (V2: 524)**, retry gave up 354 (142); plan_fail_slow 425 (190), code −4 358 (159), code −2 232 (151); escape ok / failed 149 / **99 = 40%** (133 / 59 = 31%); retreat failed 100 (75); **end-stow failures on 14 of 240 trees = 5.8%** (V2: 11 = 4.6%). The start rejections concentrate on 9017 (397) and 9025 (390), then 9018 (163): 75% on three trees (V2: 9018, 9007, 9002, 77%). MoveIt start-rejection rate per rule: quickest 54%, random 53%, lam1.0 32%, keystone 31% vs 4–21% for those rules in V2. The R61 stow rule (< 5%) was the acceptance test of the escape back-out with the learned selector and passed in V2 (R70); this 5.8% is reported as a property of the shortest rule under fruit to fruit, not a new gate.
+
+**Reading.**
+1. **The low level's choice does not change fruit-to-fruit throughput.** Best vs best −1.4 (CI ± 15); no rule moves outside the noise. Together with R67 (pose level) and R77 (basket): under full knowledge, the shortest-joint-move rule is as good as the learned pose selector at the whole-system level, in both cycles.
+2. **Why it ties despite worse health:** shortest moves pick the closest joint configuration, which under fruit to fruit (arm already inside the canopy) more often starts in or near contact; start rejections more than double and escapes fail more, but on a few trees (9017, 9025). On the other trees it saves time per move. The two cancel (R67 saw the same at the pose level: shorter moves, more failed plans).
+3. **The order effect replicates; the identity of the best rule does not.** Random is worse than nearest in both V2 and V2h (−18.7, −23.8), robust to removing stuck trees. lam1.0 led in V2 (+11.6, n.s.) but trails nearest in V2h (−6.2); tsp leads here (+3.6, n.s.). With swings of 10–15 fruit/h between the two runs, the near-tie among nearest, tsp, lam0.5 and lam1.0 cannot be ranked on 30 trees; the 90 test trees (queue #21) are needed for that.
+4. **Fruit to fruit beats basket by about 39 fruit/h (+22%) with either low level** (R70: +34 / +41): the cycle design is still the largest effect measured.
+5. **For the thesis:** keep the learned selectors in the hierarchy (they supply the sequencer's per-fruit forecast, R53; L1p tests them under the camera, #13b), and state that under full knowledge a shortest-joint-move heuristic gives the same system throughput.
+
+## R77. [basket] [full knowledge] V1h: the basket rules with the shortest-joint-move pose rule; throughput unchanged vs the learned selector (V1), still no rule beats nearest-first (2026-11-13)
+
+**Status: VALID** (validation trees, one run). **What is new and what is old:** V1h is a NEW run; **V1 (R69, `eval_v6/`) is untouched and stays the reference for the learned selector.** The ONLY change from V1 is the pose choice: learned `lowlevel_v4` → shortest joint move (`--pose-rule shortest`). Same 30 validation trees, same seven rules, same revision 6-R61; reporting-only code changes since V1 (R72, R75). Run `rules_v6_poseshortest` = `run_hier_eval_only.py --pose-rule shortest` under `scripts/supervise.sh`, launched by `supervise/chain_v1h_v2h.sh`, 2026-11-13 16:39 → 22:18, attempt 1, 0 restarts, 0 tracebacks, 0 health alerts, commit 31035e4, `env6-R61/eval_v6_poseshortest/` (META pose_rule shortest). Trainer settings printed NOT FOR TRAINING; R69's stay in force. Analysis as in R78. Noise floor ± 10 fruit/h (R71/R74).
+
+**Shortest − learned, the same rule on the same trees (fruit/h, τ 30 s, cap_nominal):**
+
+| rule | V1 learned | V1h shortest | shortest − learned (95%) | picks V1 / V1h | time per tree V1 / V1h (s) |
+|---|---|---|---|---|---|
+| lam1.0 | 178.8 | 183.2 | +4.3 (−2.6 to +10.5) | 184 / 185 | 94.7 / 92.5 |
+| keystone | 161.9 | 182.8 | **+21.0 (+4.5 to +35.0)** | 174 / 192 | 99.7 / 96.5 |
+| nearest | 177.9 | 179.8 | +1.9 (−5.4 to +10.1) | 185 / 190 | 94.8 / 97.1 |
+| quickest | 181.5 | 179.2 | −2.3 (−8.7 to +3.2) | 190 / 188 | 95.7 / 96.5 |
+| random | 178.3 | 178.5 | +0.3 (−5.0 to +6.0) | 184 / 191 | 93.8 / 98.4 |
+| lam0.5 | 180.3 | 178.4 | −1.9 (−10.6 to +7.3) | 187 / 188 | 94.9 / 97.5 |
+| easiest | 179.8 | 177.5 | −2.4 (−8.6 to +3.8) | 183 / 186 | 92.5 / 95.9 |
+| **best vs best** | quickest 181.5 | lam1.0 183.2 | **+1.7 (−4.1 to +7.1)** | | |
+
+Mean over the seven rules (until done): +2.8 fruit/h (−3.0 to +21.1); without keystone about −0.3. **Keystone:** its V1 deficit came from four stuck-arm trees (9008, 9012, 9014, 9017; R69). Without them, shortest − learned = +4.8 (−0.5 to +9.4), and nearest on the same 26 trees +1.7 (−6.9 to +10.4). So the keystone gain is the stuck-arm trees not recurring, not a better low level for keystone. R75's slower leaving rule rescued +7.8 of the same deficit.
+
+**Rules within V1h (vs nearest-first 179.8, T* 140 s):** lam1.0 +3.4 (−1.4 to +8.6; above 0 only at τ 0–20 s), keystone +3.0, random −1.3, lam0.5 −1.4, quickest −0.6, easiest −2.3, all n.s. at τ 30 s. Same conclusion as R69: under basket, fruit order does not change throughput.
+
+**Health.** 210 tree runs: exec_start_rejected **212 (V1: 540)**, retry gave up 57 (152); plan_fail_slow 68 (187), code −4 52 (152), code −2 35 (156); retreat failed 62 (37). Picks 1,320 vs 1,287. Under basket the arm starts each move from park outside the canopy, so the shortest joint move rarely starts in contact. It makes MoveIt's job easier here, the opposite of fruit to fruit (R78).
+
+**Reading.**
+1. **The low level's choice does not change basket throughput** (best vs best +1.7, CI ± 6). This agrees with R67 at the pose level (selector vs shortest +2.2, n.s.).
+2. **The R69 conclusion holds with a different low level:** no rule beats nearest-first under basket.
+3. Shortest moves make basket runs healthier (start rejections −61%) without a throughput gain: V1h spends a few seconds more per tree on most rules and picks a few more fruit, so fruit/h is unchanged.
 
 ## R76. [basket] + [direct] [full knowledge] Catch net: a net up to 25 cm above the desk costs no reachable fruit, and MoveIt keeps the arm above it (2026-11-13)
 
