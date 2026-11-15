@@ -38,7 +38,7 @@ The single list of every upcoming run, next first. One simulator at a time. Exac
 
 | # | run / step | what it answers | ≈ time | depends on / status |
 |---|---|---|---|---|
-| N0 | `smoke_ll4_r79`, `smoke_ll4d_r79` = `run_fulltree_diagnostic.py --smoke` / `--direct --smoke` | the net is in the scene of a real run; nothing breaks (tracebacks, escapes, stows) | 2 × 40 min | PROPOSED; first |
+| N0 | `smoke_ll4_r79`, `smoke_ll4d_r79` = `run_fulltree_diagnostic.py --smoke` / `--direct --smoke` | the net is in the scene of a real run; nothing breaks (tracebacks, escapes, stows) | 2 × 40 min | **RUNNING** since 2026-11-15 14:46 (launched by the other session on the user's go): chain `env6-R79/supervise/chain_n0_smokes.sh`, basket then direct, ETA ≈ 16:10 |
 | N1 | `train_ll4_s0`, `train_ll4d_s0` (as R63 / R65, `--seeds 0`) | the full-knowledge pose selectors in 6-R79 (the hierarchy's low level until the decision; also an arm of L1-RQ1p) | 2 × 7 h | PROPOSED; after N0 |
 | N2 | `rules_v6`, `rules_v6d` (as R69 / R70, same flags) | V1 / V2 in 6-R79: rules, the cycle comparison, new trainer settings (ρ, caps, demo leave rule, ρ check) | 2 × 6 h | PROPOSED; after N1 |
 | N3 | V2b camera / park re-check (offline) | camera mount; any change goes into rig.yaml before the first 6-R79 perception run (no extra bump) | offline | **DONE 2026-11-15 → R80; ADOPTED → R81:** camera at (−0.985, +0.174, 0.15), tilt 30°, pan −65° (first-look detection +9.9 / +7.2 points at park / home, +5.0 with the arm in the canopy; user: "the most encompassing view"), and Q20 (contacts with detected fruit) in the perception env; both in 6-R79 before any perception artefact. **Still to do on the real rig:** place the camera, then look at the live image with the arm at the deposit pose |
