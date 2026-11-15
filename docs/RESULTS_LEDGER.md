@@ -41,6 +41,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | measured | environment | use for the thesis | notes |
 |---|---|---|---|---|
+| R76 | 2026-11-13 | env-v6 (6-R61), **[basket] + [direct] [full knowledge]: catch-net study (net box 0–25 cm in MoveIt, census + plan-only)** | VALID (measurement; net not adopted) | no reachable fruit lost up to 25 cm; plan success unchanged (within noise); arm kept above the net (≥ 3.3 cm centre-line); rule → 20 cm; `env6-R61/net_floor_study.json` |
 | R75 | 2026-11-13 | env-v6 (6-R61), **[basket] + [direct] [full knowledge]: leaving rule "slower" (marginal value theorem) re-scored on V1/V2/V2c** (offline) | VALID | m = 1 never significantly hurts; rescues stuck rules (basket keystone +7.8, CI +0.2 to +16.4); best rules +0.0 / −0.5; m = 0.5 too strict |
 | R74 | 2026-11-13 | env-v6 (6-R61), **[basket] + [direct] [full knowledge]: simulator noise floor and per-tree rule switching** (offline) | VALID | same rule twice: 20/26 trees identical, RMS 1.2 picks per tree; detectable 13–18 fruit/h (30 trees), 7–10 (90); feature-based switching ≈ 0 |
 | R73 | 2026-11-13 | env-v6 (6-R61), **[direct] [full knowledge]: lowest arm point (catch-net height)** (FK of logged postures) | VALID (postures); PROVISIONAL (net height) | elbow down to 0.036 m above the desk; 11% of postures below 0.20 m over the tree; gripper tip ≥ 0.26 m |
@@ -137,6 +138,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | Result | Status |
 |---|---|---|
+| R76 | **[basket] + [direct] [full knowledge] A catch net up to 25 cm above the desk costs nothing measurable.** No reachable fruit lost (beyond census noise), plan success unchanged; with the net in its scene MoveIt keeps the arm above it. Proposed choice 20 cm (drops 0.18–0.80 m, median 0.43 m); model it in MoveIt ~5 cm above its real top; adopting it = revision bump | VALID |
 | R75 | **[basket] + [direct] [full knowledge] "Leave when slower than the orchard rate" is a safety net, not a throughput gain.** Giving-up time 3600/ρ (16–20 s): never significantly hurts at m = 1, rescues the rules that get stuck (basket keystone +7.8, direct easiest +13.8), leaves the best rules unchanged (quickest −0.5, lam1.0 +0.0) at every τ; a strict m = 0.5 costs fruit (direct tsp −7.0) | VALID |
 | R74 | **[basket] + [direct] [full knowledge] Noise floor and rule switching.** The same rule run twice repeats on 20 of 26 trees, ± 1.2 picks per tree (stuck-arm trees); a paired difference of 13–18 fruit/h is detectable on 30 trees, 7–10 on 90. Switching rules by a first-look tree feature gains ≈ 0 under full knowledge (hindsight bound +11 / +18 is mostly noise); camera untested | VALID |
 | R73 | **[direct] [full knowledge] The elbow, not the gripper, sets the catch-net height.** It folds down to 4 cm above the desk top 0.4–0.65 m in front of the robot (11% of postures below 0.20 m over the tree); the planner's only floor is the desk. A net needs a raised MoveIt floor (revision bump) and a floor-height study | VALID / PROVISIONAL |
@@ -237,6 +239,30 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 # PART A. CURRENT ENVIRONMENT: env-v6, revision 6-R61 (from 2026-11-07)
 
 **Every entry in this part was measured in the current, corrected environment** (env-v6 at revision 6-R61: 65 mm fruit, fruit clusters and the gripper envelope, real arm speed, escape back-out, every R57–R61 correction). Results folder `~/agri_ws/experiment_results/env6-R61/`, code tag `env6-R61`. These are the numbers to quote, each with its cycle and knowledge tag. Newest first. A new environment revision starts a new part above this one.
+
+## R76. [basket] + [direct] [full knowledge] Catch net: a net up to 25 cm above the desk costs no reachable fruit, and MoveIt keeps the arm above it (2026-11-13)
+
+**Status: VALID** (measurement in simulation; the net itself is not adopted, so there is no environment change and no revision bump). Run `net_floor` = `measure_net_floor.py` under `scripts/supervise.sh`, 2026-11-13 15:5x → 16:35, attempt 1, 0 tracebacks, commit 31035e4, env revision 6-R61, `env6-R61/net_floor_study.json`, log `supervise/net_floor/`. User request (R73 follow-up): "there must be a height where the arm doesn't go below, we need to figure it out."
+
+**Method.** Same 30 validation trees, each built once. For each net height h (0 = no net, 10, 15, 20, 25 cm above the desk top), a solid box from the desk top up to h was added to MoveIt's scene under the canopy (x −0.75 to 0.75 m, y 0.25 to 1.25 m: in front of the robot, clear of its base). Then the reachability census was re-run (fresh, no cache), and every reachable fruit's first feasible pose was planned plan-only (nothing moves), recording success and the lowest point of the arm's centre-line over the net area. The net box was removed after every tree.
+
+| net top | reachable fruit | lost | plan-only success (vs no net, paired over trees, 95%) | lowest arm centre-line over the net (successful plans) | 5th percentile |
+|---|---|---|---|---|---|
+| none (desk top only) | 221 / 221 | — | 82 / 221 = 37% | 0.103 m | 0.193 m |
+| 10 cm | 220 | 1 | 40% (+2.4, −4.4 to +9.4) | 0.202 m (10.2 cm above the net) | 0.240 m |
+| 15 cm | 221 | 0 | 38% (+0.9, −5.5 to +7.9) | 0.233 m (8.3 cm above) | 0.297 m |
+| 20 cm | 221 | 0 | 36% (−1.4, −9.0 to +6.9) | 0.288 m (8.8 cm above) | 0.356 m |
+| 25 cm | 220 | 1 | 35% (−2.6, −8.4 to +3.1) | 0.283 m (3.3 cm above) | 0.382 m |
+
+The two "lost" fruit (9005 at 10 cm, 9013 at 25 cm) are each lost at that one height only and reachable at every higher one: census IK randomness (R8: ± 1 fruit on 2 of 30 trees), not the net.
+
+**Caveat on plan success.** The study plans from the start posture to the first feasible pose's IK goal, without the environment's goal selection (nearest-posture IK, retries). Its absolute success (35–40%, OMPL "no solution" timeouts) is therefore not comparable with real runs (≈ 96%, R63). It is the same procedure at every height, so the paired differences are fair: all are within noise. The lowest-point column describes successful plans only.
+
+**Reading.**
+1. **Up to 25 cm, a net costs nothing measurable:** no reachable fruit lost beyond census noise, no change in plan success. The lowest reachable fruit is at 0.38 m, and approaches from below keep the gripper about 8 cm under the fruit (R73), so the gripper only gets close to a net above about 0.30 m (untested).
+2. **With the net in its scene, MoveIt keeps the arm above it.** Every planned path's lowest centre-line point was above the net top, by 3.3 cm at 25 cm. The UR5e wrist tubes are about 3.5–4.5 cm in radius, so the arm surface can come down to the net. **Model the net in MoveIt about 5 cm above its real top surface** (sag, mounting tolerance).
+3. **Choice (proposed pre-set rule: the highest h that costs < 2% of reachable fruit and < 2 points of plan success): 20 cm** (25 cm's −2.6 points is noise, CI −8.4 to +3.1, but fails the point rule as written). Drop heights with the net top at 20 cm: 0.18–0.80 m, median 0.43 m (fruit 0.38–1.00 m, census); at 25 cm: 0.13–0.75 m, median 0.38 m. The only guideline found is about 30 cm for mandarins onto packing lines (UF/IFAS PHNL 181), so most drops are above it; a drop test on the real net is needed.
+4. **Adopting a net is an environment change:** a collision object in MoveIt at net height + 5 cm margin over its footprint, plus a revision bump. Not done; the user decides. 30–35 cm (shorter drops) is untested and would start to cost the lowest fruit.
 
 ## R75. [basket] + [direct] [full knowledge] "Leave when slower than the orchard rate": a safety net, not a throughput gain (2026-11-13)
 

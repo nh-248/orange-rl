@@ -256,6 +256,7 @@ All on the 30 validation trees with full knowledge; test-tree numbers come later
 | leaving rule "slower" (leave once no pick for 3600/ρ s), nearest / best rule vs until done | +1.3 (+0.0 to +3.9) / −0.5 | +2.9 (+0.0 to +8.5) / +0.0 | QUOTE (validation): a safety net for stuck rules (basket keystone +7.8), no gain for the best rules | R75 |
 | per-tree SD of fruit/h (single trees) / paired SD vs nearest-first | 22–41 / 23–43 | 28–57 / 19–51 | QUOTE (descriptive) | R72 |
 | same rule run twice (simulator noise) | — | 20 of 26 trees identical; ± 1.2 picks per tree | QUOTE | R74 |
+| catch net under the canopy (MoveIt box 0–25 cm above the desk) | no reachable fruit lost up to 25 cm; plan success within noise; arm kept above it | (shared census) | QUOTE (method / rig design); net not adopted | R76 |
 | learned sequencer | not trained yet (V5–V7) | not trained yet | — | — |
 
 ## 7. In progress / not yet measured
