@@ -88,7 +88,7 @@ Not re-run unless a 6-R79 result moves: the pose-level chain (R64–R68), V2c (R
 | 23 | E1 data scaling (30,000 decisions) and E1b exploration arm | Q6, Q7 | does more data or exploration open a gap? | ≈ 4.6 days + ≈ 1.5 days | needs code |
 | 24 | E3 lam1.0 imitation | Q8 | imitating the strongest rule instead of nearest-first | 3 h + 2 × 13 h | needs code |
 | 25 | E4 budget-aware learner | Q9 | clock input / budget end | 2 × 13 h | needs code; check whether the average-reward learner (R51) already covers it |
-| 26 | E7 / E7b low level under fruit to fruit, off-policy LL | Q10, Q11 | | ≈ 1 day + 6 h | E7 is probably covered by `lowlevel_v4d` (R54, one selector per condition): confirm with the user before running |
+| 26 | E7 / E7b low level under fruit to fruit, off-policy LL | Q10, Q11 | | ≈ 1 day + 6 h | E7 is probably covered by `lowlevel_v4d` (R54, one selector per condition): user asked for the alternatives first (2026-11-15), still open. **E7b PARKED (user, 2026-11-15: "agree on this")** until the camera pose tests (L1p / L1-RQ1p, N5) show whether pose learning pays: under full knowledge the selector ties the shortest-move rule (R77/R78), so an offline fine-tune has little to show there |
 | 27 | V8 discounted ablation | V8 | does the objective matter? | 2 × 11 h + evals | optional |
 | 28 | E8 denser trees | Q13 | more fruit per tree | ≈ 2 days | **pinned (user), not scheduled** |
 | — | offline / rig, no simulator slot | Q14 (E2, E9), Q16, Q21, Q22, Q20 | surrogate + new learners (CPU), rig calibration, contact test, gripper fit; Q20 decision on contacts with detected fruit | — | in parallel / user |
@@ -181,7 +181,7 @@ Rebuild before each run after a code change: `cd ~/agri_ws && colcon build --pac
 | Q8 | E3 lam1.0 imitation | demos from lam1.0, then imitation with margin and free fine-tuning (O2) | [direct] | needs code (demo rule flag + prefix) | 3 h + 2 × 13 h | | needs code |
 | Q9 | E4 budget-aware learner | clock input (E4a), then clock + budget end + undiscounted reward (E4b) (O3) | [direct] | needs code | 2 × 13 h | | needs code |
 | Q10 | E7 low level under fruit to fruit | pose selector retrained from in-canopy starts; rules + learned re-evaluated (O6) | [direct] | needs code | ≈ 1 day + 6 h | | needs code |
-| Q11 | E7b off-policy low level | pose selector fine-tuned offline from the option logs, then re-evaluated (O12) | [direct] | needs code (CPU training) + eval 6 h | | | after Q1 has produced logs |
+| Q11 | E7b off-policy low level | pose selector fine-tuned offline from the option logs, then re-evaluated (O12) | [direct] | needs code (CPU training) + eval 6 h | | | **PARKED 2026-11-15 (user)** until L1p / L1-RQ1p (N5) |
 | Q12 | E11 ablation (no low-level forecast) | main learner WITH the forecast (R53) vs the same recipe with LL_FORECAST = False (O13) | [basket], [direct] | needs code (flag) | 2 × 13 h | | after V7 |
 | Q13 | E8 denser trees | more fruit per tree: rules, demos, learned (O7) | new [dense] condition | **PINNED (user, 2026-11-05): kept in the plan, not scheduled yet** | ≈ 2 days | | **PINNED (user, 2026-11-05): kept in the plan, not scheduled yet** |
 | Q14 | E2 surrogate / E9 new learners | offline (CPU) first; Gazebo re-tests later | [direct] | needs code (`orange_rl/e9/`) | | | after logs exist |
@@ -210,6 +210,6 @@ Rebuild before each run after a code change: `cd ~/agri_ws && colcon build --pac
 | per-fruit planner choice (user question) | **answered offline, R44:** no gain (oracle 70% vs 69%) |
 | D1p | now V3 in the env-v6 re-baseline |
 | **E10 planner check from in-canopy starts** | **pinned (user, 2026-11-04): will run** |
-| **E7 + E7b** | **both will run (user, 2026-11-04)** |
+| **E7 + E7b** | both will run (user, 2026-11-04); **E7b parked 2026-11-15 (user) until L1p / L1-RQ1p; E7: user to decide whether v4d covers it** |
 | E11 feedback lower → upper | proposed |
 | E1–E9 | planned |
