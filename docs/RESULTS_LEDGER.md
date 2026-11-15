@@ -41,6 +41,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | measured | environment | use for the thesis | notes |
 |---|---|---|---|---|
+| R84 | 2026-11-15 | env-v6 (6-R79 geometry, offline), **[basket] + [direct] [full knowledge]: closing the net's near gap (posture check)** | VALID (offline) | a strip toward the base at net height hits 74–91% of postures (shoulder, upper arm); a low apron (MoveIt top 0.10 m) 3%; stepped net feasible, needs a sim check with the release design |
 | R82 | 2026-11-15 | env-v6 (6-R79 geometry, offline), **[basket] + [direct] [full knowledge] fall path, drop height and stems** | VALID (geometry); fall rule TRIGGERED (by net misses), stem rule not | fruit to fruit: falls blocked by wood / fruit 0.0–0.2%, but **23–26% of releases miss the net** (all on the robot side, y < 0.25 m; net edge at y 0.10 → 2.6%); drop to the net median 36–37 cm (10–90%: 19–54 cm); basket drop ~29 cm to the empty floor; stems cut by 0.6–0.9% of poses (rule 5%) → stems stay a number; `env6-R79/drop_and_stem_check.json` |
 | R80 | 2026-11-15 | env-v6 (6-R79 geometry: offline, with the catch net; computed on 6-R61 code), **[basket] + [direct] [camera set-up, geometry]: V2b camera mount / park pose re-check with the corrected arm** | PROVISIONAL (geometry); **mount ADOPTED in 6-R79 (R81)** | first grid → (−0.90, 0.00, 0.07) +6.9; widened search (user: "the most encompassing view") → **(−0.985, +0.174, 0.15), tilt 30°, pan −65°: arm at park 53.6 → 63.5% (+9.9, +6.8 to +12.9)**, at home +7.2, arm in the canopy +5.0; 98% of the canopy in frame; net (real top 0.20 m) included; old mount fails the 0.20 m arm clearance; `env6-R61/v2b_camera_park_{recheck,extend}.{log,json}` |
 | — | — | env-v6 (6-R79) | no simulator results yet | re-measure queue: ROBUSTNESS_PLAN.md, "env-v6 6-R79 re-measure" |
@@ -150,6 +151,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | Result | Status |
 |---|---|---|
+| R84 | **[basket] + [direct] [full knowledge] Only a low apron can close the net's near gap.** Extending the net toward the robot at its height would intersect 74–91% of arm postures (shoulder, upper arm); an apron at MoveIt top 0.10 m (real ≈ 0.05 m) 3%. A stepped net is feasible; designed with the lowered release and checked in the simulator before adoption | VALID |
 | R82 | **[basket] + [direct] [full knowledge] Releasing fruit: the fall path is clear, but a quarter of fruit-to-fruit releases miss the catch net, and both cycles drop from about 30–40 cm.** Fruit to fruit (released 6 cm back inside the canopy): wood or another fruit in the fall 0.0–0.2%; **23–26% of releases outside the net**, all between the robot and the net's near edge (y 0.25 m); extending the net to y 0.10 / 0.05 m → 2.6 / 0.8%. Drop to the net median 36–37 cm (19–54 cm). Basket: held fruit ~29 cm above the empty floor (9 cm above the rim). Stems would be cut by 0.6–0.9% of the poses used (neighbours' stems; never the target's own) → stems stay a number (rule 5%). Pre-set fall rule (≥ 10% blocked or missing) TRIGGERED; the user decides the fix (drop step, larger net, lower release) | VALID |
 | R80 | **[basket] + [direct] [camera set-up, geometry] The parked arm costs the current camera 15–18 points of first-look detection; moving the camera to (−0.90, 0.00, 0.07), tilt 30°, pan −55° wins back +6.9 (+4.2 to +9.7).** 53.6 → 60.5% of usable fruit (arm radius 0.07; real 0.054: 57.1 → 62.5%). The gain comes only from leaving the upper arm's shadow (without the arm the current spot is 3 points better). The current mount is 0.18 m from the arm's centre-line (rule ≥ 0.20 m); the new one 0.29 m. Net costs 0 / 2.6 points. Looks with the arm in the canopy (direct) unchanged (51.4 vs 51.0%). Park turned 30° would add +6.6 at the current mount (report only). **Widened search (user: "the most encompassing view"): (−0.985, +0.174, 0.15), tilt 30°, pan −65° detects 63.5% (+9.9, +6.8 to +12.9) at park, +7.2 at home, +5.0 with the arm in the canopy, 98% in frame; ADOPTED in 6-R79 (R81)** | PROVISIONAL |
 | — | No simulator results yet in 6-R79 (re-measure queue in ROBUSTNESS_PLAN.md) | — |
@@ -265,6 +267,24 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 **Every entry in this part is measured in the current environment:** env-v6 at revision 6-R79 = 6-R61 plus the catch net under the canopy (R79). Results folder `~/agri_ws/experiment_results/env6-R79/`, code tag `env6-R79`. These are the numbers to quote, each with its cycle and knowledge tag. Newest first.
 
 *No simulator results yet.* The re-measure queue is in ROBUSTNESS_PLAN.md ("env-v6 6-R79 re-measure").
+
+## R84. [basket] + [direct] [full knowledge] Closing the net's near gap: only a LOW apron near the robot is feasible (offline posture check, 2026-11-15)
+
+**Status: VALID** (offline geometry on logged postures; nothing re-run). It follows R82, which found that 23–26% of fruit-to-fruit releases land outside the catch net (R79), all at y < 0.25 m, between the robot and the net's near edge. That is an oversight in R76/R79: the footprint was sized from where the elbow dips (R73), not from where fruit fall.
+
+**Method.** The UR5e centre-line skeleton (`vision_model.ur5e_skeleton`, base to tool0), sampled along every link, with a 6 cm tube radius, for 9,377 logged postures at the start of attempts (6-R61 option logs: V1, V2, V2c, both cycles; planned WITHOUT a net). For each candidate box, the share of postures with any arm point inside.
+
+| candidate net region (x −0.75 to 0.75 m) | MoveIt top | postures intersecting |
+|---|---|---|
+| current net, y 0.25–1.25 m (R79) | 0.25 m | 15.2% (R76: the planner finds alternatives at no measurable cost) |
+| near strip y 0.10–0.25 m | 0.25 / 0.15 / 0.10 / 0.05 m | 91.2% / 82.3% / **3.2%** / 1.2% |
+| near strip y 0.15–0.25 m | 0.25 / 0.15 / 0.10 / 0.05 m | 80.2% / 74.0% / 3.0% / 1.2% |
+| near strip y 0.20–0.25 m | 0.25 / 0.15 / 0.10 / 0.05 m | 21.2% / 12.1% / 2.9% / 1.2% |
+
+**Reading.**
+1. **The near gap cannot be closed at the main net's height.** At 0.15–0.25 m, 74–91% of postures intersect it: the robot's own shoulder knuckle (z 0.163 m) and the root of the upper arm sweep through it in almost every posture.
+2. **A low apron is feasible.** With its MoveIt top at 0.10 m (real top about 0.05 m, same 5 cm margin), it touches only 3% of postures, fewer than the main net (15%), which R76 found costs nothing. The feasible design is **stepped**: the main net as now (y ≥ 0.25, real top 0.20 m), plus an apron from y 0.10 to 0.25 m. Per R82, y 0.10 leaves about 2.6% of releases off the net. Fruit released over the apron fall about 15 cm further.
+3. **Not adopted.** It must be designed together with the user's new request to lower fruit before release (R82; the gripper then works close to the net, in this region), and checked in the simulator first (R76 method: census + plan-only, about 1.5 h; `measure_net_floor.py` to be extended to stepped boxes and release points). Any change lands in 6-R79 before N1. The N0 smokes, which use the current net, are plumbing only.
 
 ## R82. [basket] + [direct] [full knowledge] Releasing the fruit: fall path, net misses, drop height, and whether stems need geometry (2026-11-15)
 
