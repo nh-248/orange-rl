@@ -29,5 +29,9 @@ show("a path's lowest point is never above either end's (interpolation can only 
 src = open('/home/eue/agri_ws/src/orange_rl/orange_rl/measure_net_floor.py').read()
 show("study: fresh census per height, plan-only (nothing moves), the net is always removed after each tree",
      "u.CENSUS_CACHE = None" in src and "goal.planning_options.plan_only = True" in src
-     and "finally:\n            _publish_net(u, 0.0, add=False)" in src)
+     and "finally:\n            _publish_net(u, 0.0, add=False)" in src and "_clear_env_net(u)" in src)
+show("configuration keys: heights as text, 'env' = the environment's own stepped net (--env-net, R86)",
+     M.key(0.2) == '0.2' and M.key('env') == 'env' and 'apron' in M.label('env'))
+show("the lowest-point split covers the apron strip (y 0.10-0.25) separately from the net area",
+     M.path_lowest([low], y0=M.APRON_Y[0], y1=M.APRON_Y[1]) >= 0 and M.APRON_Y == (0.10, 0.25))
 print("ALL PASS")

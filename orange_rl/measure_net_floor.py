@@ -28,6 +28,8 @@ Measurement only: no environment default changes, so no ENV_REVISION bump. A net
 study WILL change the environment (a new collision object) and then needs a revision bump.
 
     python3 measure_net_floor.py [--heights 0,0.10,0.15,0.20,0.25] [--trees 30] [--no-plans]
+    python3 measure_net_floor.py --env-net   # R86: bare desk vs the environment's OWN stepped net
+                                             # (main net + low apron, R85); -> net_floor_study_envnet.json
 """
 import os
 import sys
@@ -36,8 +38,20 @@ import time
 
 import numpy as np
 
-HEIGHTS = ([float(v) for v in sys.argv[sys.argv.index('--heights') + 1].split(',')]
+ENV_NET = '--env-net' in sys.argv          # R86: bare desk vs the env's OWN stepped net (R85)
+HEIGHTS = ([0.0, 'env'] if ENV_NET else
+           [float(v) for v in sys.argv[sys.argv.index('--heights') + 1].split(',')]
            if '--heights' in sys.argv else [0.0, 0.10, 0.15, 0.20, 0.25])
+APRON_Y = (0.10, 0.25)         # the apron strip, for the lowest-point split under --env-net
+
+
+def key(h):
+    """Result key of a configuration: the height as text, or 'env' (the env's own net)."""
+    return h if isinstance(h, str) else f'{h:g}'
+
+
+def label(h):
+    return 'env net (main, real top 20 cm + apron, real top 5 cm)' if h == 'env' else f'net top {100 * h:4.0f} cm'
 N_TREES = int(sys.argv[sys.argv.index('--trees') + 1]) if '--trees' in sys.argv else 30
 PLANS = '--no-plans' not in sys.argv
 NET_ID = 'catch_net_study'
@@ -51,9 +65,9 @@ def net_box(h):
     return (cx, cy, 0.5 * h), (NET_X[1] - NET_X[0], NET_Y1 - NET_Y0, h)
 
 
-def path_lowest(path, y0=NET_Y0, step=0.05):
+def path_lowest(path, y0=NET_Y0, step=0.05, y1=np.inf):
     """Lowest z of the arm's centre-line (shoulder knuckle onward) along a joint path, over the
-    region in front of the robot (y >= y0); inf if the path never reaches that region."""
+    region in front of the robot (y0 <= y < y1); inf if the path never reaches that region."""
     from orange_rl.vision_model import ur5e_skeleton
     best = np.inf
     pts = [np.asarray(q, dtype=float) for q in path]
@@ -64,7 +78,7 @@ def path_lowest(path, y0=NET_Y0, step=0.05):
             for a, b in zip(s[:-1], s[1:]):
                 for t in np.linspace(0.0, 1.0, 6):
                     p = a + (b - a) * t
-                    if p[1] >= y0 and p[2] < best:
+                    if y0 <= p[1] < y1 and p[2] < best:
                         best = float(p[2])
     return best
 
@@ -114,15 +128,25 @@ def _plan_only(u, joints):
     return True, [[float(p.positions[k]) for k in order] for p in jt.points]
 
 
+def _clear_env_net(u):
+    """Remove the environment's own net and apron boxes (ids of cluster_full_tree_env)."""
+    for obj_id in ['catch_net'] + [f'catch_net_apron_{k}' for k in range(4)]:
+        _publish_net(u, 0.0, add=False, obj_id=obj_id)
+
+
 def measure(u, h):
-    _publish_net(u, h, add=True)
+    if h == 'env':                               # the environment's own stepped net (R85)
+        u._add_catch_net_to_scene()
+        time.sleep(0.5)
+    else:
+        _publish_net(u, h, add=True)
     u._census_reachable_from_home()
     reach = [i for i, o in enumerate(u.oranges) if o.get('reachable_from_home', False)]
     row = dict(reachable=len(reach), reach_ids=reach,
                ik_poses=int(sum(int(np.sum(o.get('ik_mask', []))) for o in u.oranges)),
                home_ok=bool(u._home_state_valid()))
     if PLANS:
-        ok, lows = 0, []
+        ok, lows, lows_apron = 0, [], []
         saved = (u.target_idx, u.orange_position)
         for i in reach:
             o = u.oranges[i]
@@ -139,32 +163,39 @@ def measure(u, h):
             ok += int(good)
             if good and path:
                 lows.append(path_lowest(path))
+                lows_apron.append(path_lowest(path, y0=APRON_Y[0], y1=APRON_Y[1]))
         u.target_idx, u.orange_position = saved
-        row.update(plans=len(reach), plans_ok=ok, path_lowest=[float(v) for v in lows])
+        row.update(plans=len(reach), plans_ok=ok, path_lowest=[float(v) for v in lows],
+                   path_lowest_apron=[float(v) for v in lows_apron])
+    if h == 'env':
+        _clear_env_net(u)
     return row
 
 
 def summarize(res, trees):
-    base = f'{HEIGHTS[0]:g}'
+    base = key(HEIGHTS[0])
     tr = [res[str(s)] for s in trees if str(s) in res]
     R0 = sum(t[base]['reachable'] for t in tr) or 1
     print('\n===== CATCH NET: cost in reachability and planned arm height (same trees, census re-run '
-          'per net height; [full knowledge], both cycles share the census) =====')
+          'per net configuration; [full knowledge], both cycles share the census) =====')
     out = {}
     for h in HEIGHTS:
-        key = f'{h:g}'
-        R = sum(t[key]['reachable'] for t in tr)
-        lost = sum(len(set(t[base]['reach_ids']) - set(t[key]['reach_ids'])) for t in tr)
-        line = (f'net top {100 * h:4.0f} cm: reachable {R} / {R0} ({100 * R / R0:.1f}%), lost {lost}, '
-                f'home pose in collision on {sum(not t[key]["home_ok"] for t in tr)} trees')
+        k = key(h)
+        R = sum(t[k]['reachable'] for t in tr)
+        lost = sum(len(set(t[base]['reach_ids']) - set(t[k]['reach_ids'])) for t in tr)
+        line = (f'{label(h)}: reachable {R} / {R0} ({100 * R / R0:.1f}%), lost {lost}, '
+                f'home pose in collision on {sum(not t[k]["home_ok"] for t in tr)} trees')
         if PLANS:
-            P = sum(t[key].get('plans', 0) for t in tr); OK = sum(t[key].get('plans_ok', 0) for t in tr)
-            lows = np.array([v for t in tr for v in t[key].get('path_lowest', []) if np.isfinite(v)])
+            P = sum(t[k].get('plans', 0) for t in tr); OK = sum(t[k].get('plans_ok', 0) for t in tr)
+            lows = np.array([v for t in tr for v in t[k].get('path_lowest', []) if np.isfinite(v)])
+            la = np.array([v for t in tr for v in t[k].get('path_lowest_apron', []) if np.isfinite(v)])
             line += (f'; plan-only success {OK}/{P} ({100 * OK / max(P, 1):.0f}%)' +
                      (f'; lowest arm point over the net area: min {lows.min():.3f} m, 1st pct '
-                      f'{np.percentile(lows, 1):.3f} m' if len(lows) else ''))
+                      f'{np.percentile(lows, 1):.3f} m' if len(lows) else '') +
+                     (f'; over the apron strip y {APRON_Y[0]}-{APRON_Y[1]}: min {la.min():.3f} m'
+                      if len(la) else ''))
         print(line)
-        out[key] = dict(reachable=R, lost=lost)
+        out[k] = dict(reachable=R, lost=lost)
     print(f'{len(tr)} trees')
     return out
 
@@ -174,7 +205,7 @@ def main():
     from orange_rl import paths as _paths
     from orange_rl.run_hier_experiments import make_env, load_low_level, LOW_LEVEL_CKPT, EVAL_SEED_BASE, OUT_DIR
     _paths.log_run()
-    out_file = os.path.join(OUT_DIR, 'net_floor_study.json')
+    out_file = os.path.join(OUT_DIR, 'net_floor_study_envnet.json' if ENV_NET else 'net_floor_study.json')
     if not rclpy.ok():
         rclpy.init()
     env = make_env(0, load_low_level(LOW_LEVEL_CKPT))
@@ -182,28 +213,29 @@ def main():
     u.CENSUS_CACHE = None                      # always a fresh census
     # from 6-R79 the env has its own catch net (R79): the study measures from a bare desk, so the
     # built-in net is switched off and removed; h = 0 is then "no net" as in R76
-    u.CATCH_NET = False
-    _publish_net(u, 0.0, add=False, obj_id='catch_net')
+    u.CATCH_NET = False                        # (also turns the apron off: added together)
+    _clear_env_net(u)
     res = json.load(open(out_file)).get('trees', {}) if os.path.exists(out_file) else {}
     trees = [EVAL_SEED_BASE + k for k in range(N_TREES)]
-    meta = dict(heights=HEIGHTS, net_x=NET_X, net_y=(NET_Y0, NET_Y1), plans=PLANS,
+    meta = dict(heights=HEIGHTS, env_net=ENV_NET, net_x=NET_X, net_y=(NET_Y0, NET_Y1), plans=PLANS,
                 env_revision=str(getattr(u, 'ENV_REVISION', '')))
     for seed in trees:
-        if str(seed) in res and all(f'{h:g}' in res[str(seed)] for h in HEIGHTS):
+        if str(seed) in res and all(key(h) in res[str(seed)] for h in HEIGHTS):
             continue
         _publish_net(u, 0.0, add=False)
         env.reset(seed=seed)
         row = dict(n_fruit=len(u.oranges))
         try:
             for h in HEIGHTS:
-                row[f'{h:g}'] = measure(u, h)
+                row[key(h)] = measure(u, h)
         finally:
-            _publish_net(u, 0.0, add=False)     # always restore today's scene
+            _publish_net(u, 0.0, add=False)     # always restore the study's bare desk
+            _clear_env_net(u)
         res[str(seed)] = row
         json.dump({'meta': meta, 'trees': res}, open(out_file, 'w'), indent=1)
         print(f'tree {seed}: fruit {row["n_fruit"]}  ' + '  '.join(
-            f'{100 * h:g} cm: reach {row[f"{h:g}"]["reachable"]}'
-            + (f', plans {row[f"{h:g}"].get("plans_ok", 0)}/{row[f"{h:g}"].get("plans", 0)}' if PLANS else '')
+            f'{key(h)}: reach {row[key(h)]["reachable"]}'
+            + (f', plans {row[key(h)].get("plans_ok", 0)}/{row[key(h)].get("plans", 0)}' if PLANS else '')
             for h in HEIGHTS), flush=True)
     summ = summarize(res, trees)
     json.dump({'meta': meta, 'trees': res, 'summary': summ}, open(out_file, 'w'), indent=1)

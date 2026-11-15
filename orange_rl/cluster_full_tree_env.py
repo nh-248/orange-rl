@@ -177,6 +177,17 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
     CATCH_NET_Y      = (0.25, 1.25)     # m, from 0.25 m in front of the base to behind the trunk
     CATCH_NET_TOP    = 0.20             # m above the desk top: the REAL net's top surface
     CATCH_NET_MARGIN = 0.05             # m: MoveIt's box reaches CATCH_NET_TOP + this
+    # LOW APRON (2026-11-15, user decision: "the stepped padded net", ledger R82 / R84 -> R85): 23-26%
+    # of fruit-to-fruit releases fell between the robot and the main net's near edge (y < 0.25, R82).
+    # The net cannot reach there at its height (the shoulder knuckle at z 0.163 and the upper-arm
+    # root sweep through it: 74-91% of logged postures, R84), so a LOW padded apron fills the gap:
+    # y 0.10-0.25, real top 0.05 m (MoveIt 0.10 m with the same margin: 3% of postures touch it,
+    # R84). It is cut out around the basket's footprint (the basket stands there; a release over it
+    # lands in the basket). y 0.10 leaves ~2.6% of releases off every surface (R82).
+    CATCH_APRON      = True
+    CATCH_APRON_Y    = (0.10, 0.25)     # m
+    CATCH_APRON_TOP  = 0.05             # m above the desk top: the REAL apron's top surface
+    CATCH_APRON_GAP  = 0.02             # m kept clear around the basket footprint
     # tool0 above the basket centre, gripper pointing DOWN (180 deg about x). Height:
     # rim 0.20 + ~0.14 gripper (real picker offset) + 0.04 held-fruit radius + ~0.07
     # margin. VERIFY against the real gripper length.
@@ -732,18 +743,46 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         (x0, x1), (y0, y1) = self.CATCH_NET_X, self.CATCH_NET_Y
         return (0.5 * (x0 + x1), 0.5 * (y0 + y1), 0.5 * h), (x1 - x0, y1 - y0, h)
 
-    def _add_catch_net_to_scene(self):
-        """The catch net as a static MoveIt obstacle (R79)."""
-        (cx, cy, cz), (sx, sy, sz) = self.catch_net_box()
+    def catch_apron_boxes(self):
+        """[(centre xyz, size xyz)] of the apron's MoveIt boxes (desk top up to apron top + margin),
+        the x range split around the basket footprint."""
+        if not self.CATCH_APRON:
+            return []
+        h = float(self.CATCH_APRON_TOP + self.CATCH_NET_MARGIN)
+        (y0, y1), (x0, x1) = self.CATCH_APRON_Y, self.CATCH_NET_X
+        bx0 = float(self.BASKET_CENTER[0] - self.BASKET_SIZE[0] / 2 - self.CATCH_APRON_GAP)
+        bx1 = float(self.BASKET_CENTER[0] + self.BASKET_SIZE[0] / 2 + self.CATCH_APRON_GAP)
+        by1 = float(self.BASKET_CENTER[1] + self.BASKET_SIZE[1] / 2 + self.CATCH_APRON_GAP)
+        segs = [(x0, x1)]
+        if by1 > y0:                                   # the basket reaches into the apron's strip
+            segs = [(a, b) for a, b in ((x0, min(x1, bx0)), (max(x0, bx1), x1)) if b - a > 1e-3]
+        return [((0.5 * (a + b), 0.5 * (y0 + y1), 0.5 * h), (b - a, y1 - y0, h)) for a, b in segs]
+
+    def catch_surface(self, x, y):
+        """Where a fruit released above (x, y) lands: ('net', real top z), ('apron', z),
+        ('basket', floor z) or None (off every catching surface = a miss). REAL tops (no planning
+        margin); used by the release logic (drop height, R85) and the release check."""
+        bc, bs = self.BASKET_CENTER, self.BASKET_SIZE
+        if abs(x - bc[0]) <= bs[0] / 2 and abs(y - bc[1]) <= bs[1] / 2:
+            return ("basket", float(bc[2] - bs[2] / 2))
+        (nx0, nx1), (ny0, ny1) = self.CATCH_NET_X, self.CATCH_NET_Y
+        if self.CATCH_NET and nx0 <= x <= nx1 and ny0 <= y <= ny1:
+            return ("net", float(self.CATCH_NET_TOP))
+        for (cx, cy, _), (sx, sy, _) in self.catch_apron_boxes():
+            if abs(x - cx) <= sx / 2 and abs(y - cy) <= sy / 2:
+                return ("apron", float(self.CATCH_APRON_TOP))
+        return None
+
+    def _publish_box(self, obj_id, centre, size):
         scene = PlanningScene(); scene.is_diff = True
         obj = CollisionObject()
         obj.header.frame_id = "base_link"
-        obj.id = "catch_net"
+        obj.id = obj_id
         shape = SolidPrimitive()
         shape.type = SolidPrimitive.BOX
-        shape.dimensions = [float(sx), float(sy), float(sz)]
+        shape.dimensions = [float(v) for v in size]
         p = Pose()
-        p.position.x, p.position.y, p.position.z = float(cx), float(cy), float(cz)
+        p.position.x, p.position.y, p.position.z = (float(v) for v in centre)
         p.orientation.w = 1.0
         obj.primitives.append(shape)
         obj.primitive_poses.append(p)
@@ -751,6 +790,12 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         scene.world.collision_objects.append(obj)
         self._scene_pub.publish(scene)
         time.sleep(0.05)
+
+    def _add_catch_net_to_scene(self):
+        """The catch net (R79) and its low apron (R85) as static MoveIt obstacles."""
+        self._publish_box("catch_net", *self.catch_net_box())
+        for k, (c, sz) in enumerate(self.catch_apron_boxes()):
+            self._publish_box(f"catch_net_apron_{k}", c, sz)
 
     def _add_basket_to_scene(self):
         scene = PlanningScene(); scene.is_diff = True
