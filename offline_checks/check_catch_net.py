@@ -15,7 +15,7 @@ def show(msg, cond):
 e = object.__new__(C)
 (c, s) = e.catch_net_box()
 top = C.CATCH_NET_TOP + C.CATCH_NET_MARGIN
-show(f"revision {ENV_REVISION} (bumped for the net, R79)", ENV_REVISION == "6-R79")
+show(f"revision {ENV_REVISION} (net R79, then the release + stepped net R85)", ENV_REVISION == "6-R85")
 show(f"net on by default; real top {C.CATCH_NET_TOP} m + margin {C.CATCH_NET_MARGIN} m -> MoveIt box from z 0 to {top:.2f} m",
      C.CATCH_NET and np.isclose(c[2] - s[2] / 2, 0.0) and np.isclose(c[2] + s[2] / 2, 0.25))
 show(f"footprint x {C.CATCH_NET_X}, y {C.CATCH_NET_Y}: in front of the robot base (column radius {C.ROBOT_COLUMN_RADIUS} m)",

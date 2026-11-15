@@ -572,6 +572,15 @@ class ClusterOrangeApproachEnv(gym.Env):
         while time.time() < t_end:
             rclpy.spin_once(self._node, timeout_sec=0.05)
 
+    def _log_start_state(self, why):
+        """R85 / R83 diagnostic: log the arm's joint state whenever MoveIt rejects a start state
+        (MoveIt's own log already names the colliding bodies). One line, grep 'START STATE'."""
+        try:
+            q = np.round(np.asarray(getattr(self, "_joint_positions", []), dtype=float), 4).tolist()
+            self._node.get_logger().warn(f"START STATE rejected: {why}; joints {q}")
+        except Exception:
+            pass
+
     def _move_group_result(self, goal, send_timeout=15.0, result_timeout=20.0):
         """Send a MoveGroup goal; returns (result or None, retries). None = not accepted or no
         result in time (as before). Start-state rejections are retried (see above)."""
@@ -599,6 +608,7 @@ class ClusterOrangeApproachEnv(gym.Env):
                 return result, retries
             if stat:
                 stat("exec_start_rejected")
+            self._log_start_state("execution rejected at start (MoveIt -4)")
             if retries >= self.EXEC_START_RETRIES:
                 if stat:
                     stat("exec_start_retry_gave_up")

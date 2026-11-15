@@ -24,10 +24,12 @@ def stub(topology):
     e.spawn_stats = {}
     e._spawn_stat = lambda k, n=1: e.spawn_stats.__setitem__(k, e.spawn_stats.get(k, 0) + n)
     e._node = types.SimpleNamespace(get_logger=lambda: types.SimpleNamespace(warn=lambda m: None))
-    fruit, pose = np.array([0.3, 0.6, 0.8]), np.array([0.3, 0.45, 0.8])
+    # R85: fruit low enough (drop <= 0.30 m onto the net) that no carry-down is needed here;
+    # the carry-down itself is checked in check_release_direct.py
+    fruit, pose = np.array([0.3, 0.6, 0.5]), np.array([0.3, 0.45, 0.5])
     e.orange_position = fruit
     e._last_approach_quat = e._get_approach_orientation(pose)
-    e._get_tool0_position = lambda: np.array([0.3, 0.55, 0.8])
+    e._get_tool0_position = lambda: np.array([0.3, 0.55, 0.5])
     e.calls = []
     path = [[float(i)] * 6 for i in range(7)]
     e._cartesian_plan = lambda xyz, quat, vel, avoid_collisions=True: (e.calls.append("plan"), ("R", 0.05, 0.8, path))[1]

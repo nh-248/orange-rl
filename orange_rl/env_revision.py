@@ -9,5 +9,8 @@ History: 6-R46 (65 mm) -> R50 (spacing) -> R56 (clusters) -> R58 (obs 329) -> R5
 -> R61 (fruit to fruit: back out along the executed approach trail when the move to park fails)
 -> R79 (2026-11-15: the catch net under the canopy is a MoveIt obstacle, box from the desk top to
    0.25 m = real top 0.20 m + 0.05 m margin, footprint x -0.75..0.75, y 0.25..1.25; R76, user decision).
+-> R85 (2026-11-15: releasing the fruit: drop <= 0.30 m onto a padded surface; fruit to fruit carries the
+   fruit down before release, or to the basket when no catching surface is below; the stepped net with a
+   low apron y 0.10..0.25, real top 0.05 m, MoveIt 0.10 m, R84; user decisions).
 """
-ENV_REVISION = "6-R79"
+ENV_REVISION = "6-R85"

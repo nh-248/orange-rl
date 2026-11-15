@@ -226,7 +226,7 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
     # BEFORE any run: every reused artefact (census, partial evaluations, done-markers, checkpoints,
     # models, demos, pose-selector meta, option logs) carries it, and loaders refuse another revision.
     # History: 6-R46 (65 mm) -> R50 (spacing) -> R56 (clusters) -> R58 (obs 329) -> R59 (no escape after a drop).
-    from orange_rl.env_revision import ENV_REVISION   # "6-R79"; one place (env_revision.py, R60)
+    from orange_rl.env_revision import ENV_REVISION   # "6-R85"; one place (env_revision.py, R60)
     ESCAPE_TOL       = 0.05     # rad; arm counts as parked if every joint is this close
     # ── ARM SPEED (env-v6, 2026-11-04; user: 10% too slow -> 60%) ──
     # The real picker runs MoveIt with velocity AND acceleration scaling REAL_VEL_SCALE. The sim
@@ -896,9 +896,21 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         self._last_standoff = None
         if self.TOPOLOGY == "direct":
             # release in place: no carry, no carry recovery; the retreat is charged in
-            # _primitive_dt, the deposit move is not (and T_DEPOSIT_FALLBACK is not added)
-            self._last_deposit = {"ok": True, "plan_s": r_plan, "traj_s": 0.0,
-                                  "vel": self.DEPOSIT_VEL, "retreat_s": r_traj}
+            # _primitive_dt, the deposit move is not (and T_DEPOSIT_FALLBACK is not added).
+            # R85: the drop onto the catching surface below must be <= MAX_DROP; carry down first
+            # if needed; with no catching surface below, carry the fruit to the basket.
+            d_plan, d_traj, rel = self._release_direct()
+            if rel.get("to_basket") is not None:
+                ok = rel["to_basket"]
+                self._last_deposit = {"ok": ok, "plan_s": r_plan + d_plan + rel["c_plan"],
+                                      "traj_s": rel["c_traj"], "vel": self.DEPOSIT_VEL,
+                                      "retreat_s": r_traj + d_traj, "release": rel}
+                if not ok:
+                    self._node.get_logger().warn('release: no catching surface below and the carry '
+                                                 'to the basket failed -> released where it is')
+                return
+            self._last_deposit = {"ok": True, "plan_s": r_plan + d_plan, "traj_s": 0.0,
+                                  "vel": self.DEPOSIT_VEL, "retreat_s": r_traj + d_traj, "release": rel}
             self._spawn_stat("release_in_place")
             return
         ok, plan_s, traj_s = self._move_to_joints(self._deposit_joints, vel=self.DEPOSIT_VEL)
@@ -909,6 +921,78 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         self._spawn_stat("deposit_ok" if ok else "deposit_failed")   # carry counter
         if not ok:
             self._node.get_logger().warn('deposit move failed -> arm stays at pick pose')
+
+    # ── R85: releasing the fruit (fruit to fruit) ──
+    # Rule (both cycles): padded catching surface, drop <= MAX_DROP from the fruit's bottom to the
+    # surface's REAL top (catch_surface). Basket: the deposit pose already releases ~2 cm above the
+    # rim (~22 cm onto the empty floor). Fruit to fruit: after the retreat the gripper moves straight
+    # down (tool0 Cartesian, every waypoint MoveIt-validated, time charged) until the drop is
+    # <= MAX_DROP; if the full descent is not valid, half of it; else it releases from where it is
+    # (counted release_high_drop). No catching surface below (off net, apron and basket): carry the
+    # fruit to the basket (deposit pose, as the basket cycle; release_to_basket / _failed).
+    MAX_DROP = 0.30          # m, fruit bottom -> catching surface (R85: literature justification)
+    DESCENT_MARGIN = 0.01    # m, aim this far inside the limit
+
+    def _held_fruit_centre(self):
+        """Centre of the held fruit: tool0 + tool z * (GRIPPER_LEN + radius + GRASP_INSET), the
+        grasp geometry of _get_candidate_pose. None if the approach orientation is unknown."""
+        q = getattr(self, "_last_approach_quat", None)
+        if q is None:
+            return None, None
+        x, y, z, w = (float(v) for v in q)
+        tool_z = np.array([2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y)])
+        off = float(self.GRIPPER_LEN) + float(self.ORANGE_RADIUS) + float(self.GRASP_INSET)
+        return np.asarray(self._get_tool0_position(), dtype=float) + tool_z * off, q
+
+    def _validated_descent(self, dz, q):
+        """Straight tool0 move DOWN by dz (same orientation), planned without collision checking,
+        then the WHOLE ARM checked with MoveIt at every waypoint; executed only if all are valid.
+        Returns (success, planning_s, trajectory_s)."""
+        target = np.asarray(self._get_tool0_position(), dtype=float) - np.array([0.0, 0.0, float(dz)])
+        res, plan_s, traj_s, path = self._cartesian_plan(target, q, self.APPROACH_VEL, avoid_collisions=False)
+        if res is None or not path:
+            return False, plan_s, 0.0
+        if not all(self._goal_config_valid(s) for s in path[1:]):
+            return False, plan_s, 0.0
+        ok = self._cartesian_execute(res, traj_s)
+        if ok:
+            self._last_cart_path = (getattr(self, "_cart_paths", None) or []) + path
+            self._cart_paths = self._last_cart_path
+        return ok, plan_s, (traj_s if ok else 0.0)
+
+    def _release_direct(self):
+        """R85 release for fruit to fruit. Returns (plan_s, traj_s of the descent, info dict)."""
+        rel = {"surface": None, "drop": None, "descent": 0.0, "to_basket": None, "c_plan": 0.0, "c_traj": 0.0}
+        c, q = self._held_fruit_centre()
+        if c is None:
+            return 0.0, 0.0, rel
+        surf = self.catch_surface(float(c[0]), float(c[1]))
+        if surf is None:                                  # nothing below: carry it to the basket
+            ok, c_plan, c_traj = self._move_to_joints(self._deposit_joints, vel=self.DEPOSIT_VEL)
+            rel.update(to_basket=bool(ok), c_plan=c_plan, c_traj=c_traj if ok else 0.0, surface="basket (carried)")
+            self._spawn_stat("release_to_basket" if ok else "release_to_basket_failed")
+            return 0.0, 0.0, rel
+        name, z_top = surf
+        rel["surface"] = name
+        drop = float(c[2]) - float(self.ORANGE_RADIUS) - float(z_top)
+        d_plan, d_traj = 0.0, 0.0
+        if drop > self.MAX_DROP:
+            need = drop - self.MAX_DROP + self.DESCENT_MARGIN
+            for dz in (need, 0.5 * need):
+                ok, p_s, t_s = self._validated_descent(dz, q)
+                d_plan += p_s
+                if ok:
+                    d_traj += t_s
+                    drop -= dz
+                    rel["descent"] = float(dz)
+                    break
+            self._spawn_stat("release_carry_down" if rel["descent"] > 0 else "release_carry_down_failed")
+        if drop > self.MAX_DROP + 1e-6:
+            self._spawn_stat("release_high_drop")
+        self._spawn_stat(f"release_on_{name}")
+        rel["drop"] = float(drop)
+        self.release_drops = (getattr(self, "release_drops", None) or []) + [float(drop)]
+        return d_plan, d_traj, rel
 
     def _at_park(self):
         """True if the arm is at the park (= deposit) configuration."""
@@ -1038,6 +1122,8 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
                 # returned in < 1 s, i.e. MoveIt refused before searching. Count by
                 # MoveIt error code and by instant (< 1 s) vs slow, shown in the env stats.
                 self._spawn_stat(f"plan_fail_code_{ex.get('error_code')}")
+                if ex.get('error_code') == -10:              # R85 / R83: START_STATE_IN_COLLISION
+                    self._log_start_state("planning: start state in collision (MoveIt -10)")
                 self._spawn_stat("plan_fail_instant" if info["plan_s"] < 1.0
                                  else "plan_fail_slow")
             ikd = getattr(self, "_last_ik", None)
