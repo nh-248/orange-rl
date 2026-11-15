@@ -73,6 +73,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | measured | environment | use for the thesis | notes |
 |---|---|---|---|---|
+| R85 | 2026-11-15 | **env-v6 revision 6-R85 definition: releasing the fruit** (user decisions) — padded catching surface, drop ≤ 30 cm in both cycles, with the justification; fruit to fruit carries the fruit down before release when needed; the stepped net (main net + low apron, R84); releases outside the catch area counted as lost | DEFINITION (in force from 6-R85; implementation in progress) | basket already compliant (≈ 2 cm above the rim, ≈ 22 cm drop to the empty floor, R82); ENV_REVISION 6-R79 → 6-R85; the 6-R79 artefacts (N0 smokes only) stay as the record |
 | R79 | 2026-11-15 | **env-v6 revision 6-R79 definition: the catch net** (user decision) | DEFINITION (in force) | MoveIt box desk top → 0.25 m (real top 0.20 m + 0.05 m), x −0.75..0.75, y 0.25..1.25, both cycles; ENV_REVISION 6-R79; results folder `env6-R79/` |
 | R81 | 2026-11-15 | **6-R79 definition completed (perception only): camera mount moved (R80) + Q20 contacts with detected fruit** (user decisions) | DEFINITION (in force) | both before any 6-R79 perception artefact, so no revision bump; full-knowledge runs unaffected (no camera in their scene) |
 | R62 | 2026-11-07 | **code layout** (user decision: move the old scripts "if they yielded obsolete results") | VALID (verified implementation; offline checks) | 35 modules → `orange_rl/legacy/` (git mv), guarded by `ORANGE_RL_ALLOW_LEGACY=1`; planner benchmark defaults to the revision folder |
@@ -184,6 +185,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | Result | Status |
 |---|---|---|
+| R85 | **Fruit are released onto a padded surface from at most 30 cm (6-R85).** No published citrus drop limit exists; damage depends on the surface and grows with height: visible damage above 30 cm on abrasive surfaces, none from 0.5–1 m onto cushioned canvas, internal quality (acidity, vitamin C) falling linearly with height from 40 cm onto a hard surface. Hence: padded catching surface (an assumption, not simulated) and ≤ 30 cm, the lowest height at which any source reports visible damage. Basket already complies; fruit to fruit carries the fruit straight down before release when the drop would exceed 30 cm, over a stepped net (R84); releases outside the catch area count as lost | DEFINITION |
 | R79 | **The catch net is part of the environment (6-R79).** A MoveIt obstacle under the canopy (real top 20 cm + 5 cm margin), in both cycles, because the elbow otherwise folds down to the desk (R73) and the net costs nothing measurable (R76). Every 6-R61 result is re-measured in 6-R79 for the final numbers | DEFINITION |
 | R81 | **6-R79's camera side completed before its first camera run.** The global camera moves to (−0.985, +0.174, 0.15), tilt 30°, pan −65° (R80), and contacts with DETECTED fruit count under the severity rule at their true surface, depth = the part the camera's position error causes (Q20). Both are camera-only: full-knowledge results and runs are unchanged | DEFINITION |
 | R62 | **Code with obsolete results moved to `orange_rl/legacy/`.** 35 modules (first-environment and obstacle studies, NILES paper runners/envs, first full-tree and hierarchical drafts, env-v4/v5 analysis, old OMPL harness); nothing current imports them, and they refuse to run unless `ORANGE_RL_ALLOW_LEGACY=1`. Six standalone tools on the current environment stay; the planner benchmark now writes to the revision folder | VALID |
@@ -903,6 +905,32 @@ Clearance within the calibrated budget (secondary; budget 108 s = the best heuri
 # PART B. METHOD DECISIONS AND THE ENVIRONMENT DEFINITION IN FORCE
 
 **Not measurements in the current environment.** These entries fix how the current environment is defined (R46, R56) and how results are measured and learned (metric, objective, fairness, feedback, low level, training recipe, audits, provenance, results layout). They apply to Part A. Any numbers they contain to illustrate a decision come from older environments (env-v5 or earlier env-v6 revisions) and are labelled so in the entry. Newest first.
+
+## R85. env-v6 revision 6-R85: releasing the fruit (padded surface, drop ≤ 30 cm, carry-down, stepped net) (definition, 2026-11-15)
+
+**Status: DEFINITION, in force from revision 6-R85** (implementation in progress; this entry is completed with the commit and checks when it lands). User decisions, 2026-11-15, after R82 (a quarter of fruit-to-fruit releases miss the net; drops of 22–54 cm) and the user's points that the arm "should lower close to the basket before dropping so as to avoid bruising" and that dropping on the net "already needs" the arm to leave the canopy: "yes" to a single drop rule for both cycles, "yes" to releasing just above the basket rim ("it will save us time"), "yes" to the stepped padded net plus carrying the fruit down when the drop would exceed 30 cm, and "please include in our documentation the justification for the decided drop height".
+
+### The rule: a padded catching surface, and a drop of at most 30 cm (fruit bottom → catching surface)
+
+**Why 30 cm (literature, searched 2026-11-15).** No study gives a single drop limit for oranges; damage depends on the surface struck and grows with height:
+- **Hard surface, tangerines** ('Montenegrina', 'Rainha'; dropped twice from 40, 60, 80 or 100 cm onto rigid ceramic): no visible oleocellosis, rot or rind colour change at any height, but internal quality fell linearly with height from the lowest height tested (titratable acidity up to −24%, vitamin C −35% / −24% at 1 m; regressions significant at 1%). There is no threshold below which nothing happens; lower is better. (Montero et al. 2009, *Pesq. agropec. bras.* 44(12): 1636–1640.)
+- **Abrasive surface:** visible damage in every variety tested above 0.3 m (study of citrus injuries on packing lines; R76 cited the same order of magnitude, ~30 cm for mandarins onto packing lines, UF/IFAS PHNL 181).
+- **Cushioned canvas:** mandarin 'Orogrande' dropped from 0.5 m and 1 m onto shock-absorbing canvas showed no damage after two weeks of storage ("Shock absorbing surfaces for collecting fruit during the mechanical harvesting of citrus", *Biosystems Engineering*, 2011).
+- **General (not citrus):** extensive bruising above 15 cm onto hard surfaces; cushioning allows much larger drops (review of harvest and postharvest bruise factors).
+
+**Choice.** 30 cm is the lowest height at which any of these sources reports visible damage (abrasive surface); onto a padded surface it is well inside the range found harmless (0.5–1 m on canvas). Combined with a padded surface it keeps visible damage away with a margin, and keeps the internal-quality loss (which grows with height on hard surfaces) small. It is a design rule for the rig, not a measured threshold for these fruit; the real-rig contact / drop test (queue Q21) can tighten it.
+
+**Padding is an assumption, not simulated.** The simulator does not model the fruit's fall or its impact (the fruit disappears at release and counts as collected), so a padded surface changes no motion and needs no physics model; it is a requirement on the rig: the catch net is fabric (padded by nature), the basket gets a foam liner. A liner a few cm thick raises the basket floor and shortens the drop, so ignoring its thickness is conservative.
+
+### What it means for each cycle
+- **Basket: already compliant, no change.** At the fixed deposit pose (tool0 at z 0.45 m, gripper down) the held fruit's centre is 0.197 m below the flange (GRIPPER_LEN + radius + GRASP_INSET, as `_get_candidate_pose`), so its bottom is ≈ 2 cm above the 20 cm rim: ≈ 22 cm onto the empty floor, less as the basket fills. "Release just above the rim" is the current pose.
+- **Fruit to fruit: carry down before release.** After the validated retreat, the fruit's bottom height above the catching surface below it (`catch_surface(x, y)`: main net real top 0.20 m, apron 0.05 m, basket floor 0.0 m, R84) is computed; if it exceeds 30 cm, the gripper moves straight down (tool0 Cartesian, MoveIt-validated, time charged) until the drop is ≤ 30 cm, then opens. Releases with no catching surface below them (outside the net, apron and basket) count as **lost fruit** (picked from the tree but not collected) and are reported separately. Details of the carry-down (fallbacks when the descent is blocked) are fixed in the implementation and recorded here when it lands.
+- **The stepped net (R84, the other session):** main net as before (x −0.75..0.75, y 0.25..1.25 m, real top 0.20 m, MoveIt 0.25 m) plus a low apron from y 0.10 to 0.25 m (real top 0.05 m, MoveIt 0.10 m), cut out around the basket's footprint; in both cycles (one rig).
+- **Diagnostics:** the arm's joint state is logged whenever MoveIt rejects a start state (R83: the colliding bodies are already in MoveIt's own log).
+
+### Revision
+6-R79 → **6-R85** (one bump for the net change and the release change together). The 6-R79 artefacts are the N0 smokes only (R83), kept as the record; everything in the re-measure queue runs in 6-R85.
+
 
 ## R81. 6-R79 completed on the camera side: new camera mount (R80) and contacts with detected fruit (Q20) (definition, 2026-11-15)
 
