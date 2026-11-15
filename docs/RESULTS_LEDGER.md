@@ -41,6 +41,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | measured | environment | use for the thesis | notes |
 |---|---|---|---|---|
+| R82 | 2026-11-15 | env-v6 (6-R79 geometry, offline), **[basket] + [direct] [full knowledge] fall path, drop height and stems** | VALID (geometry); fall rule TRIGGERED (by net misses), stem rule not | fruit to fruit: falls blocked by wood / fruit 0.0–0.2%, but **23–26% of releases miss the net** (all on the robot side, y < 0.25 m; net edge at y 0.10 → 2.6%); drop to the net median 36–37 cm (10–90%: 19–54 cm); basket drop ~29 cm to the empty floor; stems cut by 0.6–0.9% of poses (rule 5%) → stems stay a number; `env6-R79/drop_and_stem_check.json` |
 | R80 | 2026-11-15 | env-v6 (6-R79 geometry: offline, with the catch net; computed on 6-R61 code), **[basket] + [direct] [camera set-up, geometry]: V2b camera mount / park pose re-check with the corrected arm** | PROVISIONAL (geometry); **mount ADOPTED in 6-R79 (R81)** | first grid → (−0.90, 0.00, 0.07) +6.9; widened search (user: "the most encompassing view") → **(−0.985, +0.174, 0.15), tilt 30°, pan −65°: arm at park 53.6 → 63.5% (+9.9, +6.8 to +12.9)**, at home +7.2, arm in the canopy +5.0; 98% of the canopy in frame; net (real top 0.20 m) included; old mount fails the 0.20 m arm clearance; `env6-R61/v2b_camera_park_{recheck,extend}.{log,json}` |
 | — | — | env-v6 (6-R79) | no simulator results yet | re-measure queue: ROBUSTNESS_PLAN.md, "env-v6 6-R79 re-measure" |
 
@@ -149,6 +150,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | Result | Status |
 |---|---|---|
+| R82 | **[basket] + [direct] [full knowledge] Releasing fruit: the fall path is clear, but a quarter of fruit-to-fruit releases miss the catch net, and both cycles drop from about 30–40 cm.** Fruit to fruit (released 6 cm back inside the canopy): wood or another fruit in the fall 0.0–0.2%; **23–26% of releases outside the net**, all between the robot and the net's near edge (y 0.25 m); extending the net to y 0.10 / 0.05 m → 2.6 / 0.8%. Drop to the net median 36–37 cm (19–54 cm). Basket: held fruit ~29 cm above the empty floor (9 cm above the rim). Stems would be cut by 0.6–0.9% of the poses used (neighbours' stems; never the target's own) → stems stay a number (rule 5%). Pre-set fall rule (≥ 10% blocked or missing) TRIGGERED; the user decides the fix (drop step, larger net, lower release) | VALID |
 | R80 | **[basket] + [direct] [camera set-up, geometry] The parked arm costs the current camera 15–18 points of first-look detection; moving the camera to (−0.90, 0.00, 0.07), tilt 30°, pan −55° wins back +6.9 (+4.2 to +9.7).** 53.6 → 60.5% of usable fruit (arm radius 0.07; real 0.054: 57.1 → 62.5%). The gain comes only from leaving the upper arm's shadow (without the arm the current spot is 3 points better). The current mount is 0.18 m from the arm's centre-line (rule ≥ 0.20 m); the new one 0.29 m. Net costs 0 / 2.6 points. Looks with the arm in the canopy (direct) unchanged (51.4 vs 51.0%). Park turned 30° would add +6.6 at the current mount (report only). **Widened search (user: "the most encompassing view"): (−0.985, +0.174, 0.15), tilt 30°, pan −65° detects 63.5% (+9.9, +6.8 to +12.9) at park, +7.2 at home, +5.0 with the arm in the canopy, 98% in frame; ADOPTED in 6-R79 (R81)** | PROVISIONAL |
 | — | No simulator results yet in 6-R79 (re-measure queue in ROBUSTNESS_PLAN.md) | — |
 
@@ -263,6 +265,32 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 **Every entry in this part is measured in the current environment:** env-v6 at revision 6-R79 = 6-R61 plus the catch net under the canopy (R79). Results folder `~/agri_ws/experiment_results/env6-R79/`, code tag `env6-R79`. These are the numbers to quote, each with its cycle and knowledge tag. Newest first.
 
 *No simulator results yet.* The re-measure queue is in ROBUSTNESS_PLAN.md ("env-v6 6-R79 re-measure").
+
+## R82. [basket] + [direct] [full knowledge] Releasing the fruit: fall path, net misses, drop height, and whether stems need geometry (2026-11-15)
+
+**Status: VALID** (geometry only, no simulator; 6-R79 net geometry; tree generator as in the env; leaves not counted as obstacles to a falling fruit). User questions (2026-11-15): "my understanding is that it already needs to [back out] to drop the fruit on the net"; basket: "the arm should lower close to the basket before dropping so as to avoid bruising"; stems: "their peduncles technically arent modelled, should we model them?". Script `offline_checks/drop_and_stem_check.py` (pre-set rules in its docstring, agreed with the user before running), 60 s, `experiment_results/env6-R79/drop_and_stem_check.json`.
+
+**What the simulator does now.** Fruit to fruit: after the 6 cm validated retreat the gripper opens inside the canopy (`_after_pick`, release_in_place) and the fruit counts as landed in the net; nothing checks its fall. Basket: the fruit is released at the fixed deposit pose (tool0 at z 0.45 m). Fruit are static spheres in Gazebo and spheres in MoveIt; the stem (pedicel, 1–5 cm) is only a number (hang distance; brush threshold), with no geometry.
+
+**Method.** Every usable (fruit, pose) pair (workspace + clear corridor, the env's own tests), weighted by how often nearest-first used each pose index (V1 / V2 pose usage). Fall: release point = fruit centre − 6 cm along the approach; the fruit (radius 3.25 cm) falls straight down to the net's real top (0.20 m). Blocked = it meets wood or a fruit still on the tree (random pick order; bounds: wood only / all fruit present) or the release point is outside the net footprint (x −0.75..0.75, y 0.25..1.25 m). Stems: a 2 mm-radius vertical segment from each fruit's top to its branch; a pose cuts it if the gripper envelope (the env's boxes) including the straight approach from the 15 cm stand-off comes within 2 mm.
+
+| | validation trees 9000–9029 (163 fruit, 674 releases) | trees 0–149 (759 fruit, 3,157 releases) |
+|---|---|---|
+| fall blocked by wood / by a fruit still on the tree | 0.0% / 0.0% | 0.1% / 0.2% (all fruit present: 0.2%) |
+| **release outside the net** | **23.3%** | **26.4%** (all at y < 0.25 m, between the robot and the net) |
+| drop height, fruit bottom → net top | median 37 cm (10–90%: 19–54 cm) | median 36 cm (21–53 cm) |
+| stems cut, basket / fruit to fruit (pose-use weighted) | 0.8% / 0.9% | 0.8% / 0.6% |
+| … of which the target's own stem | 0.0% | 0.0% |
+
+Net misses vs the net's near edge (trees 0–149): edge at y 0.25 m (now) 26.4%, 0.20 m 13.3%, 0.15 m 6.0%, **0.10 m 2.6%**, 0.05 m 0.8%, 0.00 m 0.1%. The missing releases are 0.15–0.6 m from the base (median 0.28 m): fruit on the robot-facing side, released 6 cm further toward the robot.
+
+**Basket.** Deposit tool0 at z 0.45 m → the held fruit's bottom ≈ 29 cm above the desk, 9 cm above the rim (rim 0.20 m): a ≈ 29 cm drop onto the empty basket floor, less as it fills.
+
+**Pre-set rules and readings.**
+1. **Fall rule (≥ 10% blocked or missing) → TRIGGERED, by net misses alone.** The fall path itself is clear (fruit hang on the outer canopy shell, so the column below them is open; leaves not counted). The fix is the user's choice: (a) extend the net toward the robot (edge at y 0.10 m → 2.6%), which must first be checked against the arm's low postures near the base (R73, R76: the net was kept 25 cm clear of the base); (b) a drop step: move to a point above the net before releasing; (c) a different release (lower the fruit close to the net). Any of them is an environment change for fruit to fruit.
+2. **Drop height.** Fruit to fruit drops median 36–37 cm (up to 54 cm) onto the net; the basket ≈ 29 cm onto an empty floor. Both are around or above the ~30 cm guideline found for mandarins onto packing lines (UF/IFAS PHNL 181, R76) and above the user's intent to lower the fruit close before dropping. The bruising risk depends on the catching surface; no threshold is in the model yet.
+3. **Stem rule (≥ 5%) → not triggered: stems stay a number.** 0.6–0.9% of the poses used would touch a neighbour's stem; none touch the target's own stem.
+
 
 ## R80. [basket] + [direct] [camera set-up, geometry] V2b: camera mount and park pose re-checked with the corrected arm and the catch net; the camera moves to (−0.985, +0.174, 0.15), +9.9 points of first-look detection (2026-11-15)
 
