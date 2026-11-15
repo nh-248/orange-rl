@@ -154,7 +154,7 @@ def main():
         print(f"   -> {res['stem_decision']} (rule >= {100 * STEM_RULE:.0f}%)")
     # basket drop, from the fixed deposit pose
     tool_z = float(CFE.DEPOSIT_TOOL0[2])
-    centre = tool_z - float(CFE.GRIPPER_LEN) - float(CFE.GRASP_INSET) + R     # tip inset into the fruit
+    centre = tool_z - (float(CFE.GRIPPER_LEN) + R + float(CFE.GRASP_INSET))   # as _get_candidate_pose: centre = flange + dir*(len + r + inset)
     bottom = centre - R
     out['basket_drop'] = dict(tool0_z=tool_z, fruit_bottom_z=bottom, to_floor=bottom, to_rim=bottom - 0.20)
     print(f"\nBASKET: deposit tool0 at z {tool_z:.2f} m -> held fruit bottom ~{100 * bottom:.0f} cm above the desk; "
