@@ -34,6 +34,20 @@ The single list of every upcoming run, next first. One simulator at a time. Exac
 
 **Done in env-v6 (6-R61):** V1h / V2h `rules_v6[d]_poseshortest` (R77 / R78), V2c `rules_v6d_leave` (R71), V2 `rules_v6d` (R70), V1 `rules_v6` (R69), L0 smokes (R61), L1 basket `train_ll4_s0` (R63), L1-RQ1 basket `ll_random` (R64), L1 direct `train_ll4d_s0` (R65), pose-level chain 2026-11-10 #1–#6 (R66 L1-RQ1 direct, R67 L1-RQ1h, R68 L1-RQ1o).
 
+**env-v6 6-R79 re-measure (2026-11-15, after the catch net, R79): PROPOSED, order for the user to confirm; nothing launched.** 6-R61's pose selectors, census and records are refused in 6-R79 (R59), so the chain to the low-level decision is rebuilt in the new revision. The user decided (2026-11-15) that the low-level choice (learned selector vs shortest joint move) is made only after the partial-knowledge (camera) tests.
+
+| # | run / step | what it answers | ≈ time | depends on / status |
+|---|---|---|---|---|
+| N0 | `smoke_ll4_r79`, `smoke_ll4d_r79` = `run_fulltree_diagnostic.py --smoke` / `--direct --smoke` | the net is in the scene of a real run; nothing breaks (tracebacks, escapes, stows) | 2 × 40 min | PROPOSED; first |
+| N1 | `train_ll4_s0`, `train_ll4d_s0` (as R63 / R65, `--seeds 0`) | the full-knowledge pose selectors in 6-R79 (the hierarchy's low level until the decision; also an arm of L1-RQ1p) | 2 × 7 h | PROPOSED; after N0 |
+| N2 | `rules_v6`, `rules_v6d` (as R69 / R70, same flags) | V1 / V2 in 6-R79: rules, the cycle comparison, new trainer settings (ρ, caps, demo leave rule, ρ check) | 2 × 6 h | PROPOSED; after N1 |
+| N3 | V2b camera / park re-check (other session, offline) | camera mount; any change goes into rig.yaml before the first 6-R79 perception run (no extra bump) | offline | in progress (other session) |
+| N4 | `rules_v6dpt`, `rules_v6pt` = V3 / V4 | rules under the camera; + `switching_analysis.py` on their records (camera only, pre-set rule) | 2 × 6 h | after N2, N3 |
+| N5 | L1p: `train_ll4pt_s0`, `train_ll4dpt_s0` + L1-RQ1p arms (selector, random, shortest under the camera) | **the low-level decision (user): learned vs shortest joint move under partial knowledge** | 2 × 8 h + arms | after N3 |
+| N6 | V5–V7 (demos, learned sequencer, main comparison) | as planned (#14–#16) | as planned | after the low-level decision |
+
+Not re-run unless a 6-R79 result moves: the pose-level chain (R64–R68), V2c (R71) and V1h / V2h (R77 / R78); their 6-R61 readings stand as evidence, and the test-tree runs (#21) re-measure everything final. Time to the low-level decision ≈ 1.3 + 14 + 12 + 12 + 16 h plus the arms, about 60 h of simulator time.
+
 | # | run / step | row | what it answers | ≈ time | depends on / status |
 |---|---|---|---|---|---|
 | 0 | `train_ll4d_s0` | L1 | fruit-to-fruit pose selector `lowlevel_v4d` (+ escape / stow counts) | 7 h | **DONE** 2026-11-10 15:01 → **R65**: selected = early model (step 500), 189.6 fruit/h; final 175.9 (worse, CI excludes 0); escape failures 10.4% |

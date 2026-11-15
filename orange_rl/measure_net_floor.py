@@ -69,12 +69,12 @@ def path_lowest(path, y0=NET_Y0, step=0.05):
     return best
 
 
-def _publish_net(u, h, add=True):
+def _publish_net(u, h, add=True, obj_id=NET_ID):
     from moveit_msgs.msg import PlanningScene, CollisionObject
     from shape_msgs.msg import SolidPrimitive
     from geometry_msgs.msg import Pose
     scene = PlanningScene(); scene.is_diff = True
-    obj = CollisionObject(); obj.header.frame_id = 'base_link'; obj.id = NET_ID
+    obj = CollisionObject(); obj.header.frame_id = 'base_link'; obj.id = obj_id
     if add and h > 0:
         (cx, cy, cz), (sx, sy, sz) = net_box(h)
         shape = SolidPrimitive(); shape.type = SolidPrimitive.BOX; shape.dimensions = [sx, sy, sz]
@@ -180,6 +180,10 @@ def main():
     env = make_env(0, load_low_level(LOW_LEVEL_CKPT))
     u = env.unwrapped
     u.CENSUS_CACHE = None                      # always a fresh census
+    # from 6-R79 the env has its own catch net (R79): the study measures from a bare desk, so the
+    # built-in net is switched off and removed; h = 0 is then "no net" as in R76
+    u.CATCH_NET = False
+    _publish_net(u, 0.0, add=False, obj_id='catch_net')
     res = json.load(open(out_file)).get('trees', {}) if os.path.exists(out_file) else {}
     trees = [EVAL_SEED_BASE + k for k in range(N_TREES)]
     meta = dict(heights=HEIGHTS, net_x=NET_X, net_y=(NET_Y0, NET_Y1), plans=PLANS,

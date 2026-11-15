@@ -162,6 +162,21 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
     BASKET_CENTER    = np.array([0.45, 0.15, 0.10], dtype=np.float32)   # box centre
     BASKET_SIZE      = np.array([0.32, 0.26, 0.20], dtype=np.float32)   # x, y, height
     BASKET_CLEARANCE = 0.05     # no tree part may spawn within this of the basket
+    # CATCH NET (env revision 6-R79, 2026-11-15; user: "yes add the catch net, need a fully
+    # realistic system"; ledger R76 measured it, R79 adopts it). Fruit to fruit releases each fruit
+    # in place, so a net under the canopy catches it; the same rig serves both cycles. R73: the
+    # elbow folds down to 4 cm above the desk in front of the robot, so the net MUST be an obstacle
+    # for MoveIt: a solid box from the desk top (z 0) up to CATCH_NET_TOP + CATCH_NET_MARGIN, over
+    # the footprint below (in front of the robot base, through the trunk). R76: up to 25 cm it costs
+    # no reachable fruit and no plan success; the real net's top is at 20 cm (drops 0.18-0.80 m,
+    # median 0.43), modelled 5 cm higher for sag / mounting tolerance. The camera model does not
+    # treat the net as an occluder (at 20 cm it is in the line of sight of 1.3% of all fruit, 0% of
+    # reachable fruit; V2b measures it).
+    CATCH_NET        = True
+    CATCH_NET_X      = (-0.75, 0.75)    # m, footprint across the robot's front
+    CATCH_NET_Y      = (0.25, 1.25)     # m, from 0.25 m in front of the base to behind the trunk
+    CATCH_NET_TOP    = 0.20             # m above the desk top: the REAL net's top surface
+    CATCH_NET_MARGIN = 0.05             # m: MoveIt's box reaches CATCH_NET_TOP + this
     # tool0 above the basket centre, gripper pointing DOWN (180 deg about x). Height:
     # rim 0.20 + ~0.14 gripper (real picker offset) + 0.04 held-fruit radius + ~0.07
     # margin. VERIFY against the real gripper length.
@@ -200,7 +215,7 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
     # BEFORE any run: every reused artefact (census, partial evaluations, done-markers, checkpoints,
     # models, demos, pose-selector meta, option logs) carries it, and loaders refuse another revision.
     # History: 6-R46 (65 mm) -> R50 (spacing) -> R56 (clusters) -> R58 (obs 329) -> R59 (no escape after a drop).
-    from orange_rl.env_revision import ENV_REVISION   # "6-R61"; one place (env_revision.py, R60)
+    from orange_rl.env_revision import ENV_REVISION   # "6-R79"; one place (env_revision.py, R60)
     ESCAPE_TOL       = 0.05     # rad; arm counts as parked if every joint is this close
     # ── ARM SPEED (env-v6, 2026-11-04; user: 10% too slow -> 60%) ──
     # The real picker runs MoveIt with velocity AND acceleration scaling REAL_VEL_SCALE. The sim
@@ -710,6 +725,32 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         res = self._spawn_reply(future)
         if res is not None and (res.success or 'exist' in res.status_message.lower()):
             self._camera_spawned = True
+
+    def catch_net_box(self):
+        """(centre xyz, size xyz) of the catch net's MoveIt box (desk top up to top + margin)."""
+        h = float(self.CATCH_NET_TOP + self.CATCH_NET_MARGIN)
+        (x0, x1), (y0, y1) = self.CATCH_NET_X, self.CATCH_NET_Y
+        return (0.5 * (x0 + x1), 0.5 * (y0 + y1), 0.5 * h), (x1 - x0, y1 - y0, h)
+
+    def _add_catch_net_to_scene(self):
+        """The catch net as a static MoveIt obstacle (R79)."""
+        (cx, cy, cz), (sx, sy, sz) = self.catch_net_box()
+        scene = PlanningScene(); scene.is_diff = True
+        obj = CollisionObject()
+        obj.header.frame_id = "base_link"
+        obj.id = "catch_net"
+        shape = SolidPrimitive()
+        shape.type = SolidPrimitive.BOX
+        shape.dimensions = [float(sx), float(sy), float(sz)]
+        p = Pose()
+        p.position.x, p.position.y, p.position.z = float(cx), float(cy), float(cz)
+        p.orientation.w = 1.0
+        obj.primitives.append(shape)
+        obj.primitive_poses.append(p)
+        obj.operation = CollisionObject.ADD
+        scene.world.collision_objects.append(obj)
+        self._scene_pub.publish(scene)
+        time.sleep(0.05)
 
     def _add_basket_to_scene(self):
         scene = PlanningScene(); scene.is_diff = True
@@ -2194,6 +2235,8 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         if self.trunk is not None:
             self._add_trunk_to_scene()
         self._add_basket_to_scene()        # collection basket (static)
+        if self.CATCH_NET:
+            self._add_catch_net_to_scene() # catch net under the canopy (static, R79)
         if self.CAMERA_IN_SCENE:
             self._add_camera_to_scene()    # global camera + bracket (static)
 

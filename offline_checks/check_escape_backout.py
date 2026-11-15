@@ -58,7 +58,8 @@ def make(topology='direct', park_ok=(), retrace=(), backout=()):
     return e
 
 
-show(f"environment revision bumped for the change ({ENV_REVISION})", ENV_REVISION == '6-R61')
+show(f"environment revision bumped for the change (6-R61 or later; now {ENV_REVISION})",
+     ENV_REVISION.startswith('6-R') and int(ENV_REVISION.split('R')[1]) >= 61)
 show("back-out is on by default, trail of at most 8 paths", E.ESCAPE_BACKOUT is True and E.ESCAPE_TRAIL_MAX == 8)
 
 e = make(park_ok=[True])

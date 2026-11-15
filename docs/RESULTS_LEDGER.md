@@ -20,7 +20,7 @@ Every significant result and comparison, with its statistics, for the thesis wri
 - **Every result quoted must say both its cycle and its knowledge level**, e.g. "[direct] [full knowledge] 223.9 fruit/h". The numbers are NOT comparable across knowledge levels, so the two are never pooled or ranked together.
 - **Camera results so far:** R33–R37 (env-v5, basket only), plus the mixed offline entries R38 and R47. **Everything in env-v6 so far (R61–R70) is full knowledge.** The first env-v6 camera runs are V3/V4 and L1p (ROBUSTNESS_PLAN).
 - **Two task conditions (user, 2026-11-01: never conflate them; both are in the thesis).** **R1–R39 are all the BASKET condition** (carry to the deposit pose after every pick). From R40, every entry states its condition in its heading and status: **[basket]** or **[direct]** (fruit to fruit, `--direct`, docs/FRUIT_TO_FRUIT_PLAN.md). Direct results live in `eval_v5_direct*/` and `hier_v*d*` models; a basket–direct comparison is its own entry, paired by tree.
-- **Layout (user, 2026-11-13: "a clear line between results in the old environment and results in our newly improved and corrected environment").** PART A = results measured in the current environment (env-v6, revision 6-R61), newest first; PART B = the method decisions and environment definition in force; PART C, below a triple rule = every result of an older environment (record only). The index and summary tables are split the same way. A new entry in the current environment goes at the top of Part A; a new ENV_REVISION opens a new part above Part A, and the old Part A moves to the record.
+- **Layout (user, 2026-11-13: "a clear line between results in the old environment and results in our newly improved and corrected environment").** PART A = results measured in the current environment (env-v6, revision 6-R61), newest first; PART B = the method decisions and environment definition in force; PART C, below a triple rule = every result of an older environment (record only). The index and summary tables are split the same way. A new entry in the current environment goes at the top of Part A; a new ENV_REVISION opens a new part above Part A, and the old Part A moves to the record. **From 2026-11-15 (R79):** Part A = revision 6-R79 (the catch net); the 6-R61 results form Part A2, the previous revision, still the best evidence but re-measured in 6-R79 for the final numbers.
 - **2026-10-18: every MoveIt-based result before evaluation v3 used a planning scene with wrong lateral lengths (R20).** Re-measure with v3 before quoting absolute numbers.
 
 Result files are in `~/agri_ws/experiment_results/`.
@@ -35,9 +35,15 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 - **env-v4 (from 2026-10-19; "final" at the time, superseded by env-v5 and env-v6):** env-v3 plus a 1 cm clearance around the wood in MoveIt (`WOOD_MARGIN`, user decision after R23). Evaluation v4 (`experiment_results/eval_v4/`) and training v7 (`hier_v7*`) use it. Thesis claims are now measured in env-v6 at revision 6-R61 (Part A).
 - **Geometry-only** results do not use MoveIt and are unaffected by the environment version.
 - **env-v5:** from 2026-10-23. Validated 6 cm post-grasp retreat, carry recovery; perception (global camera) from 2026-10-26. 80 mm fruit.
-- **env-v6:** from 2026-11-04. 65 mm fruit, real arm speed, fruit clusters + gripper envelope (R56), and further corrections. Redefined several times before any valid result (revisions R50, R56, R58, R59); **its first valid revision is 6-R61 (from 2026-11-07), the CURRENT environment.** Earlier env-v6 revisions belong to the old record.
+- **env-v6:** from 2026-11-04. 65 mm fruit, real arm speed, fruit clusters + gripper envelope (R56), and further corrections. Redefined several times before any valid result (revisions R50, R56, R58, R59); its first valid revision is 6-R61 (from 2026-11-07); **the CURRENT revision is 6-R79 (from 2026-11-15) = 6-R61 + the catch net (R79).** Earlier env-v6 revisions belong to the old record.
 
-### A. CURRENT ENVIRONMENT: env-v6, revision 6-R61 (from 2026-11-07). Quote these.
+### A. CURRENT ENVIRONMENT: env-v6, revision 6-R79 (from 2026-11-15: the catch net, R79). Quote these.
+
+| ID | measured | environment | use for the thesis | notes |
+|---|---|---|---|---|
+| — | — | env-v6 (6-R79) | no results yet | re-measure queue: ROBUSTNESS_PLAN.md, "env-v6 6-R79 re-measure" |
+
+### A2. PREVIOUS REVISION: env-v6, 6-R61 (2026-11-07 → 11-15). VALID for 6-R61; it differs from 6-R79 only by the catch net (R76: no measurable cost in reachability or planning). Quote with its revision; the final thesis numbers are re-measured in 6-R79.
 
 | ID | measured | environment | use for the thesis | notes |
 |---|---|---|---|---|
@@ -63,6 +69,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | measured | environment | use for the thesis | notes |
 |---|---|---|---|---|
+| R79 | 2026-11-15 | **env-v6 revision 6-R79 definition: the catch net** (user decision) | DEFINITION (in force) | MoveIt box desk top → 0.25 m (real top 0.20 m + 0.05 m), x −0.75..0.75, y 0.25..1.25, both cycles; ENV_REVISION 6-R79; results folder `env6-R79/` |
 | R62 | 2026-11-07 | **code layout** (user decision: move the old scripts "if they yielded obsolete results") | VALID (verified implementation; offline checks) | 35 modules → `orange_rl/legacy/` (git mv), guarded by `ORANGE_RL_ALLOW_LEGACY=1`; planner benchmark defaults to the revision folder |
 | R60 | 2026-11-07 | **results layout** (user request: never combine environment versions; new scripts and results clean) | VALID (verified implementation) | commit 2ba1745, tag env6-R59; all current outputs in experiment_results/env6-R59/ |
 | R59 | 2026-11-07 | **provenance + drop cost** (user request: no old environments loaded; does a drop cost differently) | VALID (verified implementation; offline checks) | commit cc62e40; ENV_REVISION 6-R59 stamped on every reused artefact; no escape to park after a drop |
@@ -136,7 +143,13 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 ## Summary table
 
-### A. CURRENT ENVIRONMENT (env-v6, revision 6-R61)
+### A. CURRENT ENVIRONMENT (env-v6, revision 6-R79)
+
+| ID | Result | Status |
+|---|---|---|
+| — | No results yet in 6-R79 (re-measure queue in ROBUSTNESS_PLAN.md) | — |
+
+### A2. PREVIOUS REVISION (env-v6, 6-R61): valid for 6-R61, re-measure in 6-R79 for the final numbers
 
 | ID | Result | Status |
 |---|---|---|
@@ -162,6 +175,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | Result | Status |
 |---|---|---|
+| R79 | **The catch net is part of the environment (6-R79).** A MoveIt obstacle under the canopy (real top 20 cm + 5 cm margin), in both cycles, because the elbow otherwise folds down to the desk (R73) and the net costs nothing measurable (R76). Every 6-R61 result is re-measured in 6-R79 for the final numbers | DEFINITION |
 | R62 | **Code with obsolete results moved to `orange_rl/legacy/`.** 35 modules (first-environment and obstacle studies, NILES paper runners/envs, first full-tree and hierarchical drafts, env-v4/v5 analysis, old OMPL harness); nothing current imports them, and they refuse to run unless `ORANGE_RL_ALLOW_LEGACY=1`. Six standalone tools on the current environment stay; the planner benchmark now writes to the revision folder | VALID |
 | R60 | **One results folder per environment definition.** Every output of the current pipeline goes to `experiment_results/env6-R59/` (MANIFEST.md with start + commit, RUNS.log per run); a revision bump starts a new folder by itself; all older results stay in the flat folder, untouched. Code: git tag `env6-R59`; docs/PIPELINE.md lists the 23 modules of the pipeline (import closure of its runners) and the 41 that are not | VALID |
 | R59 | **No old environments, and the cost of a drop.** Every artefact a script reuses (census, partial evaluations, done-markers, checkpoints, models, demos, the pose selector's meta, option logs) carries the env-v6 DEFINITION (`ENV_REVISION` 6-R59), and loaders refuse another or a missing one (`--cross-version` on purpose). The low-level trainer gets the stale-install guard it lacked; unknown model generations are refused. A drop has no extra penalty: in the one currency its cost is its time (one decision, 0.5 s), already far below a failed try's; but fruit to fruit it no longer triggers the escape to park, since no attempt moved the arm | VALID |
@@ -240,9 +254,18 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 ---
 ---
 
-# PART A. CURRENT ENVIRONMENT: env-v6, revision 6-R61 (from 2026-11-07)
+# PART A. CURRENT ENVIRONMENT: env-v6, revision 6-R79 (from 2026-11-15)
 
-**Every entry in this part was measured in the current, corrected environment** (env-v6 at revision 6-R61: 65 mm fruit, fruit clusters and the gripper envelope, real arm speed, escape back-out, every R57–R61 correction). Results folder `~/agri_ws/experiment_results/env6-R61/`, code tag `env6-R61`. These are the numbers to quote, each with its cycle and knowledge tag. Newest first. A new environment revision starts a new part above this one.
+**Every entry in this part is measured in the current environment:** env-v6 at revision 6-R79 = 6-R61 plus the catch net under the canopy (R79). Results folder `~/agri_ws/experiment_results/env6-R79/`, code tag `env6-R79`. These are the numbers to quote, each with its cycle and knowledge tag. Newest first.
+
+*No results yet.* The re-measure queue is in ROBUSTNESS_PLAN.md ("env-v6 6-R79 re-measure").
+
+---
+---
+
+# PART A2. PREVIOUS REVISION: env-v6, revision 6-R61 (2026-11-07 → 2026-11-15)
+
+**Every entry in this part was measured at revision 6-R61, the environment until 2026-11-15.** It differs from the current 6-R79 only by the catch net (R79); R76 measured that the net costs no reachable fruit and no plan success, so these results are the best current evidence, but the final thesis numbers are re-measured in 6-R79. Quote them with their revision. Revision 6-R61: 65 mm fruit, fruit clusters and the gripper envelope, real arm speed, escape back-out, every R57–R61 correction). Results folder `~/agri_ws/experiment_results/env6-R61/`, code tag `env6-R61`. Newest first.
 
 ## R78. [direct] [full knowledge] V2h: the fruit-to-fruit rules with the shortest-joint-move pose rule; throughput unchanged vs the learned selector (V2), the order effect replicates, lam1.0's lead does not (2026-11-14)
 
@@ -752,6 +775,28 @@ Clearance within the calibrated budget (secondary; budget 108 s = the best heuri
 # PART B. METHOD DECISIONS AND THE ENVIRONMENT DEFINITION IN FORCE
 
 **Not measurements in the current environment.** These entries fix how the current environment is defined (R46, R56) and how results are measured and learned (metric, objective, fairness, feedback, low level, training recipe, audits, provenance, results layout). They apply to Part A. Any numbers they contain to illustrate a decision come from older environments (env-v5 or earlier env-v6 revisions) and are labelled so in the entry. Newest first.
+
+## R79. env-v6 revision 6-R79: the catch net becomes part of the environment (definition, 2026-11-15)
+
+**Status: DEFINITION, in force.** User decision after R76: "yes add the catch net, need a fully realistic system."
+
+**What changes (`cluster_full_tree_env.py`, `env_revision.py`).**
+- **One static MoveIt obstacle, `catch_net`:** a box from the desk top (z 0) up to `CATCH_NET_TOP + CATCH_NET_MARGIN` = 0.20 + 0.05 = 0.25 m, over x −0.75 to 0.75 m and y 0.25 to 1.25 m (in front of the robot base, through the trunk).
+- **It is added with the rest of the planning scene** at every reset and scene refresh, in both cycles: the same rig serves basket and fruit to fruit.
+- **Nothing else changes:** the tree generator, observation, actions, reward and time model are untouched. `ENV_REVISION` is 6-R61 → **6-R79**, so outputs go to `experiment_results/env6-R79/`, and every 6-R61 artefact (pose selectors, census cache, demos, evaluation records) is refused without `--cross-version` (R59).
+
+**Why.**
+- R73: with only the desk as MoveIt's floor, the elbow folds down to 4 cm above the desk in front of the robot. A real net there would be hit.
+- R76: as an obstacle, a net up to 25 cm costs no reachable fruit and no plan success, and the planner keeps the arm above it.
+- **Real top at 20 cm**, the proposed rule's choice; drops of 0.18–0.80 m, median 0.43 m. It is modelled 5 cm higher for sag and mounting tolerance, which R76 measured at 25 cm as free (−2.6 points of plan success, within noise).
+
+**Checked.**
+- `offline_checks/check_catch_net.py`: geometry; it is in the scene builder for both cycles; the deposit pose is outside it; home and park postures clear it; no validation-tree fruit hangs inside it (lowest 0.38 m).
+- Basket overlap: the basket box (y 0.02–0.28 m) overlaps the net's front edge (y 0.25), which is harmless; both are static.
+- Camera: the camera model does not treat the net as an occluder. An opaque net at 20 cm would be in the line of sight of 1.3% of all fruit and 0% of reachable fruit (ray check from the camera at (−0.57, −0.19, 0.07)). The camera re-check V2b (other session) measures this properly; any camera change from V2b goes into 6-R79 before the first perception run.
+- `measure_net_floor.py` switches the built-in net off, so it keeps measuring from a bare desk.
+
+**Consequence.** Every 6-R61 result (R61–R78, Part A2) is re-measured in 6-R79 for the final numbers. The re-measure queue (ROBUSTNESS_PLAN.md) is proposed to the user; nothing has been launched. The low-level choice (learned selector vs shortest joint move) waits for partial knowledge (user, 2026-11-15: "test it under partial knowledge first"), i.e. L1p / L1-RQ1p.
 
 ## R62. Code whose results are obsolete moved to orange_rl/legacy/ (2026-11-07)
 
