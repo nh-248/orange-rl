@@ -41,7 +41,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | measured | environment | use for the thesis | notes |
 |---|---|---|---|---|
-| R86 | 2026-11-16 | env-v6 (6-R88), **[basket] + [direct] [full knowledge]: the stepped net (main + apron) vs a bare desk, census + plan-only** | VALID; user to confirm the reading | −3.0% reachable fruit (elbow-down approaches over the main net), plan success −0.7 (n.s.), home valid everywhere, apron notch not triggered; R76 rule fails as written but no drop-compliant height meets it; `env6-R88/net_floor_study_envnet.json` |
+| R86 | 2026-11-16 | env-v6 (6-R88), **[basket] + [direct] [full knowledge]: the stepped net (main + apron) vs a bare desk, census + plan-only** | VALID; reading confirmed by the user (net kept) | −3.0% reachable fruit (elbow-down approaches over the main net), plan success −0.7 (n.s.), home valid everywhere, apron notch not triggered; R76 rule fails as written but no drop-compliant height meets it; `env6-R88/net_floor_study_envnet.json` |
 
 ### A1. INTERMEDIATE REVISIONS 6-R79 and 6-R85 (2026-11-15 → 11-16): offline geometry and smokes only. Each row names its revision; the smokes are superseded by 6-R88 (the gripper-validity fix, R88); the geometry rows stand as design evidence.
 
@@ -311,7 +311,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 - **R85's apron-notch fallback:** NOT triggered (home and park valid on every tree, no MoveIt contact with the apron; the shoulder knuckle's centre-line over the apron stays at 0.163 m).
 - **R76's height rule** (the highest net costing < 2% of reachable fruit and < 2 points of plan success): **3.0% fails it as written.** No practical height meets it, though: the conflicting elbow points are at 0.09–0.13 m, so only a net almost on the desk would recover these fruit. That would break the user's 30 cm drop rule (R85) by far more, and a smaller planning margin does not help (the elbow is 10+ cm below the box top). R76's zero cost was an artefact of the gripper-blind census (R87/R88).
 
-**Reading.** The stepped net costs about 3% of reachable fruit (0.2 per tree), all through elbow-down approaches over the main net; it costs nothing in planning, and the apron is free. Recommendation: keep the net as defined in 6-R88, and report the 3% as the price of a catching surface in front of the robot. The rule's 2% bar cannot be met by any net that satisfies the 30 cm drop rule. **User to confirm.**
+**Reading.** The stepped net costs about 3% of reachable fruit (0.2 per tree), all through elbow-down approaches over the main net; it costs nothing in planning, and the apron is free. Recommendation: keep the net as defined in 6-R88, and report the 3% as the price of a catching surface in front of the robot. The rule's 2% bar cannot be met by any net that satisfies the 30 cm drop rule. **Confirmed by the user, 2026-11-16** (decision recorded in the other session, plan commits 9a0980f / 52f5b93): the net stays as defined in 6-R88, and the 3% is reported.
 
 ---
 ---
