@@ -41,7 +41,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | measured | environment | use for the thesis | notes |
 |---|---|---|---|---|
-| — | — | env-v6 (6-R88) | no results yet | queue: ROBUSTNESS_PLAN.md row N0s (R86 net check, then the smokes) |
+| R86 | 2026-11-16 | env-v6 (6-R88), **[basket] + [direct] [full knowledge]: the stepped net (main + apron) vs a bare desk, census + plan-only** | VALID; user to confirm the reading | −3.0% reachable fruit (elbow-down approaches over the main net), plan success −0.7 (n.s.), home valid everywhere, apron notch not triggered; R76 rule fails as written but no drop-compliant height meets it; `env6-R88/net_floor_study_envnet.json` |
 
 ### A1. INTERMEDIATE REVISIONS 6-R79 and 6-R85 (2026-11-15 → 11-16): offline geometry and smokes only. Each row names its revision; the smokes are superseded by 6-R88 (the gripper-validity fix, R88); the geometry rows stand as design evidence.
 
@@ -160,7 +160,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | Result | Status |
 |---|---|---|
-| — | No results yet in 6-R88 (queue: ROBUSTNESS_PLAN.md row N0s) | — |
+| R86 | **[basket] + [direct] [full knowledge] The stepped net costs about 3% of reachable fruit and nothing in planning.** All 7 lost fruit are over the main net, reachable only with the elbow folded down to 9–13 cm; the apron is free and does not touch the shoulder (notch not needed). R76's zero was the gripper-blind census. Recommendation: keep the net, report the 3% | VALID |
 
 ### A1. INTERMEDIATE REVISIONS 6-R79 / 6-R85: offline geometry and smokes (each row names its revision)
 
@@ -285,7 +285,31 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 **Every entry in this part is measured in the current environment:** env-v6 at revision 6-R88 = 6-R61 + the catch net (R79) + the release rule and the stepped net with its low apron (R85) + the state-validity check that sees the attached gripper (R88), with the camera side completed at 6-R79 (R81). Results folder `~/agri_ws/experiment_results/env6-R88/`, code tag `env6-R88`. These are the numbers to quote, each with its cycle and knowledge tag. Newest first.
 
-*No results yet.* Queue: ROBUSTNESS_PLAN.md row N0s (the R86 stepped-net check, then the smokes), then N1 and the rest of the re-measure.
+
+## R86. [basket] + [direct] [full knowledge] The stepped net in 6-R88: 3% of reachable fruit, no plan cost, no conflict with the shoulder (2026-11-16)
+
+**Status: VALID** (measurement in the current revision 6-R88). Run `net_envnet` = `measure_net_floor.py --env-net` under `scripts/supervise.sh` (chain N0s, launched by the other session on the user's go), 2026-11-16 13:04 → 13:37, attempt 1, 0 tracebacks, commit 4d0f958, `env6-R88/net_floor_study_envnet.json`, log `supervise/net_envnet/`. It follows R76 (single net, 6-R61) for the design actually adopted: the main net (real top 0.20 m, MoveIt 0.25) plus the low apron (real top 0.05 m, MoveIt 0.10; R85). And it is the first net measurement whose census sees the gripper (R88).
+
+**Method** (as R76): the same 30 validation trees; for each tree, a bare desk vs the environment's own stepped net; fresh census; plan-only of every reachable fruit's first feasible pose; lowest arm centre-line point over the net area and over the apron strip (y 0.10–0.25).
+
+| | bare desk | stepped net | paired |
+|---|---|---|---|
+| reachable fruit | 197 | 191 | **−6 = −3.0%** (7 lost, 1 gained; per tree −2 to +1) |
+| plan-only success | 88 / 197 = 44.7% | 84 / 191 = 44.0% | −0.7 points (95% −9.2 to +7.2) |
+| home pose valid | 30 / 30 trees | 30 / 30 trees | — |
+| lowest arm point over the net area (successful plans) | 0.089 m (5th percentile 0.163) | 0.313 m (0.351) | the arm stays above the net |
+| lowest arm point over the apron strip | 0.133 m | 0.163 m (= the shoulder knuckle) | — |
+| MoveIt contacts with `catch_net*` (all logs) | — | 0 | — |
+
+(Absolute reachability is lower than R76's 221 because 6-R88's census sees the gripper and rejects gripper-in-arm and gripper-in-fruit goals. The paired difference is what counts.)
+
+**Where the 7 lost fruit are:** all over the MAIN net (y 0.40–0.81 m, z 0.41–0.64 m); none over the apron. At those heights the gripper is well above the net. The cause is the elbow. With the gripper in the census, these fruit keep only elbow-down IK solutions, which fold the elbow to 0.09–0.13 m over the net area, and the net box removes them. Sign test, 7 lost vs 1 gained: p ≈ 0.07, so it is probably mostly real. The census tries two IK seeds, so an elbow-up solution may exist for some of them: 3% is an upper bound for the real robot.
+
+**Pre-set rules.**
+- **R85's apron-notch fallback:** NOT triggered (home and park valid on every tree, no MoveIt contact with the apron; the shoulder knuckle's centre-line over the apron stays at 0.163 m).
+- **R76's height rule** (the highest net costing < 2% of reachable fruit and < 2 points of plan success): **3.0% fails it as written.** No practical height meets it, though: the conflicting elbow points are at 0.09–0.13 m, so only a net almost on the desk would recover these fruit. That would break the user's 30 cm drop rule (R85) by far more, and a smaller planning margin does not help (the elbow is 10+ cm below the box top). R76's zero cost was an artefact of the gripper-blind census (R87/R88).
+
+**Reading.** The stepped net costs about 3% of reachable fruit (0.2 per tree), all through elbow-down approaches over the main net; it costs nothing in planning, and the apron is free. Recommendation: keep the net as defined in 6-R88, and report the 3% as the price of a catching surface in front of the robot. The rule's 2% bar cannot be met by any net that satisfies the 30 cm drop rule. **User to confirm.**
 
 ---
 ---
