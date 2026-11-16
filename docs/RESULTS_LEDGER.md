@@ -288,7 +288,9 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 ## R86. [basket] + [direct] [full knowledge] The stepped net in 6-R88: 3% of reachable fruit, no plan cost, no conflict with the shoulder (2026-11-16)
 
-**Status: VALID** (measurement in the current revision 6-R88). Run `net_envnet` = `measure_net_floor.py --env-net` under `scripts/supervise.sh` (chain N0s, launched by the other session on the user's go), 2026-11-16 13:04 → 13:37, attempt 1, 0 tracebacks, commit 4d0f958, `env6-R88/net_floor_study_envnet.json`, log `supervise/net_envnet/`. It follows R76 (single net, 6-R61) for the design actually adopted: the main net (real top 0.20 m, MoveIt 0.25) plus the low apron (real top 0.05 m, MoveIt 0.10; R85). And it is the first net measurement whose census sees the gripper (R88).
+**Status: VALID** (measurement in the current revision 6-R88). Run `net_envnet` = `measure_net_floor.py --env-net` under `scripts/supervise.sh` (chain N0s, launched by agri-ws-17 on the user's go), 2026-11-16 13:04 → 13:37, attempt 1, 0 tracebacks, commit 4d0f958, `env6-R88/net_floor_study_envnet.json`, log `supervise/net_envnet/`. It follows R76 (single net, 6-R61) for the design actually adopted: the main net (real top 0.20 m, MoveIt 0.25) plus the low apron (real top 0.05 m, MoveIt 0.10; R85). And it is the first net measurement whose census sees the gripper (R88).
+
+**User decision (2026-11-16): keep the 6-R88 net as it is** ("lets go with 1 if its just 3%"); the 3% of reachable fruit is recorded as the cost of a catching surface in front of the robot.
 
 **Method** (as R76): the same 30 validation trees; for each tree, a bare desk vs the environment's own stepped net; fresh census; plan-only of every reachable fruit's first feasible pose; lowest arm centre-line point over the net area and over the apron strip (y 0.10–0.25).
 
@@ -993,6 +995,8 @@ Clearance within the calibrated budget (secondary; budget 108 s = the best heuri
 ## R85. env-v6 revision 6-R85: releasing the fruit (padded surface, drop ≤ 30 cm, carry-down, stepped net) (definition, 2026-11-15)
 
 **Status: DEFINITION, in force from revision 6-R85** (implemented 2026-11-15; ENV_REVISION 6-R85; commit: the git log entry "6-R85"). User decisions, 2026-11-15, after R82 (a quarter of fruit-to-fruit releases miss the net; drops of 22–54 cm) and the user's points that the arm "should lower close to the basket before dropping so as to avoid bruising" and that dropping on the net "already needs" the arm to leave the canopy: "yes" to a single drop rule for both cycles, "yes" to releasing just above the basket rim ("it will save us time"), "yes" to the stepped padded net plus carrying the fruit down when the drop would exceed 30 cm, and "please include in our documentation the justification for the decided drop height".
+
+**User decision (2026-11-16): the carry-down at 30 cm stays the default** for every 6-R88 run (pose selectors, sequencer). Its estimated cost: about 1.4 s per fruit-to-fruit pick (73% of releases need a descent, median 18 cm, at the 12 cm/s measured for the 6 cm retreat in V2), +8.6 s per tree, about −17 fruit/h (−7.7%) at V2's nearest-first operating point; to be compared with the 6-R88 smoke.
 
 ### The rule: a padded catching surface, and a drop of at most 30 cm (fruit bottom → catching surface)
 
