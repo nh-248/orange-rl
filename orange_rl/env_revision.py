@@ -12,5 +12,7 @@ History: 6-R46 (65 mm) -> R50 (spacing) -> R56 (clusters) -> R58 (obs 329) -> R5
 -> R85 (2026-11-15: releasing the fruit: drop <= 0.30 m onto a padded surface; fruit to fruit carries the
    fruit down before release, or to the basket when no catching surface is below; the stepped net with a
    low apron y 0.10..0.25, real top 0.05 m, MoveIt 0.10 m, R84; user decisions).
+-> R88 (2026-11-16: the state-validity check keeps the attached gripper (is_diff), so census goals, the
+   deposit check, back-outs / retraces, the stand-off and the carry-down see the gripper; R87, user decision).
 """
-ENV_REVISION = "6-R85"
+ENV_REVISION = "6-R88"

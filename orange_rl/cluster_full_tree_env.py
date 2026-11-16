@@ -226,7 +226,7 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
     # BEFORE any run: every reused artefact (census, partial evaluations, done-markers, checkpoints,
     # models, demos, pose-selector meta, option logs) carries it, and loaders refuse another revision.
     # History: 6-R46 (65 mm) -> R50 (spacing) -> R56 (clusters) -> R58 (obs 329) -> R59 (no escape after a drop).
-    from orange_rl.env_revision import ENV_REVISION   # "6-R85"; one place (env_revision.py, R60)
+    from orange_rl.env_revision import ENV_REVISION   # "6-R88"; one place (env_revision.py, R60)
     ESCAPE_TOL       = 0.05     # rad; arm counts as parked if every joint is this close
     # ── ARM SPEED (env-v6, 2026-11-04; user: 10% too slow -> 60%) ──
     # The real picker runs MoveIt with velocity AND acceleration scaling REAL_VEL_SCALE. The sim
@@ -1863,6 +1863,7 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         req.group_name = "ur_manipulator"
         req.robot_state.joint_state.name = list(self.JOINT_NAMES)
         req.robot_state.joint_state.position = [0.0, -1.5707, 0.0, -1.5707, 0.0, 0.0]
+        req.robot_state.is_diff = True   # R88: keep the scene's attached gripper (see _goal_config_valid)
         future = self._state_validity_client.call_async(req)
         rclpy.spin_until_future_complete(self._node, future, timeout_sec=5.0)
         res = future.result()
@@ -1886,6 +1887,11 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         req.group_name = "ur_manipulator"
         req.robot_state.joint_state.name = list(self.JOINT_NAMES)
         req.robot_state.joint_state.position = [float(q) for q in joint_solution]
+        # R88 (2026-11-16, ledger R87 / R88): is_diff True keeps the planning scene's ATTACHED gripper
+        # and overrides only the joints. With is_diff False MoveIt clears the attached bodies and adds only
+        # those in the message, so every check before 6-R88 was blind to the gripper (arm vs gripper and
+        # gripper vs fruit / wood / net / basket); the planner itself always saw it.
+        req.robot_state.is_diff = True
         future = self._state_validity_client.call_async(req)
         rclpy.spin_until_future_complete(self._node, future, timeout_sec=2.0)
         res = future.result()
