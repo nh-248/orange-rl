@@ -20,7 +20,7 @@ Every significant result and comparison, with its statistics, for the thesis wri
 - **Every result quoted must say both its cycle and its knowledge level**, e.g. "[direct] [full knowledge] 223.9 fruit/h". The numbers are NOT comparable across knowledge levels, so the two are never pooled or ranked together.
 - **Camera results so far:** R33–R37 (env-v5, basket only), plus the mixed offline entries R38 and R47. **Everything in env-v6 so far (R61–R70) is full knowledge.** The first env-v6 camera runs are V3/V4 and L1p (ROBUSTNESS_PLAN).
 - **Two task conditions (user, 2026-11-01: never conflate them; both are in the thesis).** **R1–R39 are all the BASKET condition** (carry to the deposit pose after every pick). From R40, every entry states its condition in its heading and status: **[basket]** or **[direct]** (fruit to fruit, `--direct`, docs/FRUIT_TO_FRUIT_PLAN.md). Direct results live in `eval_v5_direct*/` and `hier_v*d*` models; a basket–direct comparison is its own entry, paired by tree.
-- **Layout (user, 2026-11-13: "a clear line between results in the old environment and results in our newly improved and corrected environment").** PART A = results measured in the current environment (env-v6, revision 6-R61), newest first; PART B = the method decisions and environment definition in force; PART C, below a triple rule = every result of an older environment (record only). The index and summary tables are split the same way. A new entry in the current environment goes at the top of Part A; a new ENV_REVISION opens a new part above Part A, and the old Part A moves to the record. **From 2026-11-15 (R79):** Part A = revision 6-R79 (the catch net); the 6-R61 results form Part A2, the previous revision, still the best evidence but re-measured in 6-R79 for the final numbers.
+- **Layout (user, 2026-11-13: "a clear line between results in the old environment and results in our newly improved and corrected environment").** PART A = results measured in the current environment (env-v6, revision 6-R61), newest first; PART B = the method decisions and environment definition in force; PART C, below a triple rule = every result of an older environment (record only). The index and summary tables are split the same way. A new entry in the current environment goes at the top of Part A; a new ENV_REVISION opens a new part above Part A, and the old Part A moves to the record. **From 2026-11-15 (R79):** Part A = revision 6-R79 (the catch net); the 6-R61 results form Part A2, the previous revision, still the best evidence but re-measured in 6-R79 for the final numbers. **From 2026-11-16 (R88):** Part A = 6-R88 (current); Part A1 = the intermediate revisions 6-R79 / 6-R85 (offline geometry and smokes only); Part A2 = 6-R61.
 - **2026-10-18: every MoveIt-based result before evaluation v3 used a planning scene with wrong lateral lengths (R20).** Re-measure with v3 before quoting absolute numbers.
 
 Result files are in `~/agri_ws/experiment_results/`.
@@ -35,9 +35,15 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 - **env-v4 (from 2026-10-19; "final" at the time, superseded by env-v5 and env-v6):** env-v3 plus a 1 cm clearance around the wood in MoveIt (`WOOD_MARGIN`, user decision after R23). Evaluation v4 (`experiment_results/eval_v4/`) and training v7 (`hier_v7*`) use it. Thesis claims are now measured in env-v6 at revision 6-R61 (Part A).
 - **Geometry-only** results do not use MoveIt and are unaffected by the environment version.
 - **env-v5:** from 2026-10-23. Validated 6 cm post-grasp retreat, carry recovery; perception (global camera) from 2026-10-26. 80 mm fruit.
-- **env-v6:** from 2026-11-04. 65 mm fruit, real arm speed, fruit clusters + gripper envelope (R56), and further corrections. Redefined several times before any valid result (revisions R50, R56, R58, R59); its first valid revision is 6-R61 (from 2026-11-07); **the CURRENT revision is 6-R79 (from 2026-11-15) = 6-R61 + the catch net (R79).** Earlier env-v6 revisions belong to the old record.
+- **env-v6:** from 2026-11-04. 65 mm fruit, real arm speed, fruit clusters + gripper envelope (R56), and further corrections. Redefined several times before any valid result (revisions R50, R56, R58, R59); its first valid revision is 6-R61 (from 2026-11-07); **the CURRENT revision is 6-R88 (from 2026-11-16) = 6-R61 + the catch net (R79) + release rule and stepped net (R85) + the gripper-validity fix (R88)**; 6-R79 / 6-R85 were intermediate (geometry and smokes only). Earlier env-v6 revisions belong to the old record.
 
-### A. CURRENT ENVIRONMENT: env-v6, revision 6-R79 (from 2026-11-15: the catch net, R79). Quote these.
+### A. CURRENT ENVIRONMENT: env-v6, revision 6-R88 (from 2026-11-16). Quote these.
+
+| ID | measured | environment | use for the thesis | notes |
+|---|---|---|---|---|
+| — | — | env-v6 (6-R88) | no results yet | queue: ROBUSTNESS_PLAN.md row N0s (R86 net check, then the smokes) |
+
+### A1. INTERMEDIATE REVISIONS 6-R79 and 6-R85 (2026-11-15 → 11-16): offline geometry and smokes only. Each row names its revision; the smokes are superseded by 6-R88 (the gripper-validity fix, R88); the geometry rows stand as design evidence.
 
 | ID | measured | environment | use for the thesis | notes |
 |---|---|---|---|---|
@@ -46,9 +52,8 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R83 | 2026-11-15 | env-v6 (6-R79), **[basket] + [direct] [full knowledge] N0 smokes with the catch net** (simulator) | VALID (smoke); **pre-set N0 rule FAILED** (direct escape failures 15.4% ≥ 10%) | both ran clean (attempt 1, 0 tracebacks, 24 trees each); direct: 12 / 78 escapes failed, ALL in one burst on one tree (0 on the other 23); basket: one carry failure left the arm 1.7 rad off its path → 15 instant plan failures incl. 8 'start state in collision' (code −10); **not the net**: MoveIt's logs name the colliding bodies and the net is never one of them (basket: forearm vs its own gripper; direct: upper arm vs a fruit, the known stuck-arm pattern, also in 6-R61); `env6-R79/supervise/smoke_ll4[d]_r79/` |
 | R82 | 2026-11-15 | env-v6 (6-R79 geometry, offline), **[basket] + [direct] [full knowledge] fall path, drop height and stems** | VALID (geometry); fall rule TRIGGERED (by net misses), stem rule not | fruit to fruit: falls blocked by wood / fruit 0.0–0.2%, but **23–26% of releases miss the net** (all on the robot side, y < 0.25 m; net edge at y 0.10 → 2.6%); drop to the net median 36–37 cm (10–90%: 19–54 cm); basket drop ~22 cm to the empty floor (corrected; first written 29 cm); stems cut by 0.6–0.9% of poses (rule 5%) → stems stay a number; `env6-R79/drop_and_stem_check.json` |
 | R80 | 2026-11-15 | env-v6 (6-R79 geometry: offline, with the catch net; computed on 6-R61 code), **[basket] + [direct] [camera set-up, geometry]: V2b camera mount / park pose re-check with the corrected arm** | PROVISIONAL (geometry); **mount ADOPTED in 6-R79 (R81)** | first grid → (−0.90, 0.00, 0.07) +6.9; widened search (user: "the most encompassing view") → **(−0.985, +0.174, 0.15), tilt 30°, pan −65°: arm at park 53.6 → 63.5% (+9.9, +6.8 to +12.9)**, at home +7.2, arm in the canopy +5.0; 98% of the canopy in frame; net (real top 0.20 m) included; old mount fails the 0.20 m arm clearance; `env6-R61/v2b_camera_park_{recheck,extend}.{log,json}` |
-| — | — | env-v6 (6-R79) | no simulator results yet | re-measure queue: ROBUSTNESS_PLAN.md, "env-v6 6-R79 re-measure" |
 
-### A2. PREVIOUS REVISION: env-v6, 6-R61 (2026-11-07 → 11-15). VALID for 6-R61; it differs from 6-R79 only by the catch net (R76: no measurable cost in reachability or planning). Quote with its revision; the final thesis numbers are re-measured in 6-R79.
+### A2. PREVIOUS REVISION: env-v6, 6-R61 (2026-11-07 → 11-15). VALID for 6-R61; it differs from the current 6-R88 by the catch net + apron (R79, R85), the release rule (R85) and the gripper-validity fix (R88); at 6-R79 it differed only by the catch net (R76: no measurable cost in reachability or planning). Quote with its revision; the final thesis numbers are re-measured in 6-R79.
 
 | ID | measured | environment | use for the thesis | notes |
 |---|---|---|---|---|
@@ -151,7 +156,13 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 ## Summary table
 
-### A. CURRENT ENVIRONMENT (env-v6, revision 6-R79)
+### A. CURRENT ENVIRONMENT (env-v6, revision 6-R88)
+
+| ID | Result | Status |
+|---|---|---|
+| — | No results yet in 6-R88 (queue: ROBUSTNESS_PLAN.md row N0s) | — |
+
+### A1. INTERMEDIATE REVISIONS 6-R79 / 6-R85: offline geometry and smokes (each row names its revision)
 
 | ID | Result | Status |
 |---|---|---|
@@ -162,7 +173,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R80 | **[basket] + [direct] [camera set-up, geometry] The parked arm costs the current camera 15–18 points of first-look detection; moving the camera to (−0.90, 0.00, 0.07), tilt 30°, pan −55° wins back +6.9 (+4.2 to +9.7).** 53.6 → 60.5% of usable fruit (arm radius 0.07; real 0.054: 57.1 → 62.5%). The gain comes only from leaving the upper arm's shadow (without the arm the current spot is 3 points better). The current mount is 0.18 m from the arm's centre-line (rule ≥ 0.20 m); the new one 0.29 m. Net costs 0 / 2.6 points. Looks with the arm in the canopy (direct) unchanged (51.4 vs 51.0%). Park turned 30° would add +6.6 at the current mount (report only). **Widened search (user: "the most encompassing view"): (−0.985, +0.174, 0.15), tilt 30°, pan −65° detects 63.5% (+9.9, +6.8 to +12.9) at park, +7.2 at home, +5.0 with the arm in the canopy, 98% in frame; ADOPTED in 6-R79 (R81)** | PROVISIONAL |
 | — | No simulator results yet in 6-R79 (re-measure queue in ROBUSTNESS_PLAN.md) | — |
 
-### A2. PREVIOUS REVISION (env-v6, 6-R61): valid for 6-R61, re-measure in 6-R79 for the final numbers
+### A2. PREVIOUS REVISION (env-v6, 6-R61): valid for 6-R61, re-measure in 6-R88 for the final numbers
 
 | ID | Result | Status |
 |---|---|---|
@@ -270,11 +281,18 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 ---
 ---
 
-# PART A. CURRENT ENVIRONMENT: env-v6, revision 6-R79 (from 2026-11-15)
+# PART A. CURRENT ENVIRONMENT: env-v6, revision 6-R88 (from 2026-11-16)
 
-**Every entry in this part is measured in the current environment:** env-v6 at revision 6-R79 = 6-R61 plus the catch net under the canopy (R79). Results folder `~/agri_ws/experiment_results/env6-R79/`, code tag `env6-R79`. These are the numbers to quote, each with its cycle and knowledge tag. Newest first.
+**Every entry in this part is measured in the current environment:** env-v6 at revision 6-R88 = 6-R61 + the catch net (R79) + the release rule and the stepped net with its low apron (R85) + the state-validity check that sees the attached gripper (R88), with the camera side completed at 6-R79 (R81). Results folder `~/agri_ws/experiment_results/env6-R88/`, code tag `env6-R88`. These are the numbers to quote, each with its cycle and knowledge tag. Newest first.
 
-*No simulator results yet.* The re-measure queue is in ROBUSTNESS_PLAN.md ("env-v6 6-R79 re-measure").
+*No results yet.* Queue: ROBUSTNESS_PLAN.md row N0s (the R86 stepped-net check, then the smokes), then N1 and the rest of the re-measure.
+
+---
+---
+
+# PART A1. INTERMEDIATE REVISIONS 6-R79 and 6-R85 (2026-11-15 → 2026-11-16): offline geometry and smokes
+
+**Each entry names its revision.** 6-R79 added the catch net, 6-R85 the release rule and the stepped net. Neither produced a training or evaluation result; their smokes (R83, R87) found the problems fixed in 6-R85 and 6-R88. The geometry entries (R80 camera, R82 release, R84 apron) stand unchanged in 6-R88: none of them uses the state-validity check that R88 fixed (R80 and R84 are pure geometry; R82 uses the workspace and corridor tests). The smokes are superseded by the 6-R88 smokes. Newest first.
 
 ## R87. [basket] + [direct] [full knowledge] N0r in 6-R85: the carry-down folds the arm onto its own gripper; the fruit-to-fruit smoke fails; the state-validity check most likely ignores the gripper (2026-11-15)
 
