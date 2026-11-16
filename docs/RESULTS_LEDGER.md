@@ -41,6 +41,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | measured | environment | use for the thesis | notes |
 |---|---|---|---|---|
+| R89 | 2026-11-16 | env-v6 (6-R88), **[basket] + [direct] [full knowledge] N0s smokes with the gripper-aware checks** (simulator) | VALID (smoke); **pre-set N0 rule PASSED** | both clean; direct escapes 0 / 71 failed, stows 0 / 25 (6-R85: 38.8%, 17.4%); arm-vs-gripper contacts 0 (was ~340); carry-down on 91 of 108 releases (85 ok, 6 blocked), **34 releases (31%) still above 30 cm**; census-deadlocked fruit 17 / 19 per smoke (6-R79: 6 / 8); N1 started 14:40; `env6-R88/supervise/smoke_ll4[d]_r88/` |
 | R86 | 2026-11-16 | env-v6 (6-R88), **[basket] + [direct] [full knowledge]: the stepped net (main + apron) vs a bare desk, census + plan-only** | VALID; reading confirmed by the user (net kept) | −3.0% reachable fruit (elbow-down approaches over the main net), plan success −0.7 (n.s.), home valid everywhere, apron notch not triggered; R76 rule fails as written but no drop-compliant height meets it; `env6-R88/net_floor_study_envnet.json` |
 
 ### A1. INTERMEDIATE REVISIONS 6-R79 and 6-R85 (2026-11-15 → 11-16): offline geometry and smokes only. Each row names its revision; the smokes are superseded by 6-R88 (the gripper-validity fix, R88); the geometry rows stand as design evidence.
@@ -160,6 +161,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | Result | Status |
 |---|---|---|
+| R89 | **[basket] + [direct] [full knowledge] With the gripper-aware checks (6-R88) the stuck-arm pattern is gone: the fruit-to-fruit smoke has 0 failed escapes of 71 and 0 failed stows.** Arm-vs-own-gripper contacts at rejected starts fall from ≈ 340 (6-R85) to 0. The carry-down ran on 91 of 108 releases (6 blocked), but 34 releases (31%) still came from above 30 cm: the full descent was often refused, leaving the half descent or none. Fruit the census finds deadlocked by neighbours rose to 17–19 per smoke (was 6–8): the census now sees the gripper hit neighbouring fruit. Basket passes too. N1 started | VALID |
 | R86 | **[basket] + [direct] [full knowledge] The stepped net costs about 3% of reachable fruit and nothing in planning.** All 7 lost fruit are over the main net, reachable only with the elbow folded down to 9–13 cm; the apron is free and does not touch the shoulder (notch not needed). R76's zero was the gripper-blind census. Recommendation: keep the net, report the 3% | VALID |
 
 ### A1. INTERMEDIATE REVISIONS 6-R79 / 6-R85: offline geometry and smokes (each row names its revision)
@@ -284,6 +286,27 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 # PART A. CURRENT ENVIRONMENT: env-v6, revision 6-R88 (from 2026-11-16)
 
 **Every entry in this part is measured in the current environment:** env-v6 at revision 6-R88 = 6-R61 + the catch net (R79) + the release rule and the stepped net with its low apron (R85) + the state-validity check that sees the attached gripper (R88), with the camera side completed at 6-R79 (R81). Results folder `~/agri_ws/experiment_results/env6-R88/`, code tag `env6-R88`. These are the numbers to quote, each with its cycle and knowledge tag. Newest first.
+
+
+## R89. [basket] + [direct] [full knowledge] N0s in 6-R88: the gripper-aware checks end the stuck-arm pattern; a third of fruit-to-fruit releases still exceed 30 cm (2026-11-16)
+
+**Status: VALID** (smoke; environment test). Chain `env6-R88/supervise/chain_n0s.sh` on the user's go ("go ahead"): `net_envnet` (R86), then `smoke_ll4_r88` (`--smoke`, 13:38 → 14:06) and `smoke_ll4d_r88` (`--direct --smoke`, 14:07 → 14:37), both attempt 1, exit 0, 0 tracebacks; code 4d0f958 (tag env6-R88). Pre-set N0 rule (`check_n0.py`): **PASS**. The gated N1 chain (`chain_n1_r88.sh`) passed G1–G4 and started `train_ll4_s0` at 14:40.
+
+| | basket 6-R88 | fruit to fruit 6-R88 | fruit to fruit 6-R85 (R87) | 6-R79 (R83) | 6-R61 (R61) |
+|---|---|---|---|---|---|
+| escapes ok / failed | — | **71 / 0** | 60 / 38 (38.8%) | 66 / 12 (15.4%) | 75 / 6 (7.4%) |
+| end stow failed | 0 / 24 | **0 / 25** | 4 / 23 | 0 / 24 | 0 / 23 |
+| arm vs its own gripper at rejected starts (MoveIt) | 0 | **0** | ≈ 340 | ≈ 20 | ≈ 16 |
+| census-deadlocked fruit | 17 | 19 | — | 6 / 8 | — |
+| START STATE rejected (logged) | 4 | 3 | 10 | — | — |
+
+**Releases (fruit to fruit, R85):** 111 releases: 82 on the net, 24 on the apron, 2 over the basket, 3 carried to the basket (nothing below). The carry-down was attempted on 91: 85 descended (full or half), 6 found both descents blocked. **34 of 108 in-place releases (31%) still dropped more than 30 cm** (half descent or none). The remaining MoveIt contacts at rejected starts are fruit / branches against the forearm or gripper (≈ 10 per smoke).
+
+**Reading.**
+1. **R87's diagnosis is confirmed in a real run:** once the checks see the gripper, the folding descents are refused and the arm no longer ends against its own gripper; escapes and stows no longer fail.
+2. **The strict 30 cm rule is met for about two thirds of fruit-to-fruit releases**, not all of them: in a third the full descent was refused (the gripper would hit fruit, wood or the arm on the way down). The user's export-quality aim makes this the open issue for the release design ("release on the way", RW, or a different descent path could raise it).
+3. **The census is stricter:** more fruit are deadlocked by neighbours (the gripper envelope now counts), in line with R86's −3% reachable fruit.
+4. **The carry-down's time cost is not measured here** (the low-level smoke records no per-pick timing); it comes from the 6-R88 V2 rules run, whose option logs record the retreat + descent time per pick (estimate: ≈ 1.4 s per pick, −17 fruit/h, R85).
 
 
 ## R86. [basket] + [direct] [full knowledge] The stepped net in 6-R88: 3% of reachable fruit, no plan cost, no conflict with the shoulder (2026-11-16)
