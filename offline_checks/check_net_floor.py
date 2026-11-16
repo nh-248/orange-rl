@@ -34,4 +34,7 @@ show("configuration keys: heights as text, 'env' = the environment's own stepped
      M.key(0.2) == '0.2' and M.key('env') == 'env' and 'apron' in M.label('env'))
 show("the lowest-point split covers the apron strip (y 0.10-0.25) separately from the net area",
      M.path_lowest([low], y0=M.APRON_Y[0], y1=M.APRON_Y[1]) >= 0 and M.APRON_Y == (0.10, 0.25))
+show("the study builds the full-tree env itself and needs no pose selector (2026-11-15 fix: it failed in a "
+     "revision without a trained selector)",
+     "env = ClusterFullTreeEnv(use_ik_mask=True, with_foliage=True)" in src and "load_low_level(" not in src)
 print("ALL PASS")

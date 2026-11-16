@@ -203,12 +203,17 @@ def summarize(res, trees):
 def main():
     import rclpy
     from orange_rl import paths as _paths
-    from orange_rl.run_hier_experiments import make_env, load_low_level, LOW_LEVEL_CKPT, EVAL_SEED_BASE, OUT_DIR
+    # the study needs NO pose selector (census + plan-only), so it builds the full-tree env itself (as
+    # planner_benchmark.py): same generator, same seeds -> the same trees as every evaluation. Until
+    # 2026-11-15 it went through make_env + load_low_level, which fails in a revision whose pose
+    # selector is not trained yet (6-R85 before N1).
+    from orange_rl.run_hier_experiments import EVAL_SEED_BASE, OUT_DIR
+    from orange_rl.cluster_full_tree_env import ClusterFullTreeEnv
     _paths.log_run()
     out_file = os.path.join(OUT_DIR, 'net_floor_study_envnet.json' if ENV_NET else 'net_floor_study.json')
     if not rclpy.ok():
         rclpy.init()
-    env = make_env(0, load_low_level(LOW_LEVEL_CKPT))
+    env = ClusterFullTreeEnv(use_ik_mask=True, with_foliage=True)
     u = env.unwrapped
     u.CENSUS_CACHE = None                      # always a fresh census
     # from 6-R79 the env has its own catch net (R79): the study measures from a bare desk, so the
