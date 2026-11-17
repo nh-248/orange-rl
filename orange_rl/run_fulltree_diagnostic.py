@@ -72,6 +72,12 @@ Launch:
       ... --occlusion-lambda 1.0   any eval-only run with the lam1.0 fruit order instead of nearest-first
                                    (L1-RQ1o; '_lam1' in the result name). Heuristics: pose_rules.py
       python3 run_fulltree_diagnostic.py --eval-model ~/agri_ws/experiment_results/lowlevel_v3_lambda0.0_seed0_final.zip
+  Fine-tune (rho check, ROBUSTNESS_PLAN low-level paragraph; R95, user 2026-11-17):
+      python3 run_fulltree_diagnostic.py --direct --seeds 0 --finetune-from <selected .zip> --rho-fixed 207.3
+      starts from the given pose selector's weights, trains --finetune-steps (default 1,000) primitives
+      with rho FIXED at --rho-fixed (the best rule's fruit/h), exploration kept at its final 0.05,
+      fresh replay buffer; names <prefix>_ft_* (e.g. lowlevel_v4d_ft_lambda0.0_seed0_selected); then
+      the same evaluation and best-vs-final selection (R58) as a normal training run.
 """
 import os
 import sys
@@ -173,6 +179,27 @@ CSV_NAME     = f'results_{MODEL_PREFIX}.csv'
 JSON_NAME    = f'results_{MODEL_PREFIX}.json'
 TB_DIR       = os.path.join(OUT_DIR, f'tb_{MODEL_PREFIX}')
 
+# --finetune-from / --rho-fixed (R95, user 2026-11-17: "agree with option 1, lets fine-tune"): the pre-set
+# rho check's fine-tune -- start from a trained selector, rho FIXED at the rules' value, own names
+FINETUNE_FROM = _arg('--finetune-from', None)
+RHO_FIXED = float(_arg('--rho-fixed', 'nan'))
+FINETUNE = FINETUNE_FROM is not None
+if FINETUNE or '--rho-fixed' in sys.argv:
+    if not (FINETUNE and np.isfinite(RHO_FIXED) and RHO_FIXED > 0):
+        raise SystemExit('--finetune-from PATH and --rho-fixed FRUIT_PER_H go together')
+    if LEGACY or SMOKE:
+        raise SystemExit('--finetune-from is a v4 fine-tune: not with --legacy or --smoke')
+    FINETUNE_FROM = os.path.expanduser(FINETUNE_FROM)
+    if not FINETUNE_FROM.endswith('.zip'):
+        FINETUNE_FROM += '.zip'
+    MODEL_PREFIX += '_ft'
+    CSV_NAME, JSON_NAME = f'results_{MODEL_PREFIX}.csv', f'results_{MODEL_PREFIX}.json'
+    TB_DIR = os.path.join(OUT_DIR, f'tb_{MODEL_PREFIX}')
+    TOTAL_TIMESTEPS = int(_arg('--finetune-steps', '1000'))
+    SAVE_FREQ = 250
+FT_META = (dict(finetuned_from=os.path.basename(FINETUNE_FROM), rho_fixed_fruit_per_h=RHO_FIXED,
+                finetune_steps=TOTAL_TIMESTEPS) if FINETUNE else {})
+
 if SMOKE:
     SEEDS = [0]
     TOTAL_TIMESTEPS = 300
@@ -256,6 +283,25 @@ class AlignedLowLevel(gym.Wrapper):
         return obs, reward, term, trunc, info
 
 
+def aligned_wrapper(env):
+    """AlignedLowLevel with this run's rho: learned from RHO0, or FIXED (frozen) when fine-tuning."""
+    if FINETUNE:
+        a = AlignedLowLevel(env, rho0_per_h=RHO_FIXED)
+        a.frozen = True                  # R95: rho fixed at the rules' value for the whole fine-tune
+        return a
+    return AlignedLowLevel(env)
+
+
+def prepare_finetune(model):
+    """A loaded selector continues as trained: exploration stays at its final epsilon (a fresh
+    schedule would restart at 1.0); returns that epsilon."""
+    from stable_baselines3.common.utils import get_linear_fn
+    eps = float(model.exploration_final_eps)
+    model.exploration_initial_eps = eps
+    model.exploration_schedule = get_linear_fn(eps, eps, 1.0)
+    return eps
+
+
 def make_env(seed, occlusion_lambda):
     env = ClusterFullTreeSeqBiasEnv(
         n_oranges=N_ORANGES, cluster_radius=CLUSTER_RADIUS,
@@ -264,7 +310,7 @@ def make_env(seed, occlusion_lambda):
     )
     env.TOPOLOGY = 'direct' if DIRECT else 'basket'
     if not LEGACY:
-        env = AlignedLowLevel(env)
+        env = aligned_wrapper(env)
     env = Monitor(env)
     env.reset(seed=seed)
     return env
@@ -290,7 +336,7 @@ def write_meta(stem, env, extra=None):
                 nominal_tau=NOMINAL_TAU, rho_window=RHO_WINDOW, env_version=int(
                     getattr(env.unwrapped, 'ENV_VERSION', 0)),
                 env_revision=str(getattr(env.unwrapped, 'ENV_REVISION', '')) or None,   # R59
-                **(extra or {}))
+                **FT_META, **(extra or {}))
     with open(stem + '_meta.json', 'w') as fh:
         json.dump(meta, fh, indent=1)
     return meta
@@ -576,6 +622,17 @@ def train_and_eval(occlusion_lambda, seed):
         if remaining > 0:
             model.learn(total_timesteps=remaining, reset_num_timesteps=False,
                         tb_log_name=run_name, callback=cb)
+    elif FINETUNE:                       # R95: start from the trained selector, rho fixed
+        src_meta = FINETUNE_FROM[:-4] + '_meta.json'
+        provenance.require((json.load(open(src_meta)) if os.path.exists(src_meta) else {}).get('env_revision'),
+                           f'pose selector {os.path.basename(FINETUNE_FROM)}', is_revision=True)
+        model = MaskedDQN.load(FINETUNE_FROM, env=env, tensorboard_log=TB_DIR)
+        eps = prepare_finetune(model)
+        link_rho(model, env)
+        print(f'  FINE-TUNE from {os.path.basename(FINETUNE_FROM)}: {TOTAL_TIMESTEPS} primitives, rho fixed at '
+              f'{aligned(env).rho_per_h:.1f} fruit/h, exploration {eps:.2f}, fresh replay buffer '
+              f'(learning starts after {model.learning_starts})')
+        model.learn(total_timesteps=TOTAL_TIMESTEPS, tb_log_name=run_name, callback=cb)
     else:
         model = MaskedDQN("MlpPolicy", env, gamma=FIXED_GAMMA, seed=seed,
                           tensorboard_log=TB_DIR, **HYPERPARAMS)
@@ -589,8 +646,11 @@ def train_and_eval(occlusion_lambda, seed):
     a = aligned(env)
     if a is not None:                # v4: freeze the learned rho for evaluation, record it
         a.frozen = True
-        print(f'  learned orchard rate rho = {a.rho_per_h:.1f} fruit/h (start {RHO0_FRUIT_PER_H:.0f}; '
-              f'last {min(len(a.trees), RHO_WINDOW)} training trees, tau {NOMINAL_TAU:.0f} s)')
+        if FINETUNE:
+            print(f'  rho FIXED at {a.rho_per_h:.1f} fruit/h for the fine-tune (R95)')
+        else:
+            print(f'  learned orchard rate rho = {a.rho_per_h:.1f} fruit/h (start {RHO0_FRUIT_PER_H:.0f}; '
+                  f'last {min(len(a.trees), RHO_WINDOW)} training trees, tau {NOMINAL_TAU:.0f} s)')
     for stem in (best_stem, final_stem):
         write_meta(stem, env)
 
@@ -635,7 +695,7 @@ def train_and_eval(occlusion_lambda, seed):
     metrics.update(occlusion_lambda=occlusion_lambda, seed=seed, model=MODEL_PREFIX,
                    evaluated=evaluated, gamma_fallback=FIXED_GAMMA,
                    smdp_gamma=env.unwrapped.SMDP_GAMMA, smdp_t0=env.unwrapped.SMDP_T0,
-                   total_timesteps=TOTAL_TIMESTEPS, train_seconds=train_s)
+                   total_timesteps=TOTAL_TIMESTEPS, train_seconds=train_s, **FT_META)
     env.close()
 
     print(f'    reachable={100 * metrics["mean_episode_reachable_clearance"]:.0f}%'
