@@ -932,6 +932,10 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
     # fruit to the basket (deposit pose, as the basket cycle; release_to_basket / _failed).
     MAX_DROP = 0.30          # m, fruit bottom -> catching surface (R85: literature justification)
     DESCENT_MARGIN = 0.01    # m, aim this far inside the limit
+    # S1 (user, 2026-11-17): sensitivity of the drop rule. False = release from where the retreat
+    # ends, straight onto the surface below, with no descent (high drops are still counted). Set
+    # only by run_hier_eval_only.py --no-carry-down (own folder, META carry_down False); never trained on.
+    CARRY_DOWN = True
 
     def _held_fruit_centre(self):
         """Centre of the held fruit: tool0 + tool z * (GRIPPER_LEN + radius + GRASP_INSET), the
@@ -976,7 +980,7 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         rel["surface"] = name
         drop = float(c[2]) - float(self.ORANGE_RADIUS) - float(z_top)
         d_plan, d_traj = 0.0, 0.0
-        if drop > self.MAX_DROP:
+        if drop > self.MAX_DROP and self.CARRY_DOWN:
             need = drop - self.MAX_DROP + self.DESCENT_MARGIN
             for dz in (need, 0.5 * need):
                 ok, p_s, t_s = self._validated_descent(dz, q)

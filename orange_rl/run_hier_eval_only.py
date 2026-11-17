@@ -38,6 +38,11 @@ Run (Gazebo + MoveIt up):
                   records are never mixed. The low-level forecast in the learned sequencer's
                   input (R53) still comes from the learned selector; only the executed pose
                   changes. The trainer settings printed by such a run are NOT for training.
+
+  --no-carry-down  (S1, 2026-11-17; fruit to fruit only) release without the R85 straight
+                  descent: drops go straight onto the catching surface below, even above 30 cm
+                  (still counted release_high_drop). Own folder (..._nocarrydown/) and META key
+                  carry_down False; a sensitivity run of the drop rule, NOT for training.
 """
 import os
 import sys
@@ -142,8 +147,14 @@ from orange_rl.pose_rules import POSE_RULES as _POSE_RULES
 POSE_RULE = sys.argv[sys.argv.index('--pose-rule') + 1] if '--pose-rule' in sys.argv else 'learned'
 if POSE_RULE not in _POSE_RULES:
     raise SystemExit(f'--pose-rule {POSE_RULE!r}: choose from {", ".join(_POSE_RULES)}')
+# --no-carry-down (S1, 2026-11-17): the drop-rule sensitivity run; fruit to fruit only, own folder
+NO_CARRY_DOWN = '--no-carry-down' in sys.argv
+if NO_CARRY_DOWN and not DIRECT:
+    raise SystemExit('--no-carry-down is a fruit-to-fruit sensitivity run: add --direct '
+                     '(the basket cycle has no carry-down)')
 _TAG = (('_perception' + ('_touch' if TOUCH else '')) if PERCEPTION else '') \
     + ('_direct' if DIRECT else '') + ('' if POSE_RULE == 'learned' else f'_pose{POSE_RULE}') + _LL_TAG \
+    + ('_nocarrydown' if NO_CARRY_DOWN else '') \
     + ('' if ARMS is None else '_arms' + '-'.join(ARMS)) \
     + ('_test' if TEST_TREES else '') + ('_smoke' if SMOKE else '')
 # --select-from PATH (R58): the VALIDATION run's eval_curves json; the rules' dwell caps T* (and the
@@ -253,6 +264,8 @@ if TEST_TREES:   # only on the test trees: validation records (written without t
     META['trees'] = 'test'
 if POSE_RULE != 'learned':   # only for a heuristic pose rule: learned-pose records stay valid
     META['pose_rule'] = POSE_RULE
+if NO_CARRY_DOWN:   # only for S1: default records (written without the key) stay valid
+    META['carry_down'] = False
 if TOUCH:    # only under the touch rule: old-rule records (written without the key) stay valid
     META['contact_rule'] = 'severity'   # Q17: brush vs firm contact, firm contacts discover
 if PERCEPTION:                                  # which camera mount these results were made with
@@ -637,6 +650,9 @@ def throughput_report(rules, learned_curves, leave_arms=None):
     if POSE_RULE != 'learned':
         print(f'  [pose rule {POSE_RULE}] NOT FOR TRAINING: these come from a heuristic pose rule; '
               f'take the settings from the learned-pose run')
+    if NO_CARRY_DOWN:
+        print('  [no carry-down] NOT FOR TRAINING: drop-rule sensitivity run (S1); '
+              'take the settings from the default run')
     print(f'  RHO_FRUIT_PER_H{sfx} = {rate[best]:.1f}   (best rule {best}, cap_nominal, tau {tau:.0f} s)')
     print(f'  TIME_CAP_S{sfx} = {cap:.0f}   (2 x nearest-first\'s longest episode)')
     rule = None
@@ -699,6 +715,10 @@ def main():
         _act, _info = make_pose_rule(POSE_RULE, env, topology=CONDITION)
         env.unwrapped._pose_rule = _act
         print(f'[pose rule] {POSE_RULE} executes the poses (not {META["low_level"]}): {_info}', flush=True)
+    if NO_CARRY_DOWN:               # S1: release without the straight descent
+        env.unwrapped.CARRY_DOWN = False
+        print('[no carry-down] S1: fruit released where the retreat ends (no descent), NOT for training',
+              flush=True)
     # evaluate WITHOUT a time budget so every arm's full clearance-over-time curve is
     # recorded; clearance within any budget T is then read off the curves
     env.unwrapped.TIME_BUDGET = None
