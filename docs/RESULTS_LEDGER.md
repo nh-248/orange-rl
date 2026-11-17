@@ -41,6 +41,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | measured | environment | use for the thesis | notes |
 |---|---|---|---|---|
+| R91 | 2026-11-17 | env-v6 (6-R88), **[direct] [full knowledge] V2: the eight fruit-to-fruit rules** (simulator, 8 rules × 30 validation trees) | VALID (validation) | nearest-first 203.9 fruit/h (6-R61 211.6: −7.7, n.s.); best rule quickest 206.6 (6-R61 best lam1.0 222.7: −16.1, −30.0 to −2.8); **lam1.0's lead gone** (−2.1 vs nearest; 6-R61 +11.1); random −16.1 (−29.3 to −4.0), order effect replicates; picks 161 vs 191 (reachable 190 vs 221); **carry-down measured +0.57 s per pick** (estimate 1.4 s), ≈ −3% fruit/h; 24% of releases above 30 cm; failed escapes 14 (59), start rejections 187 (524), end stows failed 4 / 240; `env6-R88/eval_v6_direct/`, `supervise/rules_v6d/` |
 | R90 | 2026-11-16 → 11-17 | env-v6 (6-R88), **[basket] + [direct] [full knowledge] N1: pose selectors v4 / v4d retrained** (simulator, 5,000 steps each, 30 validation trees) | VALID (validation) | basket 162.1 fruit/h (6-R61 170.2: −8.1, −12.5 to −4.0); direct 180.9 (189.6: −8.7, −16.5 to −0.8); through fewer reachable fruit (6.33 vs 7.37 per tree, −14%), not slower picks; plan success 96 → 99%; direct escapes failed 6.1% (was 10.4%); 23% of direct releases still above 30 cm; selected: basket early save, direct final; `env6-R88/results_lowlevel_v4[d].json`, `supervise/train_ll4[d]_s0/` |
 | R89 | 2026-11-16 | env-v6 (6-R88), **[basket] + [direct] [full knowledge] N0s smokes with the gripper-aware checks** (simulator) | VALID (smoke); **pre-set N0 rule PASSED** | both clean; direct escapes 0 / 71 failed, stows 0 / 25 (6-R85: 38.8%, 17.4%); arm-vs-gripper contacts 0 (was ~340); carry-down on 91 of 108 releases (85 ok, 6 blocked), **34 releases (31%) still above 30 cm**; census-deadlocked fruit 17 / 19 per smoke (6-R79: 6 / 8); N1 started 14:40; `env6-R88/supervise/smoke_ll4[d]_r88/` |
 | R86 | 2026-11-16 | env-v6 (6-R88), **[basket] + [direct] [full knowledge]: the stepped net (main + apron) vs a bare desk, census + plan-only** | VALID; reading confirmed by the user (net kept) | −3.0% reachable fruit (elbow-down approaches over the main net), plan success −0.7 (n.s.), home valid everywhere, apron notch not triggered; R76 rule fails as written but no drop-compliant height meets it; `env6-R88/net_floor_study_envnet.json` |
@@ -162,6 +163,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | Result | Status |
 |---|---|---|
+| R91 | **[direct] [full knowledge] V2 in 6-R88: fruit-to-fruit throughput holds within noise for nearest-first (203.9 vs 211.6 fruit/h), but lam1.0's 6-R61 lead is gone, so no rule beats nearest-first; random stays clearly worse.** Rule − nearest (τ 30 s, until done): quickest +2.7, tsp −0.3, lam0.5 −1.8, lam1.0 −2.1, keystone −4.7, easiest −14.2 (all n.s.), random **−16.1 (−29.3 to −4.0)**, −13.3 without the two stuck-arm trees. Best vs best −16.1 (−30.0 to −2.8): the 6-R61 best (lam1.0, 222.7) does not reproduce, the second time after V2h (R78). 16% fewer picks (161 vs 191; reachable 190 vs 221), offset by shorter trees (64.7 vs 78.3 s, nearest). **Carry-down measured: retreat + descent 1.01 s vs retreat alone 0.50 s, +0.57 s per pick with the rare carries to the basket (estimate 1.4 s), ≈ −3% fruit/h.** 24% of in-place releases still above 30 cm. Cleaner runs: failed escapes 14 vs 59 (all under easiest / keystone, trees 9017 / 9025), start rejections 187 vs 524, end-stow failures 4 / 240 (R61 rule < 5%: PASS) | VALID |
 | R90 | **[basket] + [direct] [full knowledge] N1: both pose selectors retrained in 6-R88 score about 5% fewer fruit per hour than in 6-R61, because fewer fruit are reachable, not because picks are slower.** Validation (30 trees, τ 30 s): basket 162.1 fruit/h vs 170.2 (−8.1, −12.5 to −4.0), fruit to fruit 180.9 vs 189.6 (−8.7, −16.5 to −0.8). Reachable fruit per tree 6.33 vs 7.37 (−14%; the net accounts for ≈ 3%, R86, the rest most likely the gripper-aware census, R88); share of reachable fruit picked unchanged (83 / 84% vs 83 / 87%); time per tree slightly lower. Plan success 96 → 99% (bad goals now refused before planning); fruit-to-fruit escapes failed 6.1% of training+evaluation (6-R61 10.4%), start rejections in basket 277 → 85. Releases fruit to fruit: carry-down on 68%, **23% still above 30 cm**. Selected: basket the early save (162.1 vs final 161.8, a tie), direct the final model (180.9 vs 178.5). The system comparison is V1 / V2 (running) | VALID |
 | R89 | **[basket] + [direct] [full knowledge] With the gripper-aware checks (6-R88) the stuck-arm pattern is gone: the fruit-to-fruit smoke has 0 failed escapes of 71 and 0 failed stows.** Arm-vs-own-gripper contacts at rejected starts fall from ≈ 340 (6-R85) to 0. The carry-down ran on 91 of 108 releases (6 blocked), but 34 releases (31%) still came from above 30 cm: the full descent was often refused, leaving the half descent or none. Fruit the census finds deadlocked by neighbours rose to 17–19 per smoke (was 6–8): the census now sees the gripper hit neighbouring fruit. Basket passes too. N1 started | VALID |
 | R86 | **[basket] + [direct] [full knowledge] The stepped net costs about 3% of reachable fruit and nothing in planning.** All 7 lost fruit are over the main net, reachable only with the elbow folded down to 9–13 cm; the apron is free and does not touch the shoulder (notch not needed). R76's zero was the gripper-blind census. Recommendation: keep the net, report the 3% | VALID |
@@ -288,6 +290,50 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 # PART A. CURRENT ENVIRONMENT: env-v6, revision 6-R88 (from 2026-11-16)
 
 **Every entry in this part is measured in the current environment:** env-v6 at revision 6-R88 = 6-R61 + the catch net (R79) + the release rule and the stepped net with its low apron (R85) + the state-validity check that sees the attached gripper (R88), with the camera side completed at 6-R79 (R81). Results folder `~/agri_ws/experiment_results/env6-R88/`, code tag `env6-R88`. These are the numbers to quote, each with its cycle and knowledge tag. Newest first.
+
+
+## R91. [direct] [full knowledge] V2 in 6-R88: nearest-first holds within noise, lam1.0's lead is gone, random stays worse; the carry-down costs 0.57 s per pick (2026-11-17)
+
+**Status: VALID** on the validation trees (method choice and trainer settings; test trees later). Run `rules_v6d` = `run_hier_eval_only.py --direct` under `scripts/supervise.sh`, chained by `env6-R88/supervise/chain_n2d_r88.sh` after N1 (user: "can you automatically start fruit-to-fruit on your own"), 2026-11-17 05:02 → 10:34, attempt 1, exit 0, 0 tracebacks, commit 2c9b75f (env revision 6-R88, same code as tag env6-R88). Same command and flags as R70. Low level `lowlevel_v4d_lambda0.0_seed0_selected` (R90). Folder `env6-R88/eval_v6_direct/` (`eval_curves_v6_direct.json`, `eval_baselines_partial_v6_direct.json`, `health_per_tree.csv`, `health_alerts.txt` (48 alerts), `health_moveit_per_arm.csv`, `pose_usage_v6_direct.csv`), option logs `env6-R88/option_logs/v6/direct/rules_v6d/`. Comparison with R70 paired by tree (same 30 trees; the 6-R61 random arm is the attempt-2 run kept in its curves file).
+
+**Statistics.** Fruit/h = picks × 3600 / (tree time + 30 s), ratio of sums over trees, until done (the evaluator's matched-tuning `cap_nominal` differs from it by ≤ 6 fruit/h, easiest only; its sweep table is in the job log). 95% percentile bootstrap over trees, 20,000 resamples (scripts `env6-R88/analysis/v2_compare.py direct`, `carry_time.py direct`, outputs `*_direct.txt` beside them).
+
+| rule | fruit/h 6-R88 | 6-R61 (R70) | 6-R88 − 6-R61 | − nearest, 6-R88 | − nearest, 6-R61 | picks (6-R61) | time per tree |
+|---|---|---|---|---|---|---|---|
+| quickest | **206.6** | 213.8 | −7.2 (−23.7 to +9.7) | +2.7 (−6.3 to +11.7) | +2.2 | 159 (189) | 62.3 (76.1) s |
+| nearest-first | 203.9 | 211.6 | −7.7 (−25.2 to +9.5) | — | — | 161 (191) | 64.7 (78.3) s |
+| tsp | 203.6 | 218.8 | −15.1 (−26.9 to −3.7) | −0.3 (−9.7 to +9.3) | +7.2 | 161 (192) | 64.9 (75.3) s |
+| lam0.5 | 202.1 | 216.9 | −14.8 (−30.0 to +1.5) | −1.8 (−12.1 to +8.7) | +5.4 | 162 (188) | 66.2 (74.0) s |
+| lam1.0 | 201.8 | 222.7 | **−20.9 (−34.5 to −8.2)** | −2.1 (−10.9 to +6.9) | +11.1 | 162 (187) | 66.3 (70.8) s |
+| keystone | 199.2 | 210.8 | −11.6 (−32.2 to +5.8) | −4.7 (−17.1 to +6.9) | −0.8 | 160 (191) | 66.4 (78.7) s |
+| easiest | 189.8 | 188.1 | +1.7 (−31.1 to +35.1) | −14.2 (−37.7 to +4.5) | −23.5 | 161 (182) | 71.8 (86.1) s |
+| random | 187.8 | 193.4 | −5.6 (−20.7 to +9.5) | **−16.1 (−29.3 to −4.0)** | −18.2 | 157 (190) | 70.3 (87.9) s |
+
+Reachable fruit (census, all rules): 190 vs 221 on the 30 trees (−14%, as R90). Share of reachable fruit picked 83–85% (6-R61 81–87%). Best rule vs best rule (quickest vs lam1.0): −16.1 (−30.0 to −2.8). Evaluator sweep τ 0–180 s (matched tuning): only random is significantly below nearest-first, at every τ; no rule is significantly above it at any τ. Leaving rules: "slower" (m = 1) changes nothing for the best rules (+0.0) and rescues easiest (+5.2) and keystone (+3.6), as R75; no_fresh − until done for nearest −5.2 (−10.1 to −1.4) → demo leave rule 'never'. Trainer settings printed: ρ_direct 207.3 fruit/h (quickest), time cap 213 s.
+
+**Stuck-arm sensitivity.** Trees with ≥ 3 failed escapes, gave-up retries or failed deliveries under any rule: 9017 and 9025 (both under easiest / keystone). Without them (n = 28), rule − nearest: quickest +3.6, keystone +2.5, tsp −0.9, lam0.5 −3.2, lam1.0 −4.6, easiest −6.0 (all n.s.), **random −13.3 (−25.2 to −2.6)**.
+
+**Carry-down cost (R85; the measurement promised in R89 / R90).** Per successful pick, from the option logs (`ll_retreat_s` = post-grasp retreat + validated descent in 6-R88, retreat alone in 6-R61):
+
+| | 6-R88 | 6-R61 |
+|---|---|---|
+| retreat (+ descent), mean / median | 1.01 / 1.05 s | 0.50 / 0.49 s |
+| 10th / 90th percentile | 0.42 / 1.53 s | 0.29 / 0.73 s |
+| carry to the basket (nothing below: plan + motion), mean per pick | 0.07 s | 0 |
+| release-side time per pick | **1.08 s** | 0.51 s |
+
+**+0.57 s per pick**, 2.5 times below the 1.4 s estimate (R85: 12 cm/s from V2's retreats); on 5.4 picks per tree that is ≈ 3 s of a 65 s tree, **≈ −3% fruit/h (≈ −6 fruit/h at τ 30 s)**, not the −7.7% estimated. Same in every rule (0.98–1.04 s).
+
+**Releases.** 1,283 releases: 1,268 in place (net, apron, basket footprint) and 15 carried to the basket (0 failed); carry-down attempted on 907 (71%), both descents blocked on 71; **307 in-place releases (24%) from above 30 cm** (R89 31%, R90 23%).
+
+**Health (6-R88 vs 6-R61, all 8 rules).** Failed escapes to park 14 vs 59 (all 14 under easiest and keystone, on trees 9017 and 9025); MoveIt start rejections 187 vs 524 (per-rule rate 0.4–4.7% except easiest 17.1% and keystone 18.9%); retries given up 47 vs 142; **end-stow failures 4 of 240 trees = 1.7%** (6-R61 11 = 4.6%; R61 rule < 5%: PASS). Census-deadlocked fruit 88 vs 32 (the gripper-aware census, R88).
+
+**Reading.**
+1. **Fruit-to-fruit throughput is about where it was, despite one fruit fewer per tree.** nearest-first −7.7 (n.s.): 16% fewer picks, but trees take 17% less time. The fruit lost are the hard ones (per pick under nearest: approach planning 2.5 vs 2.8 s, approach motion 2.2 vs 2.6 s), and the cleaner runs waste less time.
+2. **lam1.0's lead does not survive** (−2.1 vs nearest; 6-R61 +11.1, n.s. even then). It failed to replicate in V2h (R78) too. So under full knowledge **no order rule beats nearest-first in either cycle**; the order effect is only that a bad order (random) costs ≈ 13–16 fruit/h, which replicates for the third time (R70, R78, R91). The "best rule vs best rule" figure therefore drops 16 fruit/h, mostly lam1.0 losing a lead that was noise or an artefact of the gripper-blind checks; which one cannot be told apart from these runs.
+3. **The carry-down is cheap:** +0.57 s per pick, ≈ −3% fruit/h. The strict 30 cm rule costs less than estimated; S1 (run without the carry-down) is still the clean measurement of it, and would now be expected to show ≈ +6 fruit/h.
+4. **24% of releases still exceed 30 cm**: the open export-quality issue (R89; RW, other descent paths).
+5. The cycle comparison (fruit to fruit vs basket) waits for V1 (`rules_v6`, running).
 
 
 ## R90. [basket] + [direct] [full knowledge] N1 in 6-R88: both pose selectors retrained; about 5% fewer fruit per hour than in 6-R61, through fewer reachable fruit, not slower picks (2026-11-17)
