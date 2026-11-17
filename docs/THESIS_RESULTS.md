@@ -271,6 +271,7 @@ All on the 30 validation trees with full knowledge; test-tree numbers come later
 | result | [basket] | [direct] | status | ledger |
 |---|---|---|---|---|
 | **fruit to fruit − basket (the thesis comparison)** | best vs best (quickest 206.6 vs lam1.0 170.0): **+36.6 fruit/h (+27.8 to +44.8), +21.5%**; nearest vs nearest +37.4 (+24.3 to +51.9) | (same) | QUOTE (validation): unchanged from 6-R61 (+41.3; change −4.7, −20.0 to +9.7); fruit to fruit with the strict 30 cm carry-down | R92 |
+| ρ check (selector ρ vs best rule, pre-set 25%) | 8.1% PASS | **25.6%: fails by 0.6 points**, user to decide the fine-tune | QUOTE (method) | R95 |
 | stepped net: reachable fruit vs a bare desk | −3.0% (elbow-down approaches); plan success −0.7 (n.s.) | (shared census) | QUOTE (method / rig design) | R86 |
 | pose selector retrained (N1), validation fruit/h | **162.1** (152.5–171.0); vs 6-R61 −8.1 (−12.5 to −4.0) | **180.9** (169.3–191.9); vs 6-R61 −8.7 (−16.5 to −0.8) | QUOTE (validation): the loss is fewer reachable fruit (6.33 vs 7.37 per tree), not slower picks | R90 |
 | releases above 30 cm (fruit to fruit) | none (≈ 22 cm into the basket) | 23% of releases (training + evaluation), 31% in the smoke | QUOTE (method): open issue for the export aim | R85, R89, R90 |
