@@ -277,6 +277,7 @@ All on the 30 validation trees with full knowledge; test-tree numbers come later
 | rules: best rule − nearest-first | V1 running | quickest +2.7 (−6.3 to +11.7); **lam1.0 −2.1 (6-R61 +11.1): its lead does not reproduce**; no rule above nearest at any τ | QUOTE (validation) | R91 |
 | rules: random − nearest-first | V1 running | **−16.1 (−29.3 to −4.0)**; −13.3 without the 2 stuck trees: order effect replicates (3rd time) | QUOTE (validation) | R91 |
 | carry-down cost (descent before release, R85) | — | **+0.57 s per pick** (retreat + descent 1.01 vs 0.50 s; estimate was 1.4 s), ≈ −3% fruit/h | QUOTE (method) | R91 |
+| without the carry-down (S1 offline estimate) | — | every rule +5.7 to +7.2 fruit/h, same 0.55–0.59 s per pick in every rule; ranking unchanged; direct time only | PRELIMINARY (S1 run queued: nearest + quickest) | R94 |
 | run health, fruit to fruit | — | failed escapes 14 (6-R61 59), start rejections 187 (524), end-stow failures 4 / 240 trees | QUOTE (diagnostic) | R91 |
 
 ## 7. In progress / not yet measured
