@@ -264,6 +264,17 @@ All on the 30 validation trees with full knowledge; test-tree numbers come later
 | camera mount re-check (V2b; offline geometry with the 6-R79 net, corrected arm) [camera set-up] | first look, both cycles: old mount 53.6% (arm at park) / 56.5% (home) of usable fruit detected; **adopted (−0.985, +0.174, 0.15), 30° / −65°: 63.5% / 63.7%, +9.9 (+6.8 to +12.9) / +7.2 (+4.2 to +10.3)**; 98% of the canopy in frame | looks after a pick (arm in the canopy): 51.4 → 56.4%, +5.0 (+3.3 to +6.8) | PROVISIONAL (geometry); ADOPTED in 6-R79 | R80, R81 |
 | learned sequencer | not trained yet (V5–V7) | not trained yet | — | — |
 
+## 6d. [full knowledge] env-v6, revision 6-R88 (current revision): results so far
+
+6-R88 = 6-R61 + the stepped catch net (R79, R84, R86) + the release rule, drop ≤ 30 cm onto a padded surface (R85) + the state-validity check that sees the gripper (R88). Same 30 validation trees and metric as §6c (fruit/h at τ 30 s). Quote with "(6-R88)"; these replace the §6c rows as they are re-measured.
+
+| result | [basket] | [direct] | status | ledger |
+|---|---|---|---|---|
+| stepped net: reachable fruit vs a bare desk | −3.0% (elbow-down approaches); plan success −0.7 (n.s.) | (shared census) | QUOTE (method / rig design) | R86 |
+| pose selector retrained (N1), validation fruit/h | **162.1** (152.5–171.0); vs 6-R61 −8.1 (−12.5 to −4.0) | **180.9** (169.3–191.9); vs 6-R61 −8.7 (−16.5 to −0.8) | QUOTE (validation): the loss is fewer reachable fruit (6.33 vs 7.37 per tree), not slower picks | R90 |
+| releases above 30 cm (fruit to fruit) | none (≈ 22 cm into the basket) | 23% of releases (training + evaluation), 31% in the smoke | QUOTE (method): open issue for the export aim | R85, R89, R90 |
+| system rules V1 / V2 | running (V1 after V2) | running | — | — |
+
 ## 7. In progress / not yet measured
 
 | item | state | where |
