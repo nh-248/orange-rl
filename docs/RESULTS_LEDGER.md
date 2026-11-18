@@ -23,6 +23,132 @@ Every significant result and comparison, with its statistics, for the thesis wri
 - **Layout (user, 2026-11-13: "a clear line between results in the old environment and results in our newly improved and corrected environment").** PART A = results measured in the current environment (env-v6, revision 6-R61), newest first; PART B = the method decisions and environment definition in force; PART C, below a triple rule = every result of an older environment (record only). The index and summary tables are split the same way. A new entry in the current environment goes at the top of Part A; a new ENV_REVISION opens a new part above Part A, and the old Part A moves to the record. **From 2026-11-15 (R79):** Part A = revision 6-R79 (the catch net); the 6-R61 results form Part A2, the previous revision, still the best evidence but re-measured in 6-R79 for the final numbers. **From 2026-11-16 (R88):** Part A = 6-R88 (current); Part A1 = the intermediate revisions 6-R79 / 6-R85 (offline geometry and smokes only); Part A2 = 6-R61.
 - **2026-10-18: every MoveIt-based result before evaluation v3 used a planning scene with wrong lateral lengths (R20).** Re-measure with v3 before quoting absolute numbers.
 
+## Glossary and run register (READ FIRST; added 2026-11-18 at the user's request)
+
+> User, 2026-11-18: "clearly stating what these abbreviations stand for in the results ledger (what is v1, v2, n8, n9, etc), what environment they are in (full-knowledge, partial), what harvesting strategy is adopted (fruit-to-fruit, basket), and other variables such as route planning and carry-down constraints, and of course what each run evaluates ... so that when i get to writing the results in my thesis, i can make a clean comparison with all variables in mind."
+
+**Rule from 2026-11-18:** every new entry opens with a **Setting** line that names its run code in words and states every variable below. Every run goes into the run register (G4) the same turn. Two results are compared directly only when every variable matches except the one under test; the entry says which one differs.
+
+### G1. The variables every result depends on
+
+| variable | values | what it means |
+|---|---|---|
+| **environment / revision** | env-v6 at **6-R61** (2026-11-07 → 16), **6-R88** (current, from 2026-11-16); 6-R79 / 6-R85 were intermediate (smokes and geometry only) | env-v6 = 65 mm fruit, real arm speed, fruit clusters with the gripper envelope. **6-R88 = 6-R61 + the catch net (R79) + the release rule: drops ≤ 30 cm onto a padded surface, the stepped net and its low apron (R85) + the state-validity check that sees the attached gripper (R88).** Results of different revisions are never pooled; a cross-revision difference is its own paired contrast |
+| **knowledge level** | **[full knowledge]** / **[camera]** (= partial knowledge) | full: the robot knows every fruit and branch exactly. camera: only fruit the fixed global camera (a modelled D435i) has detected, at noisy positions; hidden fruit and branches found by contact (severity contact rule). Never pooled or ranked together |
+| **harvesting cycle** | **[basket]** / **[direct]** (= fruit to fruit) | basket: after every pick the arm carries the fruit to the basket and starts the next approach from the deposit pose. fruit to fruit: the fruit is released at the tree (onto the net / apron) and the arm goes straight to the next fruit; the arm leaves the canopy (escape to park) only when needed and at the end of the tree (stow) |
+| **order rule** (route planning, the HIGH level: which fruit next) | nearest, quickest, easiest, lam0.5, lam1.0, keystone, random, tsp; learned (V6/V7, not yet) | see G2 |
+| **pose choice** (the LOW level: which of 12 approach poses for that fruit) | learned pose selector (`lowlevel_v4` basket, `lowlevel_v4d` fruit to fruit, `lowlevel_v4d_ft` = the fine-tuned one, R98); heuristics: **shortest** (smallest joint move), **fixed** (preference order), **random** legal pose; **oracle** (N9, plans every legal pose, a bound, not deployable) | every pose choice sees the same legality mask (IK + corridor + gripper checks); the comparison isolates the choice among legal poses |
+| **carry-down** (fruit to fruit only) | **on** (default from 6-R85) / **off** (only the S1 sensitivity runs, NOT FOR TRAINING) | on: if releasing in place would drop the fruit more than 30 cm, the arm first lowers it (both descents blocked → released anyway, counted as a high drop). 6-R61 had no carry-down and no drop rule |
+| **leaving rule** (when to leave the tree) | **until done** (the headline unless stated), cap_nominal, best_cap, no_fresh, slower, oracle | see G2 |
+| **trees** | validation 9000–9029 (30 trees, method choice) / test 9100–9189 (90 trees, final claims, not yet run) | the same trees in every run of a revision; paired comparisons are by tree |
+| **travel time τ** | 30 s headline; sweeps 0–180 s | time to drive to the next tree, added once per tree |
+| **metric** | **fruit/h** = Σ picks × 3600 / Σ (tree time + τ) (ratio of sums) | 95% percentile bootstrap over trees, 20,000 resamples, paired by tree |
+| **planner** | MoveIt 2, OMPL RRTConnect, fingers horizontal, settings fixed for all of env-v6 | same everywhere; plans are random, which is part of the run-to-run noise (≈ ±10 fruit/h on 30 trees) |
+| **low-level training** (pose selectors) | 5,000 primitives, one seed (seed 0), average-reward objective 10·(pick − ρ·dt), ρ learned from its own fruit/h (fine-tune: ρ fixed) | best save vs end of training chosen on the validation trees (R58) |
+
+### G2. Order rules and leaving rules
+
+| order rule | picks next | note |
+|---|---|---|
+| nearest (nearest-first) | the selectable fruit nearest the gripper | the reference rule; the imitation demonstrator |
+| quickest | basket: nearest the deposit pose (where every attempt starts); fruit to fruit: nearest the gripper, ties → more free approaches | in fruit to fruit almost the same as nearest |
+| easiest | the most free approaches right now (least occluded), ties → nearest | |
+| lam0.5, lam1.0 | minimise distance − λ × distance from wood (λ = 0.5 / 1.0): prefers fruit away from branches | lam0 = nearest |
+| keystone | the fruit that frees the most fruit-blocked fruit, ties → nearest | |
+| random | a random selectable fruit | the floor |
+| tsp | first fruit of the shortest open tour from the gripper through all selectable fruit, re-planned after each attempt | fruit to fruit only (the routing literature's method) |
+
+| leaving rule | leaves the tree |
+|---|---|
+| until done | when nothing is selectable (headline) |
+| cap_nominal | at the first decision after a dwell time T*, T* chosen once at τ = 30 s (matched to the learner) |
+| best_cap | as cap, T* re-chosen at every τ (reference only) |
+| no_fresh | when every selectable fruit has already failed once |
+| slower | when no pick for 3600/ρ s (ρ = the rule's own rate): "leave when slower than the orchard rate" |
+| oracle | right after the last pick (a bound) |
+
+### G3. Codes
+
+| code | stands for |
+|---|---|
+| R⟨n⟩ | an entry of this ledger |
+| **V1** | basket order rules under full knowledge (`rules_v6`) |
+| **V2** | fruit-to-fruit order rules under full knowledge (`rules_v6d`) |
+| **V1h / V2h** | V1 / V2 with the shortest-joint-move pose rule instead of the learned pose selector (`rules_v6[d]_poseshortest`): does the low level matter at the system level? |
+| V2b | camera-mount / park-pose re-check (offline geometry) |
+| V2c | fruit-to-fruit leaving rules run online (`rules_v6d_leave`) |
+| **V3** | fruit-to-fruit order rules under the camera (`rules_v6dpt`) |
+| **V4** | basket order rules under the camera (`rules_v6pt`) |
+| V5 / V6 / V7 | nearest-first demonstrations / training the learned sequencer (high level) / learned sequencer vs the rules (not yet run) |
+| L0 | smoke test of the pose-selector trainer |
+| **L1** | training the pose selectors (`train_ll4_s0` basket, `train_ll4d_s0` fruit to fruit) |
+| L1-RQ1 / L1-RQ1h / L1-RQ1o | pose selector vs a random legal pose / vs pose heuristics (shortest, fixed) / the same under the lam1.0 fruit order |
+| L1p / L1-RQ1p | pose selectors trained / evaluated under the camera (not yet run) |
+| N0, N0r, N0s | smoke tests of the new revisions (6-R79, 6-R85, 6-R88) |
+| **N1** | L1 again in 6-R88 (pose selectors retrained) |
+| **N2** | V1 + V2 again in 6-R88 |
+| **N2p** | the pose-level baselines (L1-RQ1 / L1-RQ1h: random, shortest) again in 6-R88 |
+| N3 | V2b in 6-R88 |
+| **N4** | V3 + V4 in 6-R88 |
+| N5 / N6 | L1p in 6-R88 / V5–V7 in 6-R88 |
+| **N7** | the switching test (adaptive policy by first-look difficulty) on V3's records, fruit to fruit |
+| **N8** | the occlusion grade: share of the camera's view of the crown covered by leaves ("green share"), graded light / medium / dense, as a switching feature |
+| **N9** | the pose oracle: headroom between the best possible pose choice and the shortest-move rule |
+| N10 | lighting grade (rig only; log always, grade only if N8 pays) |
+| **S1** | fruit to fruit WITHOUT the carry-down (drop-rule sensitivity; not for training) |
+| D1 | release decisions (net kept, 30 cm carry-down default) |
+| RW | "release on the way" (proposed, parked) |
+| Q21b | rig drop test (real fruit dropped from 20–80 cm) |
+| P1 | pinned: grasp success by approach angle (after the wrist camera) |
+| ◆ | a decision gate of the plan (e.g. "◆ 6-R88": the ρ check and trainer settings) |
+| ρ check | gap between the best rule's fruit/h and the pose selector's learned ρ; > 25% → fine-tune (R95, R98) |
+| O1–O13, E1–E11 | the examiner's openings and the experiments that close them (ROBUSTNESS_PLAN top table) |
+
+Folder / name tags: `eval_v6` = basket full knowledge; `_direct` = fruit to fruit; `_perception_touch` = camera (touch-discovery contact rule); `_pose<rule>` = pose heuristic in every option; `_ll<model>` = a non-default pose selector (`_llv4d_ft` = fine-tuned); `_nocarrydown` = S1; `_arms<a-b>` = only those rules; `_test` = test trees. Pose-level rows: `random_legal_pose[_direct]_v4env`, `shortest_pose…`, `fixed_pose…`, `oracle_pose…`.
+
+### G4. Run register (every simulator run whose result is quoted; one row per run)
+
+Pose-level runs (`run_fulltree_diagnostic.py`) always use the **nearest-first** order and stay **until done**; rules runs (`run_hier_eval_only.py`) report every rule × every leaving rule, headline until done at τ 30 s. Trees = the 30 validation trees unless stated.
+
+**6-R88 (current).**
+
+| run (supervise name) | code | ledger | knowledge | cycle | order | pose choice | carry-down | evaluates |
+|---|---|---|---|---|---|---|---|---|
+| `smoke_ll4_r88`, `smoke_ll4d_r88` | N0s | R89 | full | basket / direct | nearest | selector in training (300 primitives) | direct: on | does the revision run end to end (pre-set N0 rule) |
+| `net_envnet` | R86 check | R86 | full | both (shared census) | — (census + plan-only) | — | — | reachable fruit with the stepped net vs a bare desk |
+| `train_ll4_s0` | N1 | R90 | full | basket | nearest | trains `lowlevel_v4` | — | the basket pose selector |
+| `train_ll4d_s0` | N1 | R90 | full | direct | nearest | trains `lowlevel_v4d` | on | the fruit-to-fruit pose selector |
+| `rules_v6d` | V2 (N2) | R91, R94 | full | direct | 8 rules | `lowlevel_v4d` | on | the fruit-to-fruit rules; trainer settings |
+| `rules_v6` | V1 (N2) | R92 | full | basket | 7 rules | `lowlevel_v4` | — | the basket rules; trainer settings; cycle comparison with V2 |
+| `ll_random`, `ll_random_d` | N2p | R93 | full | basket / direct | nearest | random legal pose | direct: on | pose selector vs random |
+| `ll_shortest`, `ll_shortest_d` | N2p | R93 | full | basket / direct | nearest | shortest joint move | direct: on | pose selector vs the shortest-move rule |
+| `rules_v6d_nocarrydown` | S1 | R96 | full | direct | nearest, quickest | `lowlevel_v4d` | **off** | the cost of the drop rule |
+| `rules_v6pt` | V4 (N4) | R97 | **camera** | basket | 7 rules | `lowlevel_v4` (trained under full knowledge) | — | the basket rules under the camera; switching analysis |
+| `train_ll4d_ft_s0` | ◆ 6-R88 fine-tune | R98 | full | direct | nearest | fine-tunes `lowlevel_v4d` → `lowlevel_v4d_ft` (1,000 primitives, ρ fixed 207.3) | on | the ρ-check fine-tune |
+| `rules_v6d_llft` | V2 re-run | R98 | full | direct | 8 rules | `lowlevel_v4d_ft` | on | the fruit-to-fruit rules with the fine-tuned selector; ρ re-check; cycle comparison re-paired |
+| `rules_v6d_nocarrydown_llft` | S1 re-run | R96 | full | direct | nearest, quickest | `lowlevel_v4d_ft` | **off** | S1 with the fine-tuned selector |
+| `rules_v6dpt` | V3 (N4) | (running) | **camera** | direct | 8 rules | `lowlevel_v4d_ft` (trained under full knowledge) | on | the fruit-to-fruit rules under the camera; pairs with V4; N7 |
+| `rules_v6_poseshortest` | V1h | (queued) | full | basket | 7 rules | shortest joint move | — | does the low level matter at the system level (basket) |
+| `rules_v6d_nocarrydown_llft6` | S1 escalation | (queued) | full | direct | easiest, keystone, lam0.5, lam1.0, random, tsp | `lowlevel_v4d_ft` | **off** | S1 for the other six rules |
+| `ll_oracle`, `ll_oracle_d` | N9 | (queued) | full | basket / direct | nearest | pose oracle | direct: on | headroom of pose choice over the shortest-move rule |
+
+**6-R61 (previous revision; still the evidence where not re-measured).** No carry-down, no drop rule, no catch net.
+
+| run | code | ledger | knowledge | cycle | order | pose choice | evaluates |
+|---|---|---|---|---|---|---|---|
+| `train_ll4_s0` | L1 | R63 | full | basket | nearest | trains `lowlevel_v4` | basket pose selector |
+| `ll_random` | L1-RQ1 | R64 | full | basket | nearest | random | selector vs random |
+| `train_ll4d_s0` | L1 | R65 | full | direct | nearest | trains `lowlevel_v4d` | fruit-to-fruit pose selector |
+| `ll_random_d` | L1-RQ1 | R66 | full | direct | nearest | random | selector vs random |
+| `ll_shortest`, `ll_fixed`, `_d` | L1-RQ1h | R67 | full | both | nearest | shortest / fixed | selector vs pose heuristics |
+| `ll_sel_lam`, `ll_random_lam`, `ll_shortest_lam` | L1-RQ1o | R68 | full | basket | lam1.0 | selector / random / shortest | the pose result under another order |
+| `rules_v6` | V1 | R69 | full | basket | 7 rules | `lowlevel_v4` | basket rules |
+| `rules_v6d` | V2 | R70 | full | direct | 8 rules | `lowlevel_v4d` | fruit-to-fruit rules; cycle comparison |
+| `rules_v6d_leave` | V2c | R71 | full | direct | nearest (+ leave arms) | `lowlevel_v4d` | online leaving rules |
+| `rules_v6_poseshortest` | V1h | R77 | full | basket | 7 rules | shortest | low level at the system level |
+| `rules_v6d_poseshortest` | V2h | R78 | full | direct | 8 rules | shortest | low level at the system level |
+
+
 Result files are in `~/agri_ws/experiment_results/`.
 
 ## Results index: when measured, in which environment, and whether to use it
@@ -308,6 +434,8 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 ## R98. [direct] [full knowledge] ρ-check fine-tune and V2 re-run: the fine-tuned selector changes nothing measurable, the ρ check now passes, and fruit to fruit still beats basket by about a fifth (+19.5%) (2026-11-18)
 
+**Setting.** ◆ 6-R88 ρ-check fine-tune + **V2 re-run** (fruit-to-fruit order rules re-evaluated with the fine-tuned pose selector) · 6-R88 · **[full knowledge]** · **[direct]** (fruit to fruit) · order: 8 rules (nearest, quickest, easiest, lam0.5, lam1.0, keystone, random, tsp) · pose choice: `lowlevel_v4d_ft` (fine-tuned, ρ fixed 207.3) vs V2's `lowlevel_v4d` · carry-down ON · leaving: until done (headline) · 30 validation trees · τ 30 s. Also re-pairs the cycle comparison against V1 ([basket], `lowlevel_v4`). Only the pose selector differs from V2.
+
 **Status: VALID** on the validation trees (the pre-set R95 rule carried out; method choice). One training seed.
 
 **Runs** (`env6-R88/supervise/chain_n5_r88.sh`, on the user's go "Fine-tune + V2 + S1"): patch `ft_ll4d.patch` applied, `check_ll_finetune.py` + `check_no_carry_down.py` ALL PASS, committed f66bc0b, rebuilt, src == install. `train_ll4d_ft_s0` = `run_fulltree_diagnostic.py --direct --seeds 0 --finetune-from env6-R88/lowlevel_v4d_lambda0.0_seed0_selected.zip --rho-fixed 207.3`, 2026-11-18 01:35 → 04:20; `rules_v6d_llft` = `run_hier_eval_only.py --direct --low-level env6-R88/lowlevel_v4d_ft_lambda0.0_seed0_selected`, 04:22 → 09:55. Both attempt 1, exit 0, 0 tracebacks, 0 GazeboLinkLost. Files: `lowlevel_v4d_ft_lambda0.0_seed0{,_final,_selected}.zip` + `_meta.json`, `results_lowlevel_v4d_ft.{csv,json}`, `eval_v6_direct_llv4d_ft/`. Statistics as R91 / R92; scripts `env6-R88/analysis/pair_runs.py` (→ `pair_v2ft_vs_v2.txt`), `cycle_compare_ft.py` (→ `cycle_compare_ft.txt`), `n2p_pose_baselines.py`.
@@ -340,6 +468,8 @@ Best vs best (tsp 203.2 vs quickest 206.6): −3.4 (−12.5 to +5.3). Health re-
 
 ## R97. [basket] [camera] V4: the basket rules under the camera; nearest-first and lam0.5 lead, three rules are worse than nearest, and no observable first-look feature is worth a switching policy (2026-11-18)
 
+**Setting.** **V4** (basket order rules under the camera) · 6-R88 · **[camera]** (partial knowledge, severity contact rule) · **[basket]** · order: 7 rules (nearest, quickest, easiest, lam0.5, lam1.0, keystone, random) · pose choice: `lowlevel_v4` (trained under full knowledge) · carry-down: n/a (basket) · leaving: until done (headline; switching analysis over 6 leaving rules) · 30 validation trees · τ 30 s. Pairs with V3 ([direct] [camera]); not comparable with V1 (different knowledge level).
+
 **Status: VALID** on the validation trees. **The first env-v6 camera result.** Not comparable with, and never pooled with, the [full knowledge] runs.
 
 **Run.** `rules_v6pt` = `run_hier_eval_only.py --perception`, chained by `env6-R88/supervise/chain_n4_r88.sh` after the basket settings (R95: budget 106 s, ρ 170.2, cap 399 s; commit 439f7dc, rebuilt, src == install), 2026-11-17 20:40 → 2026-11-18 01:31, attempt 1, exit 0, 0 tracebacks, 0 GazeboLinkLost. Low level `lowlevel_v4_lambda0.0_seed0_selected` (R90; trained under full knowledge, as the plan's V4 command; camera-trained selectors are L1p), contact rule severity, 7 rules × 30 validation trees. Folder `env6-R88/eval_v6_perception_touch/`, log `supervise/rules_v6pt/`. Statistics as R92 (until done, τ 30 s, paired by tree).
@@ -367,6 +497,8 @@ Best vs best (tsp 203.2 vs quickest 206.6): −3.4 (−12.5 to +5.3). Health re-
 
 ## R96. [direct] [full knowledge] S1 measured: taking the carry-down out gains nothing on normal trees and adds stuck-arm trees; the R94 estimate (+6 to +7 fruit/h) does not hold (2026-11-18)
 
+**Setting.** **S1** (fruit to fruit without the carry-down; drop-rule sensitivity, not for training) · 6-R88 · **[full knowledge]** · **[direct]** · order: nearest, quickest · pose choice: `lowlevel_v4d` (paired with V2) and `lowlevel_v4d_ft` (paired with the V2 re-run) · carry-down **OFF** vs ON · leaving: until done · 30 validation trees · τ 30 s. Only the carry-down differs within each pair.
+
 **Status: VALID** (sensitivity run; NOT FOR TRAINING). **Supersedes R94.**
 
 **Runs.** `rules_v6d_nocarrydown` = `run_hier_eval_only.py --direct --no-carry-down --arms nearest,quickest` (R90 selector; `chain_n3_r88.sh`, 2026-11-17 19:12 → 20:35, code e2ff225) and `rules_v6d_nocarrydown_llft` (same with `--low-level` the R98 fine-tuned selector; `chain_n5_r88.sh`, 2026-11-18 09:57 → 11:19, code f66bc0b). Both attempt 1, exit 0, 0 tracebacks; META `carry_down` False. Paired by tree with V2 (R91) and the V2 re-run (R98) respectively. Folders `eval_v6_direct[_llv4d_ft]_nocarrydown_armsnearest-quickest/`. Scripts `env6-R88/analysis/pair_runs.py` (→ `pair_s1_vs_v2.txt`, `pair_s1ft_vs_v2ft.txt`, `pair_s1ft_vs_s1.txt`).
@@ -392,6 +524,8 @@ quickest − nearest: R90 selector +15.4 (−2.4 to +36.1) without vs +2.7 (−6
 3. **For the thesis:** the basket-vs-fruit-to-fruit conclusion does not depend on the drop rule (best fruit-to-fruit rule 205.7 without vs 206.6 with). R92's remark that the strict rule makes the lead "the conservative figure, by about 7 fruit/h" is withdrawn: the strict rule is free, and it is also the export-quality choice (without it 77% of in-place releases drop from above 30 cm, against 23% with it).
 
 ## R93. [basket] + [direct] [full knowledge] N2p: pose selectors vs random and shortest joint move in 6-R88; the basket selector's lead over a random pose is gone, so V1h is due by the pre-set rule (2026-11-18)
+
+**Setting.** **N2p** (pose-level baselines re-measured in 6-R88: the learned pose selector vs a random legal pose and vs the shortest-joint-move rule) · 6-R88 · **[full knowledge]** · **[basket]** and **[direct]** (each cycle on its own) · order: nearest-first (pose-level runs) · pose choice: `lowlevel_v4` / `lowlevel_v4d` (and `lowlevel_v4d_ft`) vs random vs shortest · carry-down ON in [direct] · leaving: until done · 30 validation trees · τ 30 s. Only the pose choice differs.
 
 **Status: VALID** on the validation trees (method choice). One training seed per condition.
 
@@ -422,6 +556,8 @@ quickest − nearest: R90 selector +15.4 (−2.4 to +36.1) without vs +2.7 (−6
 
 ## R95. [basket] + [direct] [full knowledge] ρ check and trainer settings in 6-R88: basket passes, fruit to fruit fails by 0.6 points (2026-11-17)
 
+**Setting.** ◆ **ρ check** (offline: the best rule's fruit/h from V1 / V2 vs each pose selector's learned ρ; trainer settings) · 6-R88 · **[full knowledge]** · **[basket]** (V1, `lowlevel_v4`) and **[direct]** (V2, `lowlevel_v4d`, carry-down ON) · τ 30 s.
+
 **Status: VALID** (the pre-set check of ROBUSTNESS_PLAN ◆ "ρ check + trainer settings", applied as in R69 / R70).
 
 **Rule (pre-set, 2026-11-10).** Gap = (best rule's fruit/h at τ 30 s, cap_nominal − the pose selector's learned ρ) / ρ. Gap > 25% → 1,000-primitive fine-tune of the selector with ρ fixed at the rules' value, then a re-run of V1 / V2 (ROBUSTNESS_PLAN low-level paragraph; the ◆ row's "#7/#8" are V1 / V2; an earlier version of this entry wrongly said the pose evaluation); otherwise the rules' settings go into `run_hier_experiments.py`.
@@ -436,6 +572,8 @@ quickest − nearest: R90 selector +15.4 (−2.4 to +36.1) without vs +2.7 (−6
 **Action.** The basket values go into the trainer as `supervise/n4_basket_settings.patch`, applied, checked and committed by `chain_n4_r88.sh` after the N2p / S1 chain (no edit while that chain runs: its stale-install guard). The fruit-to-fruit values are NOT written: the rule asks for the fine-tune first. Mitigating note: ρ under the pose-level accounting runs ≈ 4% low (R69), which would put the gap near 21%; but the rule was set on the raw gap, so the decision is the user's (fine-tune, or accept with that reason on record). **User's decision (2026-11-17, in the other session, passed on quoted): "agree with option 1, lets fine-tune"**; queued after V4 once confirmed here. Gap definition: relative to ρ, as R69 / R70 (relative to the best rule it would be 20.4%). Until then V3 (fruit-to-fruit rules under the camera, with this selector) is held; V4 (basket) runs.
 
 ## R92. [basket] vs [direct] [full knowledge] V1 in 6-R88 and the cycle comparison: fruit to fruit still beats basket by about a fifth (+21.5%), unchanged from 6-R61 (2026-11-17)
+
+**Setting.** **V1** (basket order rules) + the **cycle comparison** (V1 vs V2, same trees) · 6-R88 · **[full knowledge]** · **[basket]** (V1) vs **[direct]** (V2, R91) · order: 7 rules (basket) / 8 rules (fruit to fruit) · pose choice: each cycle's own selector (`lowlevel_v4` / `lowlevel_v4d`) · carry-down ON in [direct] · leaving: until done · 30 validation trees · τ 30 s. Cycle comparison: the cycle and its own pose selector differ; everything else matches.
 
 **Status: VALID** on the validation trees (method choice and trainer settings; final numbers on the test trees later, queue #21).
 
@@ -481,6 +619,8 @@ Change of the lead from 6-R61 (paired by tree): nearest vs nearest +37.4 vs +33.
 
 ## R94. [direct] [full knowledge] S1 offline estimate: without the carry-down every fruit-to-fruit rule would gain about the same, so the ranking holds (2026-11-17)
 
+**Setting.** S1 **offline estimate** (superseded by R96) · 6-R88 · **[full knowledge]** · **[direct]** · from V2's records (8 rules, `lowlevel_v4d`, carry-down ON), the carry-down's time removed by calculation · τ 30 s.
+
 **Status: SUPERSEDED by R96 (2026-11-18): the measured S1 shows no gain (the next approach gives the saved release time back) and more stuck-arm trees; do not quote this estimate.** Was PRELIMINARY (an offline estimate from V2's records; the S1 simulator run replaces it). Asked because the user chose the reduced S1 (nearest-first + quickest only) but worried "the two best rules wont be the best rules under the new changes".
 
 **Method.** V2 (`rules_v6d`, R91) per-tree records and option logs. For each successful pick, the extra release-side time (`ll_retreat_s` + `ll_dep_plan_s`, which include the R85 descent) over the same rule's 6-R61 mean retreat (no carry-down then; 0.48–0.52 s) is taken off that tree's time; fruit/h at τ 30 s, ratio of sums; rule − nearest by a paired bootstrap over the 30 trees (20,000 resamples). Script `env6-R88/analysis/s1_offline_estimate.py`, output `s1_offline_estimate.txt`.
@@ -502,6 +642,8 @@ Change of the lead from 6-R61 (paired by tree): nearest vs nearest +37.4 vs +33.
 3. The ranking among the top rules was already a statistical tie in V2 (quickest +2.7, tsp −0.3, lam0.5 −1.8, lam1.0 −2.1 vs nearest, all n.s.); "best rule" means best point estimate within that tie.
 
 ## R91. [direct] [full knowledge] V2 in 6-R88: nearest-first holds within noise, lam1.0's lead is gone, random stays worse; the carry-down costs 0.57 s per pick (2026-11-17)
+
+**Setting.** **V2** (fruit-to-fruit order rules) · 6-R88 · **[full knowledge]** · **[direct]** · order: 8 rules (nearest, quickest, easiest, lam0.5, lam1.0, keystone, random, tsp) · pose choice: `lowlevel_v4d` (R90) · carry-down ON · leaving: until done (headline) · 30 validation trees · τ 30 s. Paired with 6-R61's V2 (R70: same trees, no carry-down, older selector).
 
 **Status: VALID** on the validation trees (method choice and trainer settings; test trees later). Run `rules_v6d` = `run_hier_eval_only.py --direct` under `scripts/supervise.sh`, chained by `env6-R88/supervise/chain_n2d_r88.sh` after N1 (user: "can you automatically start fruit-to-fruit on your own"), 2026-11-17 05:02 → 10:34, attempt 1, exit 0, 0 tracebacks, commit 2c9b75f (env revision 6-R88, same code as tag env6-R88). Same command and flags as R70. Low level `lowlevel_v4d_lambda0.0_seed0_selected` (R90). Folder `env6-R88/eval_v6_direct/` (`eval_curves_v6_direct.json`, `eval_baselines_partial_v6_direct.json`, `health_per_tree.csv`, `health_alerts.txt` (48 alerts), `health_moveit_per_arm.csv`, `pose_usage_v6_direct.csv`), option logs `env6-R88/option_logs/v6/direct/rules_v6d/`. Comparison with R70 paired by tree (same 30 trees; the 6-R61 random arm is the attempt-2 run kept in its curves file).
 
@@ -547,6 +689,8 @@ Reachable fruit (census, all rules): 190 vs 221 on the 30 trees (−14%, as R90)
 
 ## R90. [basket] + [direct] [full knowledge] N1 in 6-R88: both pose selectors retrained; about 5% fewer fruit per hour than in 6-R61, through fewer reachable fruit, not slower picks (2026-11-17)
 
+**Setting.** **N1** (= L1 in 6-R88: training the pose selectors, 5,000 primitives, seed 0) · 6-R88 · **[full knowledge]** · **[basket]** (`lowlevel_v4`) and **[direct]** (`lowlevel_v4d`, carry-down ON) · order: nearest-first · leaving: until done · evaluated on the 30 validation trees · τ 30 s. Paired with 6-R61's R63 / R65.
+
 **Status: VALID** (validation trees 9000–9029). Chain `env6-R88/supervise/chain_n1_r88.sh` (gated on the N0s PASS, R89): `train_ll4_s0` = `run_fulltree_diagnostic.py --seeds 0` (2026-11-16 14:40 → 21:44) and `train_ll4d_s0` = `--direct --seeds 0` (21:46 → 2026-11-17 05:00), both under `scripts/supervise.sh`, attempt 1, exit 0, 0 tracebacks; commits 3dc02f5 / 2c9b75f (plan-only commits after tag env6-R88; no code change). 5,000 primitives each, then the R58 selection (best save vs end of training, higher validation fruit/h kept as `_selected`). Same recipe and flags as R63 / R65. Files: `env6-R88/results_lowlevel_v4[d].{json,csv}`, `lowlevel_v4[d]_lambda0.0_seed0_selected{.zip,_meta.json}`, `tb_lowlevel_v4[d]/`.
 
 **Statistics.** Fruit/h = mean picks × 3600 / (mean time per tree + 30 s), greedy policy, ρ frozen at the training value. Differences are paired by tree against R63 / R65 (same 30 trees, identical layouts checked), 95% percentile bootstrap over trees (20,000 resamples).
@@ -575,6 +719,8 @@ Reachable fruit (census, all rules): 190 vs 221 on the 30 trees (−14%, as R90)
 
 ## R89. [basket] + [direct] [full knowledge] N0s in 6-R88: the gripper-aware checks end the stuck-arm pattern; a third of fruit-to-fruit releases still exceed 30 cm (2026-11-16)
 
+**Setting.** **N0s** (smoke tests of revision 6-R88: 300 training primitives + 3 trees each) · 6-R88 · **[full knowledge]** · **[basket]** and **[direct]** (carry-down ON) · order: nearest-first · pose choice: the selector being trained · judged by the pre-set N0 rule (escapes, stows, tracebacks), not by fruit/h.
+
 **Status: VALID** (smoke; environment test). Chain `env6-R88/supervise/chain_n0s.sh` on the user's go ("go ahead"): `net_envnet` (R86), then `smoke_ll4_r88` (`--smoke`, 13:38 → 14:06) and `smoke_ll4d_r88` (`--direct --smoke`, 14:07 → 14:37), both attempt 1, exit 0, 0 tracebacks; code 4d0f958 (tag env6-R88). Pre-set N0 rule (`check_n0.py`): **PASS**. The gated N1 chain (`chain_n1_r88.sh`) passed G1–G4 and started `train_ll4_s0` at 14:40.
 
 | | basket 6-R88 | fruit to fruit 6-R88 | fruit to fruit 6-R85 (R87) | 6-R79 (R83) | 6-R61 (R61) |
@@ -595,6 +741,8 @@ Reachable fruit (census, all rules): 190 vs 221 on the 30 trees (−14%, as R90)
 
 
 ## R86. [basket] + [direct] [full knowledge] The stepped net in 6-R88: 3% of reachable fruit, no plan cost, no conflict with the shoulder (2026-11-16)
+
+**Setting.** Stepped-net check (offline simulator: census + plan-only, no harvesting) · 6-R88 · **[full knowledge]** · **[basket]** + **[direct]** (shared census) · evaluates reachable fruit and plan success with the stepped net vs a bare desk.
 
 **Status: VALID** (measurement in the current revision 6-R88). Run `net_envnet` = `measure_net_floor.py --env-net` under `scripts/supervise.sh` (chain N0s, launched by agri-ws-17 on the user's go), 2026-11-16 13:04 → 13:37, attempt 1, 0 tracebacks, commit 4d0f958, `env6-R88/net_floor_study_envnet.json`, log `supervise/net_envnet/`. It follows R76 (single net, 6-R61) for the design actually adopted: the main net (real top 0.20 m, MoveIt 0.25) plus the low apron (real top 0.05 m, MoveIt 0.10; R85). And it is the first net measurement whose census sees the gripper (R88).
 
