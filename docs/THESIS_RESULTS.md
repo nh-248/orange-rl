@@ -271,7 +271,10 @@ All on the 30 validation trees with full knowledge; test-tree numbers come later
 | result | [basket] | [direct] | status | ledger |
 |---|---|---|---|---|
 | **fruit to fruit − basket (the thesis comparison)** | best vs best (quickest 206.6 vs lam1.0 170.0): **+36.6 fruit/h (+27.8 to +44.8), +21.5%**; nearest vs nearest +37.4 (+24.3 to +51.9) | (same) | QUOTE (validation): unchanged from 6-R61 (+41.3; change −4.7, −20.0 to +9.7); fruit to fruit with the strict 30 cm carry-down | R92 |
-| ρ check (selector ρ vs best rule, pre-set 25%) | 8.1% PASS | **25.6%: fails by 0.6 points**, user to decide the fine-tune | QUOTE (method) | R95 |
+| fruit to fruit − basket, re-paired with the fine-tuned fruit-to-fruit selector | best vs best (tsp 203.2 vs lam1.0 170.0): **+33.2 (+24.0 to +41.6), +19.5%**; nearest vs nearest +35.6 (+25.0 to +47.2); every rule above 0 | (same) | QUOTE (validation) if the fine-tuned selector is kept (user's choice at the hold point); change from 6-R61 −8.1 (−21.8 to +5.3), n.s. | R98 |
+| ρ check (selector ρ vs best rule, pre-set 25%) | 8.1% PASS | 25.6%: failed by 0.6 points → fine-tune (user) → **−2.0% PASS** with the fine-tuned selector (best rule tsp 203.2 vs ρ 207.3) | QUOTE (method) | R95, R98 |
+| fine-tuned fruit-to-fruit selector (1,000 primitives, ρ fixed 207.3) | — | pose level 178.3 vs 180.8 (−2.6, −10.4 to +4.3); V2 re-run: every rule within ±7.3 of V2, n.s.; random − nearest −15.8 (−29.3 to −4.3) | QUOTE (method): changes nothing measurable | R98 |
+| pose selector vs heuristics (N2p), validation fruit/h | selector 162.1, shortest 161.9, random 160.2: selector − random **+1.9 (−4.1 to +7.4)** (6-R61 +10.9, above 0 → class changed → V1h due), − shortest +0.2 | selector 180.8, shortest 182.1, random 175.8: − random +5.0 (−2.7 to +12.2), − shortest −1.3 (classes as 6-R61) | QUOTE (validation): no pose choice beats another measurably | R93 |
 | stepped net: reachable fruit vs a bare desk | −3.0% (elbow-down approaches); plan success −0.7 (n.s.) | (shared census) | QUOTE (method / rig design) | R86 |
 | pose selector retrained (N1), validation fruit/h | **162.1** (152.5–171.0); vs 6-R61 −8.1 (−12.5 to −4.0) | **180.9** (169.3–191.9); vs 6-R61 −8.7 (−16.5 to −0.8) | QUOTE (validation): the loss is fewer reachable fruit (6.33 vs 7.37 per tree), not slower picks | R90 |
 | releases above 30 cm (fruit to fruit) | none (≈ 22 cm into the basket) | 23% of releases (training + evaluation), 31% in the smoke | QUOTE (method): open issue for the export aim | R85, R89, R90 |
@@ -279,8 +282,18 @@ All on the 30 validation trees with full knowledge; test-tree numbers come later
 | rules: best rule − nearest-first | lam1.0 +3.5 (−2.0 to +9.6), all rules within −7 to +4, n.s.: order does not matter in the basket cycle | quickest +2.7 (−6.3 to +11.7); **lam1.0 −2.1 (6-R61 +11.1): its lead does not reproduce**; no rule above nearest at any τ | QUOTE (validation) | R91, R92 |
 | rules: random − nearest-first | −0.3 (−5.9 to +5.4) | **−16.1 (−29.3 to −4.0)**; −13.3 without the 2 stuck trees: order effect replicates (3rd time) | QUOTE (validation) | R91, R92 |
 | carry-down cost (descent before release, R85) | — | **+0.57 s per pick** (retreat + descent 1.01 vs 0.50 s; estimate was 1.4 s), ≈ −3% fruit/h | QUOTE (method) | R91 |
-| without the carry-down (S1 offline estimate) | — | every rule +5.7 to +7.2 fruit/h, same 0.55–0.59 s per pick in every rule; ranking unchanged; direct time only | PRELIMINARY (S1 run queued: nearest + quickest) | R94 |
+| without the carry-down (S1 offline estimate) | — | every rule +5.7 to +7.2 fruit/h | **SUPERSEDED by R96** (do not quote) | R94 |
+| without the carry-down (S1, measured; nearest + quickest, both selectors) | — | **no gain**: on non-stuck trees every gain within ±3.1 fruit/h; full-tree gains −13.6 (−36.7 to +5.1), −0.9, −3.8, −5.0; stuck-arm trees 5/120 vs 4/480 (p 0.019); the next approach gives the saved 0.5 s back; drops above 30 cm 77% vs 23% of in-place releases | QUOTE (sensitivity): the strict drop rule is free; the cycle conclusion does not depend on it. Pre-set escalation (other six rules, ≈ 4 h) triggered, user's go | R96 |
 | run health, fruit to fruit | — | failed escapes 14 (6-R61 59), start rejections 187 (524), end-stow failures 4 / 240 trees | QUOTE (diagnostic) | R91 |
+
+## 6e. [camera] env-v6, revision 6-R88: results so far
+
+The robot knows only what the fixed global camera detects (hidden fruit and branches found by contact). Same 30 validation trees and metric. **Never pooled or ranked with §6d.**
+
+| result | [basket] | [direct] | status | ledger |
+|---|---|---|---|---|
+| rules (V4 / V3), fruit/h | lam0.5 141.3, **nearest-first 140.8** (129.2–151.6), random 139.5; quickest −11.2 (−23.3 to −0.9), lam1.0 −7.3 (−17.1 to −0.3), keystone −6.4 (−13.0 to −0.0) vs nearest; nearest picks 108 of 182 reachable (59%) | V3 not run (held for the selector choice) | QUOTE (validation) | R97 |
+| switching by first-look difficulty (pre-set rule) | not worth building: observable features' cross-validated gains −1.6 to +2.3, all intervals contain 0 | — | QUOTE (method) | R97 |
 
 ## 7. In progress / not yet measured
 
