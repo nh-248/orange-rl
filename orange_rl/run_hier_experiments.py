@@ -262,7 +262,7 @@ BUDGET_TARGET = 0.80                      # calibration target (user: best heuri
 # --direct has its OWN budget, set by the same rule (nearest-first's 80% point) from the direct
 # rules run, BEFORE any direct demos or training. None = not calibrated yet: the evaluator then
 # calibrates on the fly, and the trainer refuses to collect demos or train (see main()).
-TIME_BUDGET_S_DIRECT = 79.0    # env-v6 (6-R61): V2 rules_v6d, 2026-11-13 (R70); env-v5: 161.0 (R40)
+TIME_BUDGET_S_DIRECT = 73.0    # 6-R88: V2 re-run rules_v6d_llft (fine-tuned selector), 2026-11-18 (R98); 6-R61: 79.0 (R70); env-v5: 161.0 (R40)
 if DIRECT:
     TIME_BUDGET_S = TIME_BUDGET_S_DIRECT
 # (TIME_BUDGET_S above is used by the --discounted ablation only since R51.)
@@ -276,21 +276,22 @@ NOMINAL_TAU_S = 30.0
 # learned policy's own fruit per hour and fine-tune once (own model name).
 # env-v6 (6-R61), set from the rules before any demos or training: basket V1 (R69, quickest),
 # direct V2 (R70, lam1.0); both pass the pre-set rho check against the pose selectors (< 25%).
-# 6-R88 (R92 / R95): basket from V1 (lam1.0), passes the rho check (8.1%). Direct NOT updated yet: its
-# rho check fails (25.6% > 25%, R95), the pre-set rule asks for a selector fine-tune first (user to decide);
-# the 6-R61 direct values below are NOT for 6-R88 direct training.
+# 6-R88 (R92 / R95): basket from V1 (lam1.0), passes the rho check (8.1%). Direct: the check failed with
+# the R90 selector (25.6%, R95); after the pre-set fine-tune (lowlevel_v4d_ft, user's choice 2026-11-18)
+# the V2 re-run gives tsp 203.2 vs rho 207.3, gap -2.0%: PASS (R98). Direct training uses the FINE-TUNED
+# selector: pass --low-level <OUT_DIR>/lowlevel_v4d_ft_lambda0.0_seed0_selected.
 RHO_FRUIT_PER_H = 170.2   # 6-R88 (R92); 6-R61: 181.5 (R69)
-RHO_FRUIT_PER_H_DIRECT = 223.9
+RHO_FRUIT_PER_H_DIRECT = 203.2   # 6-R88 (R98, tsp, fine-tuned selector); 6-R61: 223.9 (R70)
 # SAFETY CAP (s): 2 x the longest nearest-first episode without a limit. Never binds a sensible
 # policy; stops a pathological one. A time-out (bootstraps), like the old budget.
 TIME_CAP_S = 399           # 6-R88 (R92); 6-R61: 307 (R69)
-TIME_CAP_S_DIRECT = 252    # R70
+TIME_CAP_S_DIRECT = 232    # 6-R88 (R98); 6-R61: 252 (R70)
 # DEMONSTRATOR'S LEAVING RULE for imitation: 'never' (nearest-first stays until nothing is
 # selectable) or 'no_fresh' (nearest-first, leaving once every selectable fruit has failed before).
 # PRE-SET RULE: 'no_fresh' only if, on the rules' validation records at NOMINAL_TAU_S, it beats
 # 'never' in fruit per hour with the paired 95% bootstrap interval above 0; else 'never'.
 DEMO_LEAVE_RULE = 'never'          # 6-R88 (R92): no_fresh +0.0 /h (CI +0.0 to +0.1), not above 0; 6-R61 (R69) never
-DEMO_LEAVE_RULE_DIRECT = 'never'   # R70: no_fresh -1.5 /h (CI -5.4 to +0.5), not above 0
+DEMO_LEAVE_RULE_DIRECT = 'never'   # 6-R88 (R98): no_fresh -3.5 /h (CI -7.3 to -0.5), not above 0; 6-R61 (R70) never
 if DIRECT:
     RHO_FRUIT_PER_H, TIME_CAP_S, DEMO_LEAVE_RULE = RHO_FRUIT_PER_H_DIRECT, TIME_CAP_S_DIRECT, DEMO_LEAVE_RULE_DIRECT
 DEMO_FILE = os.path.join(OUT_DIR, 'demos_nearest_v9' + ('g' if DISCOUNTED else '') + ('d' if DIRECT else '')
