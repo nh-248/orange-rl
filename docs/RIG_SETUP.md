@@ -94,3 +94,23 @@ Points to handle so the real run matches the simulation:
 - **The fruit stays on the tree.** In the simulator a picked fruit is removed. This frees the approaches it was blocking and takes it out of MoveIt's scene. To mirror that, **remove the fruit by hand after each approach** (simplest). If the fruit is left on the tree but removed from the planning scene, the arm could hit it on later moves.
 - **Timing:** the simulator charges 4 s per pick for gripper close + open (`T_GRASP_RELEASE`). Without grasping, real picks are about 4 s shorter. Account for this in the time-model comparison (RQ4).
 - **Safety:** 2 cm from a real fruit at velocity scaling 0.1 is close. For the first runs, consider a larger stand-off on the real side (e.g. 5 cm). Note it, because it changes the reach slightly compared with the simulator.
+
+## 7. Lighting: log it on every rig run, grade it if N8 pays (user decision, 2026-11-18)
+
+The simulator has no lighting (its camera model is geometric: detection depends only on how much of a fruit is visible), so lighting can only be studied on the rig. ROBUSTNESS_PLAN N10.
+
+**Logged automatically at every camera look** (from the D435i itself, no extra hardware):
+
+| quantity | how (librealsense / `realsense2_camera`) | what it tells |
+|---|---|---|
+| exposure time and gain | frame metadata `ACTUAL_EXPOSURE`, `GAIN_LEVEL` (auto-exposure on) | how much light there is: dim scenes need long exposure and high gain; exposure × gain ≈ inverse of scene brightness |
+| mean luminance of the crown region | Y (or HSV V) of the colour image, averaged over the crown pixels (the same depth-window mask as N8's green share) | brightness of the tree itself, not the room |
+| clipped share | share of crown pixels with luminance > 250 (glare) or < 10 (deep shadow) | harsh or patchy light that hides fruit even when the average is fine |
+| depth fill rate | share of crown pixels with a valid depth value | strong light washes out the IR pattern; shadows and glare leave holes; this is the direct effect on 3-D positions |
+| detections and their confidence | the fruit detector's output | the end result lighting acts on |
+
+Optional for the calibration sessions: a hand lux meter reading next to the tree.
+
+**A lighting grade (only if N8 says the occlusion grade pays):** two numbers per look, (1) brightness = exposure × gain (or the luminance at a fixed exposure), (2) harshness = clipped share and depth holes, graded **dim / normal / harsh** with cut points fixed from calibration sessions on the artificial tree under controlled lamps (dim room, normal room light, a strong side lamp for shadows, a backlight), before any harvesting result is read. For the grading look, auto-exposure can be switched off (a fixed exposure makes the luminance itself the brightness measure).
+
+**Repeatability first:** the green share (N8) and the lighting grade must give the same grade over several looks at the same tree under the same light; the green share must not change grade when only the light changes.
