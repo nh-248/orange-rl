@@ -32,7 +32,7 @@ Shared on purpose, so A and B are paired by tree: trees, reachable-fruit census,
 | knowledge level | label | what the robot knows | runs | results so far |
 |---|---|---|---|---|
 | **Full knowledge** | `[full knowledge]` | every fruit's true position and every branch (ground truth, a perfect sensor) | the default of every runner | §3 (except the perception row), §4, §6b, §6c: **everything in env-v6 so far** |
-| **Camera only** | `[camera]` | only the fruit the fixed global camera has detected, at their reported (noisy) positions; hidden fruit and branches are found by contact | `--perception`; folders and files `*_perception*`, camera-trained pose selectors `*pt*` | §5 (R33–R37, env-v5, basket only). env-v6 camera runs not yet made (V3/V4, L1p) |
+| **Camera only** | `[camera]` | only the fruit the fixed global camera has detected, at their reported (noisy) positions; hidden fruit are found by contact; the wood is known to the planner (stage-1 assumption) | `--perception`; folders and files `*_perception*`, camera-trained pose selectors `*pt*` | §5 (R33–R37, env-v5, basket only). env-v6 camera runs not yet made (V3/V4, L1p) |
 
 The gap is large: in env-v5, nearest-first picked 80.5% of reachable fruit within budget with full knowledge and 51.0% with the camera (R34). A full-knowledge number is an upper bound on what the camera robot can do, not an estimate of it.
 
@@ -291,7 +291,7 @@ All on the 30 validation trees with full knowledge; test-tree numbers come later
 
 ## 6e. [camera] env-v6, revision 6-R88: results so far
 
-The robot knows only what the fixed global camera detects (hidden fruit and branches found by contact). Same 30 validation trees and metric. **Never pooled or ranked with §6d.**
+The robot knows only what the fixed global camera detects (hidden fruit found by contact; the wood is known to the planner). Same 30 validation trees and metric. **Never pooled or ranked with §6d.**
 
 | result | [basket] | [direct] | status | ledger |
 |---|---|---|---|---|
