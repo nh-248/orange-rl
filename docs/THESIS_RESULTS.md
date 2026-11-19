@@ -1,5 +1,7 @@
 # Thesis results (consolidated, valid runs only)
 
+> **Codes and terms (V1, N9, E11, [camera], ...):** see the glossary at the top of [RESULTS_LEDGER.md](RESULTS_LEDGER.md), "Glossary and run register" (G1 variables, G2 order and leaving rules, G3 codes and what the letters mean, G4 run register).
+
 Compiled 2026-10-31 from `docs/RESULTS_LEDGER.md` (R1–R42), for writing the thesis. Every number below comes from a run whose ledger status is VALID (or CURRENT), unless it is marked otherwise. The ledger stays the master record: it has the full tables, run IDs, file paths, commits and the reasoning behind each entry. **Update this file whenever a new result is logged.**
 
 ## 0. How to read this file

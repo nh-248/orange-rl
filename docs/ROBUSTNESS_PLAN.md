@@ -1,5 +1,7 @@
 # Robustness plan: closing the openings in the "learned ≈ rules" finding
 
+> **Codes and terms (V1, N9, E11, [camera], ...):** see the glossary at the top of [RESULTS_LEDGER.md](RESULTS_LEDGER.md), "Glossary and run register" (G1 variables, G2 order and leaving rules, G3 codes and what the letters mean, G4 run register).
+
 Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an obvious opening for an examiner"; "if I want a fully comprehensive empirical study I need to look at all possibilities"). The draft deadline does not constrain this plan.
 
 **The finding being stress-tested.** In every condition run so far the learned sequencer ties nearest-first: basket (R38, R39), basket + perception (R37), and fruit to fruit (R41). Under fruit to fruit one rule, lam1.0, beats both (R40, R41). The reward is aligned with the metric (R42).
