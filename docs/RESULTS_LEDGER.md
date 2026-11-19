@@ -70,6 +70,19 @@ Every significant result and comparison, with its statistics, for the thesis wri
 
 ### G3. Codes
 
+**What the letters mean (added 2026-11-19, user: "what do n, e, and v stand for in your run names?"):**
+- **V** = the env-**v**6 re-baseline steps V1–V7 (ROBUSTNESS_PLAN "env-v6 re-baseline", 2026-11-04): the core comparisons, redone when the fruit became 65 mm.
+- **E** = an **e**xperiment of the robustness plan that closes an examiner's question (opening), O1–O13.
+- **N** = runs added after the catch-**n**et revision (6-R79, 2026-11-15; N0 was its smoke test). The series continues through the current 6-R88: re-runs of older steps in the new revision (N1, N2, N4) and new questions (N7–N12).
+- **L** = low level (pose selector).
+- **S** = sensitivity run.
+- **Q** = a row of the run-queue table.
+- **P** = pinned for later.
+- **D** = a design decision.
+- **R** = a ledger entry.
+
+A suffix **h** = with the heuristic pose rule; **p** = under partial knowledge (the camera); **d** = fruit to fruit (direct).
+
 | code | stands for |
 |---|---|
 | R⟨n⟩ | an entry of this ledger |
