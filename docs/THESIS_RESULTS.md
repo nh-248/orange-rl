@@ -284,6 +284,9 @@ All on the 30 validation trees with full knowledge; test-tree numbers come later
 | carry-down cost (descent before release, R85) | — | **+0.57 s per pick** (retreat + descent 1.01 vs 0.50 s; estimate was 1.4 s), ≈ −3% fruit/h | QUOTE (method) | R91 |
 | without the carry-down (S1 offline estimate) | — | every rule +5.7 to +7.2 fruit/h | **SUPERSEDED by R96** (do not quote) | R94 |
 | without the carry-down (S1, measured; nearest + quickest, both selectors) | — | **no gain**: on non-stuck trees every gain within ±3.1 fruit/h; full-tree gains −13.6 (−36.7 to +5.1), −0.9, −3.8, −5.0; stuck-arm trees 5/120 vs 4/480 (p 0.019); the next approach gives the saved 0.5 s back; drops above 30 cm 77% vs 23% of in-place releases | QUOTE (sensitivity): the strict drop rule is free; the cycle conclusion does not depend on it. Pre-set escalation (other six rules, ≈ 4 h) triggered, user's go | R96 |
+| without the carry-down, all eight rules (S1 complete) | — | every rule within −5.3 to +5.4 (n.s.); best vs best +2.3 (−8.1 to +12.5); cycle lead +35.6 without vs +33.2 with; stuck-arm runs 6 vs 2 of 240 (p 0.14, n.s.); 77% vs 25% of in-place releases above 30 cm → **keep the carry-down** | QUOTE (sensitivity): the drop rule is free and the cycle conclusion does not depend on it | R102 |
+| system with the shortest-move pose rule (V1h) | best vs best +3.2 (−0.9 to +7.3) vs the learned selector (R77 6-R61: +1.7); six-rule mean +5.8 (+1.6 to +9.2, descriptive), −0.76 s per pick; start rejections 527 vs 136 | (V2h, 6-R61: R78, no change) | QUOTE (validation): the learned basket pose selector does not beat the heuristic at system level; cycle lead with the shortest basket +30.0 (+19.3 to +40.0) | R101 |
+| pose oracle (N9): headroom of a perfect pose choice over the shortest rule, pose level | H = +3.4 (−6.6 to +13.4); shortest = oracle's pose in 68% of contested decisions, +0.23 s when not | H = −0.1 (−4.9 to +5.1); 77%, +0.20 s | QUOTE (method) with care: **pre-set rule INCONCLUSIVE** in both; per-decision headroom ≈ 1–1.5 fruit/h (inference); user to decide | R103 |
 | run health, fruit to fruit | — | failed escapes 14 (6-R61 59), start rejections 187 (524), end-stow failures 4 / 240 trees | QUOTE (diagnostic) | R91 |
 
 ## 6e. [camera] env-v6, revision 6-R88: results so far
@@ -292,8 +295,11 @@ The robot knows only what the fixed global camera detects (hidden fruit and bran
 
 | result | [basket] | [direct] | status | ledger |
 |---|---|---|---|---|
-| rules (V4 / V3), fruit/h | lam0.5 141.3, **nearest-first 140.8** (129.2–151.6), random 139.5; quickest −11.2 (−23.3 to −0.9), lam1.0 −7.3 (−17.1 to −0.3), keystone −6.4 (−13.0 to −0.0) vs nearest; nearest picks 108 of 182 reachable (59%) | V3 not run (held for the selector choice) | QUOTE (validation) | R97 |
-| switching by first-look difficulty (pre-set rule) | not worth building: observable features' cross-validated gains −1.6 to +2.3, all intervals contain 0 | — | QUOTE (method) | R97 |
+| rules (V4 / V3), fruit/h | lam0.5 141.3, **nearest-first 140.8** (129.2–151.6), random 139.5; quickest −11.2 (−23.3 to −0.9), lam1.0 −7.3 (−17.1 to −0.3), keystone −6.4 (−13.0 to −0.0) vs nearest; nearest picks 108 of 182 reachable (59%) | V3: see the V3 row below | QUOTE (validation) | R97, R99 |
+| switching by first-look difficulty (pre-set rule) | not worth building: observable features' cross-validated gains −1.6 to +2.3, all intervals contain 0 | not worth building (N7): −2.5 to −2.9, all intervals contain 0; hidden-share bound −3.1 | QUOTE (method) | R97, R100 |
+| V3: fruit-to-fruit rules under the camera | — | best quickest **160.2** (143.0–175.3); nearest 151.3; no rule beats nearest measurably (quickest +8.9, −3.6 to +22.2); random −8.5 (n.s.); 60% of reachable picked | QUOTE (validation) | R99 |
+| **fruit to fruit − basket under the camera (the thesis comparison, [camera])** | best vs best (quickest 160.2 vs lam0.5 141.3): **+18.9 (+3.5 to +33.9), +13%**; nearest vs nearest +10.5 (−3.0 to +22.3) | (same) | QUOTE (validation): probably smaller than under full knowledge (+33.2; change −14.3, −31.8 to +3.1 best vs best; significant for nearest −25.1, lam0.5, keystone) | R99 |
+| the camera's cost (paired with §6d, same trees) | best vs best −28.7 (−40.9 to −18.3), −17% | −43.0 (−63.2 to −24.2), −21%; + final look and escapes ≈ +1.6 s per pick (inference: the basket's deposit trips clear the view for free) | QUOTE (validation), as paired contrasts only | R99 |
 
 ## 7. In progress / not yet measured
 

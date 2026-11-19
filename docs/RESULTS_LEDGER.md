@@ -127,10 +127,10 @@ Pose-level runs (`run_fulltree_diagnostic.py`) always use the **nearest-first** 
 | `train_ll4d_ft_s0` | ◆ 6-R88 fine-tune | R98 | full | direct | nearest | fine-tunes `lowlevel_v4d` → `lowlevel_v4d_ft` (1,000 primitives, ρ fixed 207.3) | on | the ρ-check fine-tune |
 | `rules_v6d_llft` | V2 re-run | R98 | full | direct | 8 rules | `lowlevel_v4d_ft` | on | the fruit-to-fruit rules with the fine-tuned selector; ρ re-check; cycle comparison re-paired |
 | `rules_v6d_nocarrydown_llft` | S1 re-run | R96 | full | direct | nearest, quickest | `lowlevel_v4d_ft` | **off** | S1 with the fine-tuned selector |
-| `rules_v6dpt` | V3 (N4) | (running) | **camera** | direct | 8 rules | `lowlevel_v4d_ft` (trained under full knowledge) | on | the fruit-to-fruit rules under the camera; pairs with V4; N7 |
-| `rules_v6_poseshortest` | V1h | (queued) | full | basket | 7 rules | shortest joint move | — | does the low level matter at the system level (basket) |
-| `rules_v6d_nocarrydown_llft6` | S1 escalation | (queued) | full | direct | easiest, keystone, lam0.5, lam1.0, random, tsp | `lowlevel_v4d_ft` | **off** | S1 for the other six rules |
-| `ll_oracle`, `ll_oracle_d` | N9 | (queued) | full | basket / direct | nearest | pose oracle | direct: on | headroom of pose choice over the shortest-move rule |
+| `rules_v6dpt` | V3 (N4) | R99, R100 | **camera** | direct | 8 rules | `lowlevel_v4d_ft` (trained under full knowledge) | on | the fruit-to-fruit rules under the camera; cycle comparison with V4; the camera's cost vs the V2 re-run; N7 |
+| `rules_v6_poseshortest` | V1h | R101 | full | basket | 7 rules | shortest joint move | — | does the low level matter at the system level (basket) |
+| `rules_v6d_nocarrydown_llft6` | S1 escalation | R102 | full | direct | easiest, keystone, lam0.5, lam1.0, random, tsp | `lowlevel_v4d_ft` | **off** | S1 for the other six rules (with `rules_v6d_nocarrydown_llft`: all eight) |
+| `ll_oracle`, `ll_oracle_d` | N9 | R103 | full | basket / direct | nearest | pose oracle | direct: on | headroom of pose choice over the shortest-move rule |
 
 **6-R61 (previous revision; still the evidence where not re-measured).** No carry-down, no drop rule, no catch net.
 
@@ -167,9 +167,14 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | measured | environment | use for the thesis | notes |
 |---|---|---|---|---|
+| R103 | 2026-11-19 | env-v6 (6-R88), **[basket] + [direct] [full knowledge] N9 pose oracle** (simulator, pose level, 2 × 30 validation trees; eval-only bound) | VALID (validation); **pre-set rule INCONCLUSIVE in both cycles → user decides** | H = oracle − shortest: basket +3.4 (−6.6 to +13.4), fruit to fruit −0.1 (−4.9 to +5.1); per decision shortest = oracle's pose in 68% / 77% of contested decisions, extra stand-off time mean 0.23 / 0.20 s (median 0); fallback 20% / 15%; headroom ≈ 1–1.5 fruit/h (inference); code a1bfa23; `results_lowlevel_baselines.*` rows `oracle_pose[_direct]_v4env`, `analysis/n9_pose_oracle.txt` |
+| R102 | 2026-11-19 | env-v6 (6-R88), **[direct] [full knowledge] S1 complete: all eight rules without the carry-down** (simulator, 6 more rules × 30 trees; not for training) | VALID (sensitivity); completes R96, qualifies its stuck-arm reading | every rule within −5.3 to +5.4 (n.s.); best vs best +2.3 (−8.1 to +12.5); ranking moves within noise; cycle lead +35.6 without vs +33.2 with; stuck-arm runs 6/240 vs 2/240 (p 0.14, n.s.); 77% vs 25% of in-place releases above 30 cm; **S1 closed, keep the carry-down**; `eval_v6_direct_llv4d_ft_nocarrydown_armseasiest-keystone-lam0.5-lam1.0-random-tsp/` |
+| R101 | 2026-11-19 | env-v6 (6-R88), **[basket] [full knowledge] V1h: basket rules with the shortest-joint-move pose rule** (simulator, 7 rules × 30 trees) | VALID (validation) | best vs best +3.2 (−0.9 to +7.3) (R77: +1.7); six-rule mean +5.8 (+1.6 to +9.2, descriptive), −0.76 s per pick; lam0.5 +7.4, easiest +11.8 significant; start rejections 527 vs 136, stuck-arm runs 6 vs 2 of 210; cycle lead +30.0 vs the shortest basket; `eval_v6_poseshortest/` |
+| R100 | 2026-11-19 | env-v6 (6-R88), **[direct] [camera] N7 switching analysis on V3** (offline) | VALID (pre-set rule) | NOT WORTH BUILDING: detected −2.5 (−8.6 to +2.4), leaves −2.9, leaves per detected −2.6, hidden-share bound −3.1; `analysis/switching_v3.txt` |
+| R99 | 2026-11-19 | env-v6 (6-R88), **[direct] [camera] V3: the eight fruit-to-fruit rules under the camera; cycle comparison under the camera (vs V4)** (simulator, 8 rules × 30 trees) | VALID (validation) | best quickest 160.2; no rule beats nearest (151.3) measurably; **fruit to fruit − basket [camera] +18.9 (+3.5 to +33.9), +13%** (full knowledge +33.2; change −14.3, −31.8 to +3.1); camera cost −43.0 (−21%) fruit to fruit, −28.7 (−17%) basket; final look + escapes +1.6 s per pick; `eval_v6_perception_touch_direct_llv4d_ft/` |
 | R98 | 2026-11-18 | env-v6 (6-R88), **[direct] [full knowledge] ρ-check fine-tune of `lowlevel_v4d` + V2 re-run with it + cycle comparison re-paired** (simulator: 1,000-primitive fine-tune, 8 rules × 30 validation trees) | VALID (validation) | fine-tuned selector 178.3 vs 180.8 at pose level (−2.6, n.s.); every rule within ±7.3 of V2 (n.s.); best rule tsp 203.2; random −15.8 vs nearest (order effect replicates); **ρ gap −2.0%: PASS**; settings printed (budget 73 s, ρ 203.2, cap 232 s, never), not written; **fruit to fruit − basket best vs best +33.2 (+24.0 to +41.6), +19.5%**; `eval_v6_direct_llv4d_ft/`, `supervise/train_ll4d_ft_s0/`, `rules_v6d_llft/` |
 | R97 | 2026-11-18 | env-v6 (6-R88), **[basket] [camera] V4: the seven basket rules under the camera** (simulator, 7 rules × 30 validation trees; first env-v6 camera run) | VALID (validation) | lam0.5 141.3, nearest 140.8, random 139.5; quickest −11.2 (−23.3 to −0.9), lam1.0 −7.3 (−17.1 to −0.3), keystone −6.4 (−13.0 to −0.0) vs nearest; 59% of reachable picked (nearest); switching analysis NOT WORTH BUILDING; camera settings ρ 141.3, cap 265 s, never; `eval_v6_perception_touch/`, `supervise/rules_v6pt/` |
-| R96 | 2026-11-18 | env-v6 (6-R88), **[direct] [full knowledge] S1 measured: nearest + quickest without the carry-down**, with the R90 and the fine-tuned selector (simulator, 2 × 2 rules × 30 trees; not for training) | VALID (sensitivity); supersedes R94 | gains −13.6 (−36.7 to +5.1), −0.9, −3.8, −5.0; on non-stuck trees all within ±3.1; stuck-arm trees 5/120 vs 4/480 (p 0.019); saved release time given back in the next approach; **escalation rule TRIGGERED** (other six rules, ≈ 4 h, user's go); the cycle conclusion does not depend on the drop rule; `eval_v6_direct[_llv4d_ft]_nocarrydown_armsnearest-quickest/` |
+| R96 | 2026-11-18 | env-v6 (6-R88), **[direct] [full knowledge] S1 measured: nearest + quickest without the carry-down**, with the R90 and the fine-tuned selector (simulator, 2 × 2 rules × 30 trees; not for training) | VALID (sensitivity); supersedes R94; **stuck-arm reading qualified by R102** (6 vs 2 of 240, p 0.14) | gains −13.6 (−36.7 to +5.1), −0.9, −3.8, −5.0; on non-stuck trees all within ±3.1; stuck-arm trees 5/120 vs 4/480 (p 0.019); saved release time given back in the next approach; **escalation rule TRIGGERED** (other six rules, ≈ 4 h, user's go); the cycle conclusion does not depend on the drop rule; `eval_v6_direct[_llv4d_ft]_nocarrydown_armsnearest-quickest/` |
 | R93 | 2026-11-18 | env-v6 (6-R88), **[basket] + [direct] [full knowledge] N2p: pose selectors vs random legal pose and shortest joint move** (simulator, 4 × 30 validation trees) | VALID (validation) | basket selector − random +1.9 (−4.1 to +7.4) (**6-R61 above 0 → class changed → V1h due, user's go**), − shortest +0.2; direct − random +5.0 (−2.7 to +12.2), − shortest −1.3 (classes unchanged → cite R78); fine-tuned − random +2.4, − shortest −3.9; `results_lowlevel_baselines.*` |
 | R95 | 2026-11-17 | env-v6 (6-R88), **[basket] + [direct] [full knowledge] ρ check and trainer settings from V1 / V2** (offline: selector meta files, rules runs' printed settings) | VALID (pre-set rule) | basket: best rule 170.2 vs selector ρ 157.4 → gap 8.1% < 25%, PASS → settings into the trainer (budget 106 s, ρ 170.2, cap 399 s, leave never; applied by `chain_n4_r88.sh` after S1); **direct: 207.3 vs 165.0 → gap 25.6% > 25%, FAILS by 0.6 points** → pre-set rule asks for a 1,000-primitive selector fine-tune with ρ fixed at 207.3, then a re-run of V2; **user chose the fine-tune** ("agree with option 1, lets fine-tune"); V3 held |
 | R92 | 2026-11-17 | env-v6 (6-R88), **[basket] [full knowledge] V1: the seven basket rules, and the cycle comparison [basket] vs [direct]** (simulator, 7 rules × 30 validation trees; paired with V2, R91) | VALID (validation) | nearest-first 166.6 fruit/h (6-R61 177.8: −11.3, −21.6 to −1.0); best rule lam1.0 170.0 (+3.5 vs nearest, n.s.); no order effect in the basket cycle (random −0.3); **fruit to fruit beats basket by +36.6 fruit/h (+27.8 to +44.8), +21.5%, best vs best** (6-R61 +41.3; change −4.7, −20.0 to +9.7, n.s.); nearest vs nearest +37.4 (+24.3 to +51.9); carry to the basket +0.37 s per pick; start rejections 136 (540), deposit failures 4 (11), one attempt; `env6-R88/eval_v6/`, `supervise/rules_v6/` |
@@ -296,9 +301,14 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | Result | Status |
 |---|---|---|
+| R103 | **[basket] + [direct] [full knowledge] N9 pose oracle (plans every legal pose, executes the cheapest stand-off move; a bound): H = oracle − shortest joint move +3.4 (−6.6 to +13.4) basket and −0.1 (−4.9 to +5.1) fruit to fruit, INCONCLUSIVE by the pre-set rule (closed needs the CI below +5).** Per decision the shortest rule already picks the cheapest stand-off pose in 68% / 77% of contested decisions and loses a mean 0.2 s (median 0) when it does not; a random pose loses ≈ 0.9 s. Headroom ≈ 1–1.5 fruit/h (inference). User decides: close on the per-decision evidence (recommended) or more trees | VALID |
+| R102 | **[direct] [full knowledge] S1 complete: without the 30 cm carry-down no fruit-to-fruit rule changes measurably (−5.3 to +5.4, all n.s.; best vs best +2.3, −8.1 to +12.5), and the cycle lead holds (+35.6 without vs +33.2 with).** The ranking moves only within noise. Stuck-arm tree runs 6 vs 2 of 240 (p 0.14): R96's significant excess does not hold with all eight rules under one selector. Without it 77% of in-place releases drop from above 30 cm (25% with). S1 closed: keep the carry-down | VALID |
+| R101 | **[basket] [full knowledge] V1h: with the shortest-joint-move pose rule the basket system is no worse than with the learned selector, best vs best +3.2 (−0.9 to +7.3), and probably slightly faster** (six-rule mean +5.8, +1.6 to +9.2, descriptive; −0.76 s per pick; lam0.5 +7.4 and easiest +11.8 significant), at the cost of more start rejections (527 vs 136) and possibly more stuck-arm trees (6 vs 2 of 210, n.s.). The learned basket pose selector does not beat the heuristic at the system level. Cycle lead with the shortest basket +30.0 (+19.3 to +40.0). User decides which basket low level the high-level training uses | VALID |
+| R100 | **[direct] [camera] N7: no first-look feature is worth a switching policy in fruit to fruit** (cross-validated gains −2.5 to −2.9 for the observable features, −3.1 for the perfect hidden-share bound; every CI contains 0); the same answer as the basket cycle (R97) | VALID |
+| R99 | **[direct] [camera] V3: under the camera fruit to fruit still beats basket, +18.9 fruit/h (+3.5 to +33.9), +13%, best vs best (quickest 160.2 vs lam0.5 141.3), but the lead is probably smaller than under full knowledge (+33.2; change −14.3, −31.8 to +3.1; significant for nearest, lam0.5, keystone).** No fruit-to-fruit rule beats nearest (151.3) measurably; random −8.5 (n.s.). The camera costs fruit to fruit 21% (−43.0) and basket 17% (−28.7), mostly through fewer picks (60% vs 85% of reachable); fruit to fruit also pays a final look from park and more escapes (+1.6 s per pick) that the basket gets free on its deposit trips (inference). Not comparable with the full-knowledge numbers except as the stated paired contrasts | VALID |
 | R98 | **[direct] [full knowledge] The ρ-check fine-tune changes nothing measurable; the ρ check now passes (gap −2.0%), and fruit to fruit still beats basket by +33.2 fruit/h (+24.0 to +41.6), +19.5%, best rule vs best rule (tsp 203.2 vs lam1.0 170.0).** Fine-tune: 1,000 primitives, ρ fixed at 207.3; final model kept (178.2 vs best save 174.8); pose level 178.3 vs the R90 selector's 180.8 (−2.6, −10.4 to +4.3). V2 re-run vs V2: every rule within ±7.3 (all n.s.); random still clearly worse than nearest (−15.8, −29.3 to −4.3); top rules tie. Settings printed (budget 73 s, ρ 203.2, cap 232 s, leave never), not yet written: which fruit-to-fruit selector goes forward is the user's call at the hold point | VALID |
 | R97 | **[basket] [camera] V4, the first env-v6 camera run: under the camera the basket rules no longer tie; nearest-first (140.8 fruit/h) and lam0.5 (141.3) lead, and quickest (−11.2, −23.3 to −0.9), lam1.0 (−7.3, −17.1 to −0.3) and keystone (−6.4, −13.0 to −0.0) are worse.** They pick fewer of the reachable fruit (85–95 vs 108 of 182). Random ties with nearest (−1.3). Switching analysis (pre-set): no observable first-look feature gives a cross-validated gain above 0 → no adaptive policy. Not comparable with the full-knowledge runs | VALID |
-| R96 | **[direct] [full knowledge] S1 measured: taking the 30 cm carry-down out gains nothing on normal trees (every gain within ±3.1 fruit/h) and makes stuck-arm trees more frequent (5 of 120 vs 4 of 480, p 0.019), so the R94 estimate (+6 to +7) does not hold.** Full-tree gains: nearest −13.6 (−36.7 to +5.1) and quickest −0.9 with the R90 selector; −3.8 and −5.0 with the fine-tuned one. The release saves ≈ 0.5 s per pick, but the next approach's planning and escapes take most of it back. The strict drop rule is free, and the cycle conclusion does not depend on it. Pre-set escalation rule triggered (nearest below −3): the other six rules without the carry-down (≈ 4 h) on the user's go | VALID |
+| R96 | **[direct] [full knowledge] S1 measured: taking the 30 cm carry-down out gains nothing on normal trees (every gain within ±3.1 fruit/h) and makes stuck-arm trees more frequent (5 of 120 vs 4 of 480, p 0.019), so the R94 estimate (+6 to +7) does not hold.** Full-tree gains: nearest −13.6 (−36.7 to +5.1) and quickest −0.9 with the R90 selector; −3.8 and −5.0 with the fine-tuned one. The release saves ≈ 0.5 s per pick, but the next approach's planning and escapes take most of it back. The strict drop rule is free, and the cycle conclusion does not depend on it. Pre-set escalation rule triggered (nearest below −3): the other six rules without the carry-down (≈ 4 h) on the user's go; **done: R102** (no rule changes; the stuck-arm excess is n.s. with all eight rules, 6 vs 2 of 240) | VALID |
 | R93 | **[basket] + [direct] [full knowledge] N2p in 6-R88: no pose choice beats another measurably in either cycle; the basket selector's 6-R61 lead over a random legal pose is gone (+1.9, −4.1 to +7.4; was +10.9).** Basket selector 162.1, shortest 161.9, random 160.2; fruit to fruit selector 180.8, shortest 182.1, random 175.8 (selector − random +5.0, − shortest −1.3, n.s.; fine-tuned selector the same). Pre-set rule: basket class changed → V1h (system level with the shortest-move rule, ≈ 6 h) on the user's go; fruit to fruit unchanged → cite R78 | VALID |
 | R95 | **[basket] + [direct] [full knowledge] ρ check in 6-R88: the basket pose selector passes (gap 8.1%); the fruit-to-fruit one fails by 0.6 points (gap 25.6% > 25%).** Gap = (best rule's fruit/h − the selector's learned ρ) / ρ, as R69 / R70. Basket: 170.2 (lam1.0, V1) vs 157.4 → settings go into the trainer. Direct: 207.3 (quickest, V2) vs 165.0 → the pre-set rule asks for a 1,000-primitive fine-tune of `lowlevel_v4d` with ρ fixed at the rules' value (207.3), then a re-run of V2; ρ is ≈ 4% low under the pose-level accounting (R69), which would bring the gap to ≈ 21%, but the rule was set on the raw gap. User to decide; V3 (camera, fruit to fruit) held until then | VALID |
 | R92 | **[basket] vs [direct] [full knowledge] in 6-R88: fruit to fruit still beats basket by about a fifth, +36.6 fruit/h (+27.8 to +44.8), +21.5%, best rule vs best rule (quickest 206.6 vs lam1.0 170.0); the lead did not change from 6-R61 (+41.3; change −4.7, −20.0 to +9.7).** Nearest vs nearest +37.4 (+24.3 to +51.9); every rule's lead is above 0 (random's smallest, +21.6). V1 itself: nearest-first 166.6 fruit/h (6-R61 177.8, −11.3, −21.6 to −1.0: fewer reachable fruit, 157 vs 185 picks); rules tie within noise in the basket cycle (lam1.0 +3.5, quickest +0.3, random −0.3, keystone −3.8, easiest −7.0, all n.s.). Basket carry +0.37 s per pick (plan + carry 5.12 vs 4.75 s). Health: one attempt, no tracebacks, start rejections 136 (540), deposit failures 4 (11). Fruit to fruit here keeps the 30 cm carry-down; S1 measures it without | VALID |
@@ -432,6 +442,177 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 **Every entry in this part is measured in the current environment:** env-v6 at revision 6-R88 = 6-R61 + the catch net (R79) + the release rule and the stepped net with its low apron (R85) + the state-validity check that sees the attached gripper (R88), with the camera side completed at 6-R79 (R81). Results folder `~/agri_ws/experiment_results/env6-R88/`, code tag `env6-R88`. These are the numbers to quote, each with its cycle and knowledge tag. Newest first.
 
 
+## R103. [basket] + [direct] [full knowledge] N9 pose oracle: inconclusive by the pre-set rule in both cycles, but the shortest-move rule already picks the cheapest stand-off pose in 7 of 10 contested decisions and loses about 0.2 s when it does not (2026-11-19)
+
+**Setting.** **N9** (the pose oracle: an eval-only bound on what a perfect pose choice is worth over the shortest-joint-move rule; not a deployable rule) · 6-R88 · **[full knowledge]** · **[basket]** and **[direct]** (fruit to fruit), each paired within its own cycle · pose level as N2p (`run_fulltree_diagnostic.py`): order **nearest-first**, leaving **until done** · pose choice: **oracle** = before each attempt every legal pose's stand-off move is planned (MoveIt plan only, same planner settings and speed; the probes run before `env.step`, so they are off the clock), the cheapest (plan + trajectory time) is executed with a fresh plan; if no probe plans, the shortest rule's pose is used (flagged fallback). Compared with N2p's shortest joint move and random legal pose (R93), the R90 selectors and the fine-tuned fruit-to-fruit selector (R98) · carry-down ON (fruit to fruit) · 30 validation trees · τ 30 s. Only the pose choice differs within each cycle.
+
+**Status: VALID** (validation; headroom bound). **Pre-set rule result: INCONCLUSIVE in both cycles → user decides.**
+
+**Runs** (`env6-R88/supervise/chain_n7_r88.sh`, queued 2026-11-18 on the user's "lets go ahead with coding n9"): after chain_n6 ended, `n9_pose_oracle.patch` applied; `check_pose_oracle.py`, `check_ll_finetune.py`, `check_no_carry_down.py` ALL PASS; committed **a1bfa23**; rebuilt, src == install. `ll_oracle` = `run_fulltree_diagnostic.py --baseline oracle`, 2026-11-19 06:20 → 07:21; `ll_oracle_d` = `… --direct --baseline oracle`, 07:23 → 08:18. Both attempt 1, exit 0, 0 tracebacks, 0 GazeboLinkLost. Rows `oracle_pose[_direct]_v4env` in `env6-R88/results_lowlevel_baselines.{csv,json}`, every decision logged (`pose_rule.decisions`: legal poses, each probe's plan / trajectory / total time, the oracle's and the shortest rule's choice). Script `env6-R88/analysis/n9_pose_oracle.py` (→ `n9_pose_oracle.txt`).
+
+| cycle | pose choice | fruit/h | picks / 190 reachable | time/tree |
+|---|---|---|---|---|
+| basket | **oracle** | **165.3** | 176 | 97.8 s |
+| basket | shortest joint move | 161.9 | 170 | 96.0 s |
+| basket | selector `lowlevel_v4` (R90) | 162.1 | 173 | 98.1 s |
+| basket | random legal pose | 160.2 | 176 | 101.9 s |
+| fruit to fruit | **oracle** | 182.0 | 173 | 84.1 s |
+| fruit to fruit | shortest joint move | **182.1** | 180 | 88.6 s |
+| fruit to fruit | selector `lowlevel_v4d` (R90) | 180.8 | 178 | 88.1 s |
+| fruit to fruit | fine-tuned `lowlevel_v4d_ft` (R98) | 178.3 | 177 | 89.2 s |
+| fruit to fruit | random legal pose | 175.8 | 176 | 90.1 s |
+
+**Pre-set rule (ROBUSTNESS_PLAN N9): H = oracle − shortest**, paired by tree:
+- basket **H = +3.4 (−6.6 to +13.4)**, P(>0) 0.75, picks W/T/L 6/19/5 → **INCONCLUSIVE** (neither entirely below nor above +5);
+- fruit to fruit **H = −0.1 (−4.9 to +5.1)**, P(>0) 0.47, W/T/L 3/21/6 → **INCONCLUSIVE**, the upper end 0.1 above the +5 "closed" line.
+- Also: oracle − random +5.1 (−4.5 to +13.1) basket, +6.1 (−2.4 to +13.6) fruit to fruit; oracle − R90 selector +3.2 (−5.1 to +10.1) / +1.1 (−4.8 to +6.6); oracle − fine-tuned +3.7 (−5.9 to +14.2). All contain 0.
+
+**Per decision** (the oracle's own log: every legal pose probed at the same decision, so the other rules' choices can be scored there):
+
+| | basket | fruit to fruit |
+|---|---|---|
+| decisions / legal poses per decision | 265 / 2.5 | 229 / 2.9 |
+| fallback (no legal pose's stand-off move planned) | 52 (20%) | 34 (15%) |
+| one legal pose only | 57 | 47 |
+| contested (≥ 2 legal, ≥ 1 planned) | 156 | 148 |
+| shortest picked the oracle's pose | **106 (68%)** | **114 (77%)** |
+| shortest's pose failed to plan | 21 (13%) | 9 (6%) |
+| extra stand-off time of shortest's pose when it planned: mean / median / 90th pct | **0.23 / 0.00 / 0.89 s** | **0.20 / 0.00 / 0.22 s** |
+| a random legal pose: fails to plan / extra time when it plans | 31% / 0.95 s | 27% / 0.90 s |
+
+Rough size of the headroom from the per-decision log (inference, not the pre-set statistic): ≈ 135 × 0.23 s / 30 trees ≈ 1.0 s per tree in the basket and ≈ 0.9 s in fruit to fruit, against ≈ 126 / 118 s per tree with τ, i.e. **≈ 1–1.5 fruit/h** of stand-off time, plus the shortest pose's plan failures (0.7 / 0.3 per tree), which cost a failed plan and a further decision.
+
+**Caveats.** (1) The oracle optimises the stand-off move only; the straight-in move and the grasp are not probed. In fruit to fruit it picked fewer fruit than the shortest rule (173 vs 180), so the cheapest stand-off is not always the best attempt. (2) Plans are random; a probe's time is one sample, and the executed fresh plan differs from it. (3) In the fallback decisions (15–20%) the oracle is the shortest rule by construction.
+
+**Reading.**
+1. By the pre-set rule, N9 is **inconclusive at 30 trees in both cycles**; no evidence either way at the system-level statistic, whose noise (±5–10 fruit/h) is larger than the effect sought.
+2. The per-decision evidence is sharper: the shortest-move rule already chooses the cheapest stand-off pose in 68–77% of contested decisions and loses a median 0 s, a mean 0.2 s, when it does not; a random pose loses ≈ 0.9 s and fails to plan 3–5× as often. **What a perfect pose choice could add over the shortest rule in stand-off time is ≈ 1–1.5 fruit/h**, below anything 30 trees can resolve.
+3. With R93 (no selector beats shortest at pose level) and R101 (the shortest rule is at least as good at system level in the basket), this says **there is little left to learn at the pose level in this simulator under full knowledge**.
+4. **Open for the user:** (a) close N9 on the per-decision evidence (recommended); or (b) narrow H with more trees (new seeds outside the test set; ≈ 1 h per 30 trees per cycle).
+
+## R102. [direct] [full knowledge] S1 complete: without the carry-down no fruit-to-fruit rule changes measurably, the rules' order changes only within noise, and the cycle conclusion holds; R96's stuck-arm excess is not significant with all eight rules (2026-11-19)
+
+**Setting.** **S1 complete** (all eight fruit-to-fruit order rules WITHOUT the 30 cm carry-down; drop-rule sensitivity, NOT FOR TRAINING) · 6-R88 · **[full knowledge]** · **[direct]** · order: 8 rules (nearest, quickest from `rules_v6d_nocarrydown_llft`, R96; easiest, keystone, lam0.5, lam1.0, random, tsp from the escalation run) · pose choice: `lowlevel_v4d_ft` (fine-tuned) · carry-down **OFF** vs ON (the V2 re-run, R98) · leaving: until done · 30 validation trees · τ 30 s. Only the carry-down differs.
+
+**Status: VALID** (sensitivity; NOT FOR TRAINING). Completes R96 (R96's escalation rule triggered; user's go 2026-11-18). **Qualifies R96's stuck-arm reading** (point 3 below).
+
+**Run.** `rules_v6d_nocarrydown_llft6` = `run_hier_eval_only.py --direct --no-carry-down --low-level env6-R88/lowlevel_v4d_ft_lambda0.0_seed0_selected --arms easiest,keystone,lam0.5,lam1.0,random,tsp` (`chain_n6_r88.sh`, step 3), 2026-11-19 02:10 → 06:15, attempt 1, exit 0, 0 tracebacks, 0 GazeboLinkLost; META `carry_down` False. Folder `env6-R88/eval_v6_direct_llv4d_ft_nocarrydown_armseasiest-keystone-lam0.5-lam1.0-random-tsp/`. Scripts `analysis/pair_runs.py` (→ `pair_s1esc_vs_v2ft.txt`), `analysis/s1_v1h_full.py` (→ `s1_v1h_full.txt`; stuck-arm tree runs as R96: escapes failed ≥ 3, retries given up ≥ 3 or deposits failed ≥ 3), `analysis/lead_camera_and_pooled.py`.
+
+| rule | without carry-down | with (V2 re-run) | difference (95% CI) | stuck-arm runs without / with | difference without stuck trees |
+|---|---|---|---|---|---|
+| lam1.0 | **205.6** | 202.2 | +3.4 (−6.1 to +12.7) | 0 / 0 | +3.4 (−5.9 to +12.8), n 30 |
+| keystone | 202.7 | 199.3 | +3.4 (−3.2 to +9.9) | 0 / 0 | +3.4, n 30 |
+| lam0.5 | 202.1 | 200.9 | +1.3 (−6.1 to +8.7) | 0 / 0 | +1.3, n 30 |
+| easiest | 199.2 | 193.8 | +5.4 (−1.3 to +12.6) | 1 / 0 | +5.9 (−1.1 to +13.5), n 29 |
+| nearest | 198.3 | 202.2 | −3.8 (−14.7 to +6.4) | 1 / 0 | −0.3 (−8.7 to +8.8), n 29 |
+| tsp | 197.9 | **203.2** | −5.3 (−16.3 to +4.1) | 1 / 1 | −2.5 (−10.0 to +4.8), n 28 |
+| quickest | 194.3 | 199.3 | −5.0 (−20.0 to +8.2) | 2 / 0 | +3.1 (−6.5 to +12.1), n 28 |
+| random | 189.0 | 186.4 | +2.6 (−13.7 to +18.1) | 1 / 1 | +4.6 (−4.9 to +14.6), n 28 |
+
+Best vs best (lam1.0 205.6 vs tsp 203.2): **+2.3 (−8.1 to +12.5)**. Mean over the six deterministic rules (descriptive, not a pre-set test): +0.8 (−3.3 to +4.6); tree time per pick −0.10 s. quickest − nearest −4.0 (−18.1 to +8.4) without vs −2.9 (−10.5 to +4.5) with: no sign change with a CI excluding 0. Rankings: without lam1.0, keystone, lam0.5, easiest, nearest, tsp, quickest, random; with tsp, lam1.0, nearest, lam0.5, keystone, quickest, easiest, random. Every move within noise. **Cycle lead:** best fruit to fruit without the carry-down − best basket (V1, lam1.0 170.0) **+35.6 (+23.6 to +47.3)**; with it +33.2 (+24.0 to +41.6).
+
+**Stuck-arm tree runs:** without the carry-down **6 of 240**, with it **2 of 240** (one-sided Fisher p 0.14). Health (the six rules, without vs with): high drops above 30 cm 730 of 946 in-place releases (77%) vs 235 of 945 (25%); escapes failed 12 vs 8; start rejections 196 vs 152.
+
+**Reading.**
+1. **S1 is closed:** the 30 cm carry-down costs nothing measurable at the system level in any of the eight fruit-to-fruit rules (all within −5.3 to +5.4, every CI containing 0). Keep it: it is free, and without it three quarters of the in-place releases drop from above 30 cm (export quality).
+2. **The thesis's cycle comparison does not depend on the drop rule:** +35.6 without vs +33.2 with.
+3. **Correction to R96's reading 2:** with all eight rules under one selector, the stuck-arm excess without the carry-down is 6 / 240 vs 2 / 240, p 0.14: suggestive, not significant. R96's p 0.019 compared 5 of 120 runs (two selectors) with 4 of 480 (two selectors, eight rules), a mixed comparison. Quote it as "possibly more stuck-arm trees (6 vs 2 of 240, n.s.)".
+
+## R101. [basket] [full knowledge] V1h in 6-R88: with the shortest-joint-move pose rule the basket system is no worse, and probably slightly faster, than with the learned pose selector; best vs best +3.2 (−0.9 to +7.3) (2026-11-19)
+
+**Setting.** **V1h** (the seven basket order rules with the shortest-joint-move pose rule in every option instead of the learned pose selector: does the low level matter at the system level?) · 6-R88 · **[full knowledge]** · **[basket]** · order: 7 rules (nearest, quickest, easiest, lam0.5, lam1.0, keystone, random) · pose choice: **shortest joint move** vs `lowlevel_v4` (V1, R92) · carry-down: n/a (basket) · leaving: until done · 30 validation trees · τ 30 s. Only the pose choice differs.
+
+**Status: VALID** (validation). Triggered by R93's pre-set rule (the basket selector's lead over random gone); user's go 2026-11-18. Printed trainer settings NOT FOR TRAINING. 6-R61 counterpart: R77.
+
+**Run.** `rules_v6_poseshortest` = `run_hier_eval_only.py --pose-rule shortest` (`chain_n6_r88.sh`, step 2), 2026-11-18 21:00 → 2026-11-19 02:08, attempt 1, exit 0, 0 tracebacks, 0 GazeboLinkLost. Folder `env6-R88/eval_v6_poseshortest/`. Scripts `analysis/pair_runs.py` (→ `pair_v1h_vs_v1.txt`), `analysis/s1_v1h_full.py` (→ `s1_v1h_full.txt`), `analysis/lead_camera_and_pooled.py`.
+
+| rule | V1h (shortest) | V1 (selector) | difference (95% CI) | stuck-arm runs V1h / V1 | difference without stuck trees | time per pick V1h / V1 |
+|---|---|---|---|---|---|---|
+| lam0.5 | **173.2** | 165.8 | **+7.4 (+3.3 to +11.3)** | 0 / 0 | +7.4 (+3.3 to +11.3), n 30 | 14.90 / 15.75 s |
+| lam1.0 | 172.9 | **170.0** | +2.9 (−1.1 to +7.1) | 0 / 0 | +2.9, n 30 | 15.01 / 15.48 s |
+| easiest | 171.3 | 159.6 | **+11.8 (+2.9 to +21.1)** | 0 / 2 | +6.2 (−0.4 to +12.6), n 28 | 15.09 / 16.48 s |
+| keystone | 170.9 | 162.8 | +8.1 (−5.7 to +18.0) | 1 / 0 | **+14.0 (+8.2 to +19.3)**, n 29 | 15.29 / 16.38 s |
+| nearest | 169.0 | 166.6 | +2.4 (−13.0 to +14.1) | 2 / 0 | **+9.8 (+2.9 to +17.1)**, n 28 | 15.42 / 15.88 s |
+| quickest | 168.8 | 166.8 | +2.0 (−3.7 to +7.5) | 0 / 0 | +2.0, n 30 | 15.52 / 15.84 s |
+| random | 156.7 | 166.2 | −9.5 (−28.1 to +6.1) | 3 / 0 | +4.7 (−2.8 to +12.1), n 27 | 17.02 / 16.00 s |
+
+Best vs best (lam0.5 173.2 vs lam1.0 170.0): **+3.2 (−0.9 to +7.3)** (6-R61, R77: +1.7, −4.1 to +7.1). Mean over the six deterministic rules (descriptive, not a pre-set test): **+5.8 (+1.6 to +9.2)**; tree time per pick −0.76 s. quickest − nearest −0.2 (V1h) vs +0.3 (V1). Rankings: V1h lam0.5, lam1.0, easiest, keystone, nearest, quickest, random; V1 lam1.0, quickest, nearest, random, lam0.5, keystone, easiest (all within noise).
+
+**Costs of the shortest rule:** stuck-arm tree runs 6 of 210 vs 2 of 210 (one-sided Fisher p 0.14); start rejections 527 vs 136 (V1h: nearest 134, keystone 126, random 248, the others ≤ 7), retries given up 137 vs 31, deposit failures 13 vs 4, retreats failed 56 vs 26. **Cycle lead with the shortest basket:** best fruit to fruit (V2 re-run, tsp 203.2) − best V1h (lam0.5 173.2) **+30.0 (+19.3 to +40.0)**.
+
+**Reading.**
+1. **The headline (best vs best) does not change with the basket pose choice** (+3.2, CI contains 0), as in 6-R61 (R77).
+2. **Below the headline the shortest rule is, if anything, better:** every deterministic rule's point estimate is positive, the six-rule mean is +5.8 (+1.6 to +9.2), and picks take 0.76 s less tree time; on trees where neither run got stuck, nearest, lam0.5 and keystone gain 7–14 fruit/h. The cost is more start rejections and possibly more stuck-arm trees, concentrated on a few trees (9017, 9025) and rules.
+3. **The learned basket pose selector does not beat the simplest pose heuristic at the system level** (with R93 at pose level and R103's oracle). For the thesis the basket low level is not a contribution; the shortest-move rule is a valid low level.
+4. **The cycle conclusion holds with either basket low level** (+30.0 with the shortest rule, +33.2 with the selector).
+5. **Open for the user:** which basket low level the high-level training (V5–V7) uses: the learned selector as planned, or the shortest rule (no worse, simpler; more start rejections).
+
+## R100. [direct] [camera] N7: no first-look difficulty feature is worth a switching policy in fruit to fruit either (2026-11-19)
+
+**Setting.** **N7** (the switching test: would an adaptive policy, choosing the order and leaving rule from the tree's first-look difficulty, beat the best single policy?) on V3's records · 6-R88 · **[camera]** · **[direct]** · policies: 28 (order rule × leaving rule, as printed) · pose choice `lowlevel_v4d_ft` · carry-down ON · features: observable from the first camera look (detected fruit, leaf count, leaves per detected fruit) and the perfect-estimate bound (true hidden share) · 5-fold cross-validation × 50 repeats, split at the median · 30 validation trees · τ 30 s. Same method and rule as R97 (basket).
+
+**Status: VALID** (pre-set rule). Agreed 2026-11-18 (user: "let us also evaluate adoptive policies in fruit-to-fruit environments").
+
+**Run.** Offline, `python3 -m orange_rl.switching_analysis env6-R88/eval_v6_perception_touch_direct_llv4d_ft/eval_curves_v6_perception_touch_direct_llv4d_ft.json` (→ `env6-R88/analysis/switching_v3.txt`, `eval_v6_perception_touch_direct_llv4d_ft/switching_analysis.json`).
+
+| feature | cross-validated gain over the best single policy (95% CI) | best split |
+|---|---|---|
+| detected fruit (observable) | −2.5 (−8.6 to +2.4) | ≤ 7: quickest + until done; > 7: lam0.5 + until done |
+| leaves (observable) | −2.9 (−11.0 to +4.8) | quickest + until done on both sides |
+| leaves per detected fruit (observable) | −2.6 (−11.0 to +2.6) | ≤ 69.3: lam0.5; > 69.3: quickest |
+| hidden share (perfect-estimate bound) | −3.1 (−11.5 to +4.1) | ≤ 0.50: lam0.5; > 0.50: quickest |
+
+Best single policy quickest + until done 160.2; hindsight best per tree 181.0 (upper bound, inflated by noise, R74). **Rule: NOT WORTH BUILDING** (no observable feature's interval above 0).
+
+**Reading.** As in the basket cycle (R97), choosing the policy from first-look difficulty gains nothing in fruit to fruit; even a perfect estimate of the hidden share does not help. The policies tie closely under the camera (R99), so there is little to switch between. The remaining agreed feature is the occlusion grade (N8, green share; not yet coded).
+
+## R99. [direct] [camera] V3: under the camera fruit to fruit still beats basket, +18.9 fruit/h (+3.5 to +33.9) best vs best, but the lead is probably smaller than under full knowledge; the camera costs fruit to fruit 21% (2026-11-19)
+
+**Setting.** **V3** (the eight fruit-to-fruit order rules under the camera) · 6-R88 · **[camera]** (partial knowledge: fixed global D435i model at the `rig.yaml` mount, severity contact rule) · **[direct]** · order: 8 rules (nearest, quickest, easiest, lam0.5, lam1.0, keystone, random, tsp) · pose choice: `lowlevel_v4d_ft` (fine-tuned, trained under full knowledge) · carry-down ON · leaving: until done (headline) · 30 validation trees · τ 30 s. **Comparisons:** (a) cycle comparison under the camera = V3 vs **V4** ([basket] [camera], `lowlevel_v4`, R97), same knowledge level; (b) the camera's cost = V3 vs the **V2 re-run** ([direct] [full knowledge], R98), a cross-knowledge contrast reported here as its own paired difference, never pooled; (c) whether the lead changes with the knowledge level = (V3 − V4) − (V2 re-run − V1).
+
+**Status: VALID** (validation). **The first env-v6 camera result for fruit to fruit.**
+
+**Run.** `rules_v6dpt` = `run_hier_eval_only.py --direct --perception --low-level env6-R88/lowlevel_v4d_ft_lambda0.0_seed0_selected` (`chain_n6_r88.sh`, step 1, after the settings guard: R98 values installed and committed, b598b18), 2026-11-18 15:17 → 20:58, attempt 1, exit 0, 0 tracebacks, 0 GazeboLinkLost. Folder `env6-R88/eval_v6_perception_touch_direct_llv4d_ft/`. Scripts `analysis/pair_runs.py` (→ `pair_v3_vs_v4.txt`, `pair_v3_vs_v2ft.txt`), `analysis/lead_camera_and_pooled.py` (→ `lead_camera_and_pooled.txt`).
+
+| rule | fruit/h (95% CI) | − nearest | picks (of 182 reachable) | time/tree | plan fails | contacts | dropped |
+|---|---|---|---|---|---|---|---|
+| quickest | **160.2** (143.0–175.3) | +8.9 (−3.6 to +22.2) | 111 | 53.1 s | 23 | 1 | 2 |
+| lam0.5 | 154.9 (138.4–171.1) | +3.6 (−7.5 to +14.2) | 109 | 54.5 s | 23 | 3 | 1 |
+| keystone | 154.0 (138.3–168.7) | +2.7 (−11.4 to +16.4) | 108 | 54.2 s | 22 | 2 | 0 |
+| lam1.0 | 153.1 (133.6–171.6) | +1.8 (−8.7 to +13.1) | 110 | 56.2 s | 31 | 5 | 0 |
+| easiest | 151.7 (132.9–169.9) | +0.4 (−13.5 to +14.0) | 108 | 55.4 s | 18 | 5 | 0 |
+| nearest | 151.3 (135.0–166.8) | — | 107 | 54.9 s | 22 | 5 | 0 |
+| tsp | 147.8 (130.6–164.1) | −3.5 (−12.9 to +6.8) | 111 | 60.1 s | 27 | 4 | 1 |
+| random | 142.8 (127.5–158.5) | −8.5 (−19.5 to +3.6) | 109 | 61.6 s | 29 | 4 | 1 |
+
+**(a) Cycle comparison under the camera (V3 − V4, paired by tree):**
+
+| rule | lead [camera] | lead [full knowledge] (R98) | change (95% CI) |
+|---|---|---|---|
+| nearest | +10.5 (−3.0 to +22.3) | +35.6 | **−25.1 (−39.7 to −10.5)** |
+| quickest | **+30.6 (+12.3 to +48.5)** | +32.5 | −1.9 (−23.7 to +19.9) |
+| easiest | +18.9 (−1.0 to +40.2) | +34.2 | −15.3 (−33.3 to +3.7) |
+| lam0.5 | +13.6 (+0.4 to +26.4) | +35.1 | **−21.5 (−37.7 to −4.3)** |
+| lam1.0 | +19.6 (+8.0 to +32.1) | +32.2 | −12.6 (−24.8 to +0.9) |
+| keystone | +19.6 (+7.1 to +32.4) | +36.6 | **−17.0 (−33.4 to −0.3)** |
+| random | +3.3 (−7.6 to +15.7) | +20.2 | −16.8 (−34.9 to +6.1) |
+| **best vs best** | **+18.9 (+3.5 to +33.9)**, +13% (quickest 160.2 vs lam0.5 141.3) | +33.2 (tsp vs lam1.0), +19.5% | −14.3 (−31.8 to +3.1) |
+
+**(b) The camera's cost** (best vs best, same cycle): fruit to fruit 160.2 vs 203.2, **−43.0 (−63.2 to −24.2), −21%**; basket 141.3 vs 170.0, −28.7 (−40.9 to −18.3), −17%. Picks: fruit to fruit 60% of the reachable fruit (six deterministic rules 653 of 1,092) vs 85% under full knowledge (966 of 1,140); basket 53% (V4) vs 81%.
+
+**Where the time goes** (six deterministic rules, tree time per pick): fruit to fruit 15.08 s [camera] vs 12.45 s [full knowledge] (+2.63 s): the final look from park (≈ 1 per tree, 1.59 s per pick) replaces the end stow (1.09 s); escapes 0.20 vs 0.09 per pick (1.29 vs 0.49 s); the rest 12.20 vs 10.87 s (plan failures 0.21 vs 0.11 per pick); fewer picks per tree (3.6 vs 5.4) spread the fixed per-tree moves over fewer fruit. Basket 17.17 vs 15.97 s (+1.20 s), with no park or look moves: the deposit trip already takes the arm out of the camera's view (inference: so the basket's re-looks cost no extra arm moves).
+
+**Health:** start rejections 0 (V2 re-run 168), retries given up 0 (48), escapes failed 5 (9), stuck-arm tree runs 1 of 240 (lam1.0), carry-downs failed 54, contacts 29, drops 5; census-deadlocked fruit 112; 75 alerts (48 census deadlocks).
+
+**Settings printed (camera, fruit to fruit; for a camera learner, not applied):** ρ 160.2 (quickest), cap 205 s, leave never (nearest no_fresh − until done −4.7, −10.8 to −0.2).
+
+**Reading.**
+1. **Under the camera, fruit to fruit still beats basket:** +18.9 fruit/h (+3.5 to +33.9), +13%, best vs best; every rule's lead is positive, and four of the seven CIs exclude 0.
+2. **The lead is probably smaller than under full knowledge** (+18.9 vs +33.2; change −14.3, −31.8 to +3.1, n.s. best vs best, but significantly smaller for nearest, lam0.5 and keystone). The likely mechanism (inference from the time split): fruit to fruit pays arm moves to let the camera look (final look, more escapes) that the basket gets for free on its deposit trips, and the camera's fewer known fruit per tree weigh those fixed moves more.
+3. **No fruit-to-fruit rule beats nearest-first measurably under the camera** (quickest +8.9, n.s.); random −8.5 (n.s.; −15.8 and significant under full knowledge). The order effect weakens under the camera, as the reachable set the robot knows shrinks.
+4. **The camera costs fruit to fruit more than basket** (−21% vs −17%), almost all through fewer picks (60% vs 85% of reachable).
+5. For the thesis's headline (which cycle gives the greater throughput): fruit to fruit under both knowledge levels; report the camera lead (+19, +13%) next to the full-knowledge lead (+33, +19.5%) with both CIs.
+
 ## R98. [direct] [full knowledge] ρ-check fine-tune and V2 re-run: the fine-tuned selector changes nothing measurable, the ρ check now passes, and fruit to fruit still beats basket by about a fifth (+19.5%) (2026-11-18)
 
 **Setting.** ◆ 6-R88 ρ-check fine-tune + **V2 re-run** (fruit-to-fruit order rules re-evaluated with the fine-tuned pose selector) · 6-R88 · **[full knowledge]** · **[direct]** (fruit to fruit) · order: 8 rules (nearest, quickest, easiest, lam0.5, lam1.0, keystone, random, tsp) · pose choice: `lowlevel_v4d_ft` (fine-tuned, ρ fixed 207.3) vs V2's `lowlevel_v4d` · carry-down ON · leaving: until done (headline) · 30 validation trees · τ 30 s. Also re-pairs the cycle comparison against V1 ([basket], `lowlevel_v4`). Only the pose selector differs from V2.
@@ -486,7 +667,7 @@ Best vs best (tsp 203.2 vs quickest 206.6): −3.4 (−12.5 to +5.3). Health re-
 
 **Settings printed (camera, basket; for the camera learner, not applied):** ρ 141.3 (lam0.5), cap 265 s, leave never (nearest no_fresh − until_done −2.9, CI −7.6 to +0.1).
 
-**Switching analysis (pre-set rule, ROBUSTNESS_PLAN ◆ adaptive policy, camera only):** `python3 -m orange_rl.switching_analysis` on V4's records (→ `env6-R88/analysis/switching_v4.txt`, `eval_v6_perception_touch/switching_analysis.json`). Best single policy nearest + slower 141.8; cross-validated gains of the observable first-look features: detected count −1.6 (−5.4 to +2.1), leaves +2.3 (−1.1 to +6.9), leaves per detected fruit −2.0 (−4.9 to +0.5); perfect hidden-share bound −2.5 (−6.3 to +0.3). **Rule: NOT WORTH BUILDING** (no observable feature's interval above 0). V3 is still to be analysed the same way.
+**Switching analysis (pre-set rule, ROBUSTNESS_PLAN ◆ adaptive policy, camera only):** `python3 -m orange_rl.switching_analysis` on V4's records (→ `env6-R88/analysis/switching_v4.txt`, `eval_v6_perception_touch/switching_analysis.json`). Best single policy nearest + slower 141.8; cross-validated gains of the observable first-look features: detected count −1.6 (−5.4 to +2.1), leaves +2.3 (−1.1 to +6.9), leaves per detected fruit −2.0 (−4.9 to +0.5); perfect hidden-share bound −2.5 (−6.3 to +0.3). **Rule: NOT WORTH BUILDING** (no observable feature's interval above 0). V3 analysed the same way: R100 (same answer).
 
 **Health:** start rejections 13, retries given up 3, deposit failures 1, retreats failed 17; census-deadlocked fruit 98; 81 alerts (45 census deadlocks).
 
@@ -499,7 +680,7 @@ Best vs best (tsp 203.2 vs quickest 206.6): −3.4 (−12.5 to +5.3). Health re-
 
 **Setting.** **S1** (fruit to fruit without the carry-down; drop-rule sensitivity, not for training) · 6-R88 · **[full knowledge]** · **[direct]** · order: nearest, quickest · pose choice: `lowlevel_v4d` (paired with V2) and `lowlevel_v4d_ft` (paired with the V2 re-run) · carry-down **OFF** vs ON · leaving: until done · 30 validation trees · τ 30 s. Only the carry-down differs within each pair.
 
-**Status: VALID** (sensitivity run; NOT FOR TRAINING). **Supersedes R94.**
+**Status: VALID** (sensitivity run; NOT FOR TRAINING). **Supersedes R94.** **Completed by R102 (2026-11-19):** the other six rules show no change either; reading 2's stuck-arm excess is not significant with all eight rules under one selector (6 vs 2 of 240, p 0.14).
 
 **Runs.** `rules_v6d_nocarrydown` = `run_hier_eval_only.py --direct --no-carry-down --arms nearest,quickest` (R90 selector; `chain_n3_r88.sh`, 2026-11-17 19:12 → 20:35, code e2ff225) and `rules_v6d_nocarrydown_llft` (same with `--low-level` the R98 fine-tuned selector; `chain_n5_r88.sh`, 2026-11-18 09:57 → 11:19, code f66bc0b). Both attempt 1, exit 0, 0 tracebacks; META `carry_down` False. Paired by tree with V2 (R91) and the V2 re-run (R98) respectively. Folders `eval_v6_direct[_llv4d_ft]_nocarrydown_armsnearest-quickest/`. Scripts `env6-R88/analysis/pair_runs.py` (→ `pair_s1_vs_v2.txt`, `pair_s1ft_vs_v2ft.txt`, `pair_s1ft_vs_s1.txt`).
 
