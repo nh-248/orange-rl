@@ -81,7 +81,7 @@ Every significant result and comparison, with its statistics, for the thesis wri
 - **D** = a design decision.
 - **R** = a ledger entry.
 
-A suffix **h** = with the heuristic pose rule; **p** = under partial knowledge (the camera); **d** = fruit to fruit (direct).
+A suffix **h** = with the heuristic pose rule; **p** = under partial knowledge (the camera), as in L1p and N9p, except **N2p**, where p = pose-level baselines (full knowledge); **d** = fruit to fruit (direct). In folder and model names, **pt** = camera with the touch contact rule.
 
 | code | stands for |
 |---|---|
