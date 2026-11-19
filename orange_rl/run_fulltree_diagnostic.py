@@ -69,6 +69,8 @@ Launch:
       python3 run_fulltree_diagnostic.py --baseline shortest        (legal pose with the shortest joint move)
       python3 run_fulltree_diagnostic.py --baseline fixed           (fixed pose preference, fitted on the
                                                                      random-pose run of the same condition)
+      python3 run_fulltree_diagnostic.py --baseline oracle          (N9 headroom bound, NOT deployable: plans every
+                                                                     legal pose, executes the cheapest; probes off the clock)
       ... --occlusion-lambda 1.0   any eval-only run with the lam1.0 fruit order instead of nearest-first
                                    (L1-RQ1o; '_lam1' in the result name). Heuristics: pose_rules.py
       python3 run_fulltree_diagnostic.py --eval-model ~/agri_ws/experiment_results/lowlevel_v3_lambda0.0_seed0_final.zip
@@ -810,13 +812,16 @@ def eval_only(kind, model_path):
     if kind == 'random':
         act, name = random_policy(), ('random_legal_pose' + ('_direct' if DIRECT else '') + ('_v4env' if a else '')
                                       + lam_tag + ('_test' if TEST_TREES else ''))
-    elif kind in ('shortest', 'fixed'):  # heuristic pose rules (pose_rules.py, L1-RQ1h)
+    elif kind in ('shortest', 'fixed', 'oracle'):  # heuristic pose rules (pose_rules.py, L1-RQ1h); oracle = N9 bound
         from orange_rl.pose_rules import make_pose_rule
         act, rule_info = make_pose_rule(kind, env, topology='direct' if DIRECT else 'basket')
         name = (f'{kind}_pose' + ('_direct' if DIRECT else '') + ('_v4env' if a else '')
                 + lam_tag + ('_test' if TEST_TREES else ''))
         if kind == 'fixed':
             print(f'[pose rule fixed] preference order {rule_info["order"]} (from {rule_info.get("source")})')
+        if kind == 'oracle':
+            print('[pose oracle] N9 headroom bound, NOT a deployable rule: every legal pose is planned (plan only) '
+                  'before each attempt, the cheapest is executed; the probes are not charged to the tree time')
     else:
         path = os.path.expanduser(model_path)
         from orange_rl import provenance   # R59: a pose selector of THIS env definition (its meta)
@@ -869,8 +874,8 @@ def main():
     os.makedirs(TB_DIR, exist_ok=True)
     if '--baseline' in sys.argv or '--eval-model' in sys.argv:
         kind = _arg('--baseline', None)
-        if kind not in (None, 'random', 'shortest', 'fixed'):
-            sys.exit('--baseline supports: random, shortest, fixed (pose_rules.py)')
+        if kind not in (None, 'random', 'shortest', 'fixed', 'oracle'):
+            sys.exit('--baseline supports: random, shortest, fixed, oracle (pose_rules.py)')
         return eval_only(kind if kind else 'model', _arg('--eval-model', None))
     rclpy.init()
     results = [] if SMOKE else load_existing_rows()

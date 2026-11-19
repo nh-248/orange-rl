@@ -17,6 +17,19 @@ mask as the selector, so the comparison isolates the choice among legal poses.
             The order is fitted on the validation trees, which favours the rule (conservative
             for the learned selector); test-tree runs reuse the same order.
 
+  oracle    NOT a deployable rule (N9, user 2026-11-18: "add it to the queue"): the headroom
+            bound. At every decision it PLANS (MoveIt plan_only, the arm does not move) the
+            free-space stand-off move of EVERY legal pose from the current posture, with the same
+            planner settings and speed as the real approach, scores each as planning time +
+            planned trajectory time (the clock model of ClusterFullTreeEnv._primitive_dt), and
+            takes the cheapest. The probes run before env.step, so they are NOT charged to the
+            tree's time (tree time = sum of info["dt"]); the chosen pose is then executed as usual
+            (a fresh plan, so the executed time does not inherit the probe's luck). No probe
+            succeeds -> the shortest rule's choice (logged as a fallback). The straight-in
+            (Cartesian) second stage is not probed. Every decision is logged (legal poses, each
+            probe's cost, the oracle's and the shortest rule's choice) in info['decisions'], so the
+            other rules' choices can be scored against the best at the same decision.
+
 Skip (drop the fruit) is chosen by a rule only when no pose is legal; the learned selector may
 also drop voluntarily. PASSIVE for the environment: a rule only reads the state (the shortest
 rule asks MoveIt for IK solutions, which changes nothing), so no environment revision is needed.
@@ -31,6 +44,7 @@ import numpy as np
 
 POSE_RULES = ('learned', 'random', 'shortest', 'fixed')
 HEURISTIC_RULES = ('random', 'shortest', 'fixed')
+ORACLE_RULES = ('oracle',)          # eval-only bounds (run_fulltree_diagnostic.py --baseline), not --pose-rule
 
 
 def goal_distance(u, i):
@@ -49,6 +63,51 @@ def goal_distance(u, i):
     if hasattr(u, '_nearest_equivalent'):
         q = u._nearest_equivalent(q, q_now)
     return float(np.abs(q - q_now).sum())
+
+
+def plan_only_cost(u, i):
+    """(cost_s, plan_s, traj_s, ok) of pose i's free-space stand-off move, PLANNED from the
+    current posture and NOT executed (MoveIt plan_only), with the settings of
+    ClusterFullTreeEnv._move_to_joints at the approach speed. cost = plan_s + traj_s x
+    REAL_TRAJ_SCALE (the clock model); inf when IK finds no valid stand-off goal or the plan
+    fails. Changes nothing in the world."""
+    from moveit_msgs.action import MoveGroup
+    from moveit_msgs.msg import Constraints, JointConstraint
+    import time
+    pose = u._get_candidate_pose(i)
+    qx, qy, qz, qw = u._get_approach_orientation(pose)
+    stand = u._standoff_point(pose) if getattr(u, 'TWO_STAGE', False) else pose
+    sol = u._solve_ik_seeded(stand, qx, qy, qz, qw, timeout_sec=0.6, log_debug=False)
+    if sol is None or (hasattr(u, '_goal_config_valid') and not u._goal_config_valid(sol)):
+        return np.inf, 0.0, 0.0, False
+    vel = float(getattr(u, 'APPROACH_VEL', 1.0))
+    goal = MoveGroup.Goal()
+    goal.request.group_name = 'ur_manipulator'
+    goal.request.planner_id = u.PLANNER_ID
+    goal.request.num_planning_attempts = u.PLANNING_ATTEMPTS
+    goal.request.allowed_planning_time = u.PLANNING_TIME
+    goal.request.max_velocity_scaling_factor = vel
+    goal.request.max_acceleration_scaling_factor = vel
+    goal.planning_options.plan_only = True
+    cs = Constraints()
+    for name, q in zip(u.JOINT_NAMES, sol):
+        jc = JointConstraint()
+        jc.joint_name, jc.position = name, float(q)
+        jc.tolerance_above = jc.tolerance_below = 0.05
+        jc.weight = 1.0
+        cs.joint_constraints.append(jc)
+    goal.request.goal_constraints.append(cs)
+    t0 = time.time()
+    result, _ = u._move_group_result(goal)
+    if result is None or int(result.error_code.val) != 1:
+        return np.inf, (time.time() - t0), 0.0, False
+    plan_s = float(getattr(result, 'planning_time', 0.0) or (time.time() - t0))
+    traj_s = 0.0
+    pts = result.planned_trajectory.joint_trajectory.points
+    if pts:
+        tfs = pts[-1].time_from_start
+        traj_s = float(tfs.sec) + 1e-9 * float(tfs.nanosec)
+    return plan_s + traj_s * float(getattr(u, 'REAL_TRAJ_SCALE', 1.0)), plan_s, traj_s, True
 
 
 def preference_order(topology, results_root=None):
@@ -115,4 +174,27 @@ def make_pose_rule(name, env, topology=None, seed=12345, order=None):
             return int(min(poses, key=lambda p: rank.get(int(p), 99)))
         return act, (info or dict(order=list(order))) | dict(rule='fixed')
 
-    raise SystemExit(f'unknown pose rule {name!r}; choose from {", ".join(HEURISTIC_RULES)}')
+    if name == 'oracle':
+        decisions = []
+
+        def act(obs, mask):
+            m, poses = legal(mask)
+            if not len(poses):
+                return int(len(m) - 1)
+            costs = [plan_only_cost(u, int(i)) for i in poses]
+            c = np.array([x[0] for x in costs], dtype=float)
+            d = [goal_distance(u, int(i)) for i in poses]
+            short = int(poses[int(np.argmin(d))])
+            fallback = not np.isfinite(c).any()
+            choice = short if fallback else int(poses[int(np.argmin(c))])
+            decisions.append(dict(
+                target=None if getattr(u, 'target_idx', None) is None else int(u.target_idx),
+                legal=[int(i) for i in poses], cost_s=[None if not np.isfinite(x) else round(float(x), 3) for x in c],
+                plan_s=[round(float(x[1]), 3) for x in costs], traj_s=[round(float(x[2]), 3) for x in costs],
+                goal_dist=[None if not np.isfinite(x) else round(float(x), 3) for x in d],
+                oracle=choice, shortest=short, fallback=bool(fallback)))
+            return choice
+        return act, dict(rule='oracle', probe='plan_only stand-off move, cost = plan_s + traj_s',
+                         decisions=decisions)
+
+    raise SystemExit(f'unknown pose rule {name!r}; choose from {", ".join(HEURISTIC_RULES + ORACLE_RULES)}')
