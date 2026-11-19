@@ -131,6 +131,10 @@ Pose-level runs (`run_fulltree_diagnostic.py`) always use the **nearest-first** 
 | `rules_v6_poseshortest` | V1h | R101 | full | basket | 7 rules | shortest joint move | — | does the low level matter at the system level (basket) |
 | `rules_v6d_nocarrydown_llft6` | S1 escalation | R102 | full | direct | easiest, keystone, lam0.5, lam1.0, random, tsp | `lowlevel_v4d_ft` | **off** | S1 for the other six rules (with `rules_v6d_nocarrydown_llft`: all eight) |
 | `ll_oracle`, `ll_oracle_d` | N9 | R103 | full | basket / direct | nearest | pose oracle | direct: on | headroom of pose choice over the shortest-move rule |
+| `demos_v9`, `demos_v9d` | V5 | (running, chain_n8) | full | basket / direct | nearest (demonstrator), leave never | `lowlevel_v4` / `lowlevel_v4d_ft` | direct: on | 150 training trees of nearest-first demonstrations for imitation |
+| `smoke_hl_r88`, `smoke_hld_r88` | V6 smoke | (queued) | full | basket / direct | learned sequencer (60 decisions) | as V5 | direct: on | the sequencer trainer runs end to end in 6-R88 |
+| `train_v9if_s0` (+ `_ext`), `train_v9ifd_s0` (+ `_ext`) | V6 | (queued) | full | basket / direct | **learned sequencer** (imitation + free fine-tune, 5,000 decisions; 10,000 if the R55 extend rule says so) | as V5 | direct: on | trains the learned order (average reward, LEAVE action, forecast input) |
+| `eval_v9if_s0`, `eval_v9ifd_s0` | V7 | (queued) | full | basket / direct | learned (best, mid snapshot, end) vs every rule | as V5 | direct: on | **main comparison: learned order vs the rules** |
 
 **6-R61 (previous revision; still the evidence where not re-measured).** No carry-down, no drop rule, no catch net.
 
