@@ -145,10 +145,10 @@ Pose-level runs (`run_fulltree_diagnostic.py`) always use the **nearest-first** 
 | `rules_v6_poseshortest` | V1h | R101 | full | basket | 7 rules | shortest joint move | — | does the low level matter at the system level (basket) |
 | `rules_v6d_nocarrydown_llft6` | S1 escalation | R102 | full | direct | easiest, keystone, lam0.5, lam1.0, random, tsp | `lowlevel_v4d_ft` | **off** | S1 for the other six rules (with `rules_v6d_nocarrydown_llft`: all eight) |
 | `ll_oracle`, `ll_oracle_d` | N9 **[oracle]** | R103 | full | basket / direct | nearest | pose oracle | direct: on | headroom of pose choice over the shortest-move rule |
-| `demos_v9`, `demos_v9d` | V5 | (running, chain_n8) | full | basket / direct | nearest (demonstrator), leave never | `lowlevel_v4` / `lowlevel_v4d_ft` | direct: on | 150 training trees of nearest-first demonstrations for imitation |
-| `smoke_hl_r88`, `smoke_hld_r88` | V6 smoke | (queued) | full | basket / direct | learned sequencer (60 decisions) | as V5 | direct: on | the sequencer trainer runs end to end in 6-R88 |
-| `train_v9if_s0` (+ `_ext`), `train_v9ifd_s0` (+ `_ext`) | V6 | (queued) | full | basket / direct | **learned sequencer** (imitation + free fine-tune, 5,000 decisions; 10,000 if the R55 extend rule says so) | as V5 | direct: on | trains the learned order (average reward, LEAVE action, forecast input) |
-| `eval_v9if_s0`, `eval_v9ifd_s0` | V7 | (queued) | full | basket / direct | learned (best, mid snapshot, end) vs every rule | as V5 | direct: on | **main comparison: learned order vs the rules** |
+| `demos_v9`, `demos_v9d` | V5 | R105 | full | basket / direct | nearest (demonstrator), leave never | `lowlevel_v4` / `lowlevel_v4d_ft` | direct: on | 150 training trees of nearest-first demonstrations for imitation |
+| `smoke_hl_r88`, `smoke_hld_r88` | V6 smoke | R105 | full | basket / direct | learned sequencer (60 decisions) | as V5 | direct: on | the sequencer trainer runs end to end in 6-R88 |
+| `train_v9if_s0` (no `_ext`: extend rule STOP), `train_v9ifd_s0` | V6 | R106 (basket); fruit to fruit running | full | basket / direct | **learned sequencer** (imitation + free fine-tune, 5,000 decisions; 10,000 if the R55 extend rule says so) | as V5 | direct: on | trains the learned order (average reward, LEAVE action, forecast input) |
+| `eval_v9if_s0`, `eval_v9ifd_s0` | V7 | R106 (basket); fruit to fruit queued | full | basket / direct | learned (best, mid snapshot, end) vs every rule | as V5 | direct: on | **main comparison: learned order vs the rules** |
 
 **6-R61 (previous revision; still the evidence where not re-measured).** No carry-down, no drop rule, no catch net.
 
@@ -185,6 +185,8 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | measured | environment | use for the thesis | notes |
 |---|---|---|---|---|
+| R106 | 2026-11-21 | env-v6 (6-R88), **[basket] [full knowledge] V6 + V7 basket: the learned sequencer `hier_v9if` (seed 0) vs every rule** (simulator, 3 saved models × 30 validation trees; the rules' records reused from R91) | VALID (validation, one seed); **NO GAIN by the plan's gain criterion** | selected model 168.7 fruit/h: − nearest-first +2.2 (−3.6 to +7.7), − lam1.0 (best rule) −1.3 (−7.0 to +4.2); mid snapshot 167.3, end 165.5, all n.s.; extend rule STOP (P(rising) 0.46); the learner leaves 3/30 trees early: 152 vs 157 picks in 78 vs 83 s per tree; `eval_v6/` |
+| R105 | 2026-11-19 | env-v6 (6-R88), **[basket] + [direct] [full knowledge] V5 demonstrations + sequencer smokes** (simulator, 2 × 150 training trees; 2 × 60-decision smokes) | VALID (method: inputs to V6) | demos: 852 basket / 841 fruit-to-fruit nearest-first decisions; imitation pretraining agreement with nearest-first 0.57 → 0.99 (basket), 0.38 → 0.99 (fruit to fruit); all attempt 1, 0 tracebacks |
 | R103 | 2026-11-19 | env-v6 (6-R88), **[oracle] [basket] + [direct] [full knowledge] N9 pose oracle** (simulator, pose level, 2 × 30 validation trees; eval-only bound) | VALID (validation); pre-set rule INCONCLUSIVE in both cycles; **user: closed under full knowledge, open under the camera (N9p)** | H = oracle − shortest: basket +3.4 (−6.6 to +13.4), fruit to fruit −0.1 (−4.9 to +5.1); per decision shortest = oracle's pose in 68% / 77% of contested decisions, extra stand-off time mean 0.23 / 0.20 s (median 0); fallback 20% / 15%; headroom ≈ 1–1.5 fruit/h (inference); code a1bfa23; `results_lowlevel_baselines.*` rows `oracle_pose[_direct]_v4env`, `analysis/n9_pose_oracle.txt` |
 | R102 | 2026-11-19 | env-v6 (6-R88), **[direct] [full knowledge] S1 complete: all eight rules without the carry-down** (simulator, 6 more rules × 30 trees; not for training) | VALID (sensitivity); completes R96, qualifies its stuck-arm reading | every rule within −5.3 to +5.4 (n.s.); best vs best +2.3 (−8.1 to +12.5); ranking moves within noise; cycle lead +35.6 without vs +33.2 with; stuck-arm runs 6/240 vs 2/240 (p 0.14, n.s.); 77% vs 25% of in-place releases above 30 cm; **S1 closed, keep the carry-down**; `eval_v6_direct_llv4d_ft_nocarrydown_armseasiest-keystone-lam0.5-lam1.0-random-tsp/` |
 | R101 | 2026-11-19 | env-v6 (6-R88), **[basket] [full knowledge] V1h: basket rules with the shortest-joint-move pose rule** (simulator, 7 rules × 30 trees) | VALID (validation) | best vs best +3.2 (−0.9 to +7.3) (R77: +1.7); six-rule mean +5.8 (+1.6 to +9.2, descriptive), −0.76 s per pick; lam0.5 +7.4, easiest +11.8 significant; start rejections 527 vs 136, stuck-arm runs 6 vs 2 of 210; cycle lead +30.0 vs the shortest basket; `eval_v6_poseshortest/` |
@@ -320,6 +322,8 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | Result | Status |
 |---|---|---|
+| R106 | **[basket] [full knowledge] V7 basket, the main comparison: the learned sequencer ties the rules. Selected model 168.7 fruit/h, − nearest-first +2.2 (−3.6 to +7.7), − the best rule lam1.0 −1.3 (−7.0 to +4.2); mid snapshot and end model also n.s.** Training curve flat (156.5–163.7 per 500 decisions), extend rule STOP. The learner picks fewer fruit but leaves trees sooner (it uses LEAVE on 3/30 trees), so its edge over nearest shrinks as travel time grows (+6.9 at τ 0, −0.9 at τ 180, all n.s.). One seed; seed 1 queued. | VALID (validation, seed 0) |
+| R105 | **[basket] + [direct] [full knowledge] V5 demonstrations (852 / 841 nearest-first decisions on 150 training trees) and both sequencer smokes ran clean;** imitation pretraining reaches 0.99 agreement with nearest-first in both cycles. | VALID (method) |
 | R103 | **[oracle] [basket] + [direct] [full knowledge] N9 pose oracle (plans every legal pose, executes the cheapest stand-off move; a bound): H = oracle − shortest joint move +3.4 (−6.6 to +13.4) basket and −0.1 (−4.9 to +5.1) fruit to fruit, INCONCLUSIVE by the pre-set rule (closed needs the CI below +5).** Per decision the shortest rule already picks the cheapest stand-off pose in 68% / 77% of contested decisions and loses a mean 0.2 s (median 0) when it does not; a random pose loses ≈ 0.9 s. Headroom ≈ 1–1.5 fruit/h (inference). **User 2026-11-19: closed under full knowledge; open under the camera (N9p)** | VALID |
 | R102 | **[direct] [full knowledge] S1 complete: without the 30 cm carry-down no fruit-to-fruit rule changes measurably (−5.3 to +5.4, all n.s.; best vs best +2.3, −8.1 to +12.5), and the cycle lead holds (+35.6 without vs +33.2 with).** The ranking moves only within noise. Stuck-arm tree runs 6 vs 2 of 240 (p 0.14): R96's significant excess does not hold with all eight rules under one selector. Without it 77% of in-place releases drop from above 30 cm (25% with). S1 closed: keep the carry-down | VALID |
 | R101 | **[basket] [full knowledge] V1h: with the shortest-joint-move pose rule the basket system is no worse than with the learned selector, best vs best +3.2 (−0.9 to +7.3), and probably slightly faster** (six-rule mean +5.8, +1.6 to +9.2, descriptive; −0.76 s per pick; lam0.5 +7.4 and easiest +11.8 significant), at the cost of more start rejections (527 vs 136) and possibly more stuck-arm trees (6 vs 2 of 210, n.s.). The learned basket pose selector does not beat the heuristic at the system level. Cycle lead with the shortest basket +30.0 (+19.3 to +40.0). Basket low level for the high-level training decided after N5 (camera pose tests; user 2026-11-19) | VALID |
@@ -461,6 +465,55 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 **Every entry in this part is measured in the current environment:** env-v6 at revision 6-R88 = 6-R61 + the catch net (R79) + the release rule and the stepped net with its low apron (R85) + the state-validity check that sees the attached gripper (R88), with the camera side completed at 6-R79 (R81). Results folder `~/agri_ws/experiment_results/env6-R88/`, code tag `env6-R88`. These are the numbers to quote, each with its cycle and knowledge tag. Newest first.
 
+
+## R106. [basket] [full knowledge] V6 + V7 basket: the learned sequencer ties every rule; best saved model − nearest-first +2.2 (−3.6 to +7.7), − lam1.0 −1.3 (−7.0 to +4.2) (2026-11-21)
+
+**Setting.** **V6** (training the learned sequencer, the HIGH level: which fruit next and when to leave) and **V7** (the main comparison: learned sequencer vs every order rule) · 6-R88 · **[full knowledge]** · **[basket]** (after every pick the arm carries the fruit to the basket) · order: **learned** (`hier_v9if`, seed 0: imitation of nearest-first, then free fine-tuning, average reward with ρ 170.2, cap 399 s, 5,000 decisions) vs the seven rules (nearest, quickest, easiest, lam0.5, lam1.0, keystone, random) · pose choice: the learned basket pose selector `lowlevel_v4` (frozen; it also supplies the sequencer's per-fruit forecast, R53) · carry-down: not applicable (basket) · leaving: the learner's own LEAVE action ("as run"); rules **until done** (headline) and the other leaving rules · trees: the 30 validation trees 9000–9029, paired by tree · metric fruit/h at τ 30 s, paired percentile bootstrap, 20,000 resamples.
+
+**Status: VALID** (validation, ONE seed). **Reading: NO GAIN** by the plan's standing gain criterion (learned − nearest-first ≥ +4 with the 95% interval above 0; E1 / E4): no saved model is above any rule except easiest and keystone (the two weakest).
+
+**Runs** (`env6-R88/supervise/chain_n8_r88.sh`, launched 2026-11-19 15:05 on the user's "yes"): `train_v9if_s0` 2026-11-19 22:49 → 11-20 20:43 (one GazeboLinkLost at 23:29, the supervisor restarted the simulator and resumed from the checkpoint; attempt 2 exit 0); extend rule (R55, `extend_check.py`): last 1,000 decisions 160.7 vs previous 1,000 161.0 fruit/h, P(rising) 0.46 < 0.8 → **STOP at 5,000**. `eval_v9if_s0` = `run_hier_eval_only.py --models hier_v9if --seeds 0 --snapshots --snapshot-steps 2500`, 11-20 20:45 → 22:55, attempt 1, exit 0. The rules' records were reused from the N2 rules run in the same folder (`eval_v6/`, R91 / R92: same revision, trees, low level; nearest 166.6 as there); layouts checked identical (reachable fruit per tree). Analysis `env6-R88/analysis/v7_basket.py` / `.txt`.
+
+**Models.** learned0 = the save-best model (rolling TRAINING-episode reward, `SaveBestModel`; not chosen on the validation trees), s0@2500 = the mid snapshot, final0 = the end of training. Imitation pretraining: agreement with nearest-first 0.57 → 0.99 (852 demonstrations, R105). Training curve per 500 decisions 159.0, 157.7, 156.8, 161.1, 157.9, 156.5, 163.7, 158.6, 159.3, 161.8 fruit/h: flat.
+
+| arm | fruit/h (τ 30 s) | picks (30 trees) | time/tree | s/pick |
+|---|---|---|---|---|
+| **learned0 (selected)** | **168.7** | 152 | 78.1 s | 15.42 |
+| s0@2500 | 167.3 | 147 | 75.4 s | 15.39 |
+| final0 | 165.5 | 151 | 79.5 s | 15.80 |
+| lam1.0 (best rule) | 170.0 | 158 | 81.5 s | 15.48 |
+| quickest | 166.8 | 157 | 82.9 s | 15.84 |
+| nearest | 166.6 | 157 | 83.1 s | 15.88 |
+| random | 166.2 | 159 | 84.8 s | 16.00 |
+| lam0.5 | 165.8 | 151 | 79.3 s | 15.75 |
+| keystone | 162.8 | 157 | 85.7 s | 16.38 |
+| easiest | 159.6 | 148 | 81.3 s | 16.48 |
+
+Paired differences at τ 30 s (95% CI, P(>0)):
+
+| | − nearest | − lam1.0 | − quickest | − random | − easiest | − keystone |
+|---|---|---|---|---|---|---|
+| learned0 | +2.2 (−3.6 to +7.7), 0.76 | −1.3 (−7.0 to +4.2), 0.31 | +1.9 (−2.5 to +6.4) | +2.5 (−3.7 to +8.0) | **+9.2 (+0.2 to +19.3)** | **+5.9 (+0.3 to +11.4)** |
+| s0@2500 | +0.8 (−4.3 to +5.5) | −2.7 (−7.8 to +2.1) | +0.5 | +1.1 | +7.8 (−0.3 to +16.6) | +4.6 (−0.4 to +9.8) |
+| final0 | −1.1 (−6.8 to +4.2) | −4.6 (−10.7 to +1.2), 0.06 | −1.4 | −0.7 | +5.9 (−3.4 to +16.1) | +2.7 (−3.6 to +9.0) |
+
+τ sweep, learned0 − nearest / − lam1.0: τ 0 +6.9 (−2.4 to +15.8) / +0.9; τ 15 +3.9 / −0.6; τ 30 +2.2 / −1.3; τ 60 +0.4 / −1.9; τ 120 −0.7 / −2.0; τ 180 −0.9 (−4.2 to +1.8) / −1.8. Never significant.
+
+**What the learner does differently (descriptive).** It clears less of each tree (per reachable 79.0% vs nearest 81.5%, lam1.0 83.2%; 152 vs 157 picks) but spends less time per tree (78 vs 83 s), so its time per pick is about the best rule's (15.42 vs 15.48 s). It uses LEAVE on 3 of 30 trees (snapshot 6, end 4); every rule here stays until done. Leaving early pays when travel is cheap and costs when it is dear, hence the sign change along τ (inference). Per tree vs nearest: 16 better, 14 worse.
+
+**Health.** 0 stuck-arm trees for the three learned models (escape_failed, start retries given up or deposits failed ≥ 3; easiest has 2 in the reused rules records). Census deadlocks on trees 9001, 9004, 9018, 9028 occur for every model (tree geometry, not the policy). Tree 9012: 50–80% failed options for the learned models.
+
+**Caveats.** One seed (seed 1 of V6 + V7 is queued, Q2 / E6). Three saved models were evaluated and the best of them is quoted (mild optimism; none passes anyway). Rules records reused from a run two days earlier on the same installed code (no source change in between, chain guard: orange_rl/ committed, src == install).
+
+**Meaning for the thesis (inference).** Under full knowledge, in the basket cycle, the learned sequencer matches the best rules at this budget of experience (5,000 decisions, imitation start) and does not exceed them; the "learned ≈ rules" finding holds in 6-R88 (as in env-v5, R38 / R39). Fruit to fruit (V6 / V7 direct) is training now.
+
+## R105. [basket] + [direct] [full knowledge] V5 demonstrations and the sequencer smokes in 6-R88 ran clean (2026-11-19)
+
+**Setting.** **V5** (nearest-first demonstrations for the sequencer's imitation start) and the **V6 smokes** (60-decision end-to-end runs of the sequencer trainer) · 6-R88 · **[full knowledge]** · **[basket]** and **[direct]** (fruit to fruit) · order: nearest-first as demonstrator, leaving never (R92 / R98 settings) · pose choice: `lowlevel_v4` (basket), `lowlevel_v4d_ft` (fruit to fruit, passed with `--low-level`) · carry-down: on (fruit to fruit) · trees: 150 training trees (demo seeds, never the validation 9000–9029 or test 9100–9189 trees).
+
+**Status: VALID** (method: inputs to V6; no comparison is read from it).
+
+**Runs** (`chain_n8_r88.sh`): `demos_v9` 2026-11-19 15:07 → 18:46: **852 decisions** → `demos_nearest_v9.npz`; `demos_v9d` 18:48 → 22:15: **841 decisions** → `demos_nearest_v9d.npz`; `smoke_hl_r88` 22:17 → 22:31 and `smoke_hld_r88` 22:33 → 22:47 (`--imitation --free-finetune --smoke`, isolated names `hier_smoke*`): pretraining agreement with nearest-first 0.57 → 0.99 (basket), 0.38 → 0.99 (fruit to fruit), trained in 12–13 min. All attempt 1, exit 0, 0 tracebacks.
 
 ## R103. [oracle] [basket] + [direct] [full knowledge] N9 pose oracle: inconclusive by the pre-set rule in both cycles, but the shortest-move rule already picks the cheapest stand-off pose in 7 of 10 contested decisions and loses about 0.2 s when it does not (2026-11-19)
 
