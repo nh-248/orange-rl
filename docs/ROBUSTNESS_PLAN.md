@@ -89,7 +89,8 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
 ~~(b) BACKED if wood or another fruit's surface lies behind the fruit closer than the push depth~~ **CORRECTED 2026-11-23 before any result was read (agri-ws-e1: a free-hanging neighbour is not rigid backing; user informed) → (b′), a one-level chain using the same test twice, no new number:**
 - Fruit A is pushed by depth d, along the push direction.
 - If WOOD (true wood, including the wood N11 hides from the planner) is within gap g < d behind A, A is BACKED.
-- If another FRUIT B (true position) is within gap g1 < d behind A, B moves d − g1 the same way. A is BACKED only if wood is within d − g1 behind B. Otherwise A follows the free-hanging stem rule unchanged.
+- If another FRUIT B (true position) is within gap g1 < d behind A, B moves d − g1 along the A→B centre line, since two spheres push each other through their contact point. A is BACKED only if wood is within d − g1 behind B along that line. Otherwise A follows the free-hanging stem rule unchanged.
+- Clarified 2026-11-23 (agri-ws-e1): B's direction is the centre line, not A's push direction, which would over-count glancing hits.
 - Fruit behind B are not followed (one level only).
 - No extra margin.
 - Fallback, if the chain proves awkward in code: wood-only backing (another fruit never counts; slightly under-counts firm contacts).
