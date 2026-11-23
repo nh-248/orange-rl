@@ -1,4 +1,4 @@
-# Study summary: hierarchical RL for UR5e citrus harvesting (state on 2026-11-22)
+# Study summary: hierarchical RL for UR5e citrus harvesting (state on 2026-11-23)
 
 Handover summary for a new chat. Sources of truth: `docs/RESULTS_LEDGER.md` (every result, glossary G1–G4 at the top), `docs/THESIS_RESULTS.md` (quotable results), `docs/ROBUSTNESS_PLAN.md` (run queue, agreed trials, pre-set rules). All live in `~/agri_ws/src/orange_rl/`.
 
@@ -126,9 +126,13 @@ Handover summary for a new chat. Sources of truth: `docs/RESULTS_LEDGER.md` (eve
   - **No gain.** The training curve is flat and the extend rule said STOP.
   - It leaves 3/30 trees early, picking fewer fruit in shorter trees. Its edge over nearest falls with τ (+6.9 at τ 0, −0.9 at τ 180, never significant).
   - One seed; seed 1 is queued.
-- **V7 fruit to fruit:**
-  - The extend rule FIRED (P 0.81: 182.5 vs 178.2 fruit/h, noisy), so training runs to 10,000 decisions.
-  - The evaluation (includes tsp) is due on the evening of 22 Nov. **Not yet analysed; log it as R107.**
+- **V7 fruit to fruit, the MAIN comparison** [R107]:
+  - The extend rule fired at 5,000 (P 0.81), so training ran to 10,000 decisions; the extension's curve is flat.
+  - **No gain.** The end model (10,000) scores 200.8: vs nearest −1.4 (−10.0 to +6.6), vs tsp −2.5 (−10.7 to +5.1).
+  - The save-best model (chosen by training reward, the evaluator's designated "learned" arm) is significantly WORSE: 183.7, vs nearest −18.4 (−42.0 to −0.3), vs tsp −19.5 (−38.9 to −4.2). A few trees drive this, where it keeps attempting fruit that fail to plan.
+  - Every learned model beats random only.
+  - With learned sequencers, fruit to fruit still beats basket: +35.3 (+25.9 to +45.6), end vs end.
+  - **Open:** which saved model is quoted as "the learned sequencer" must be fixed before seed 1.
 
 ### Camera
 - **V4 basket rules:** nearest 140.8, lam0.5 141.3; quickest, lam1.0 and keystone are worse than nearest [R97].
@@ -194,7 +198,7 @@ Reward and learner stay unchanged; the full-knowledge selectors are untouched [R
 
 ## 6. Run queue (next first)
 
-1. **chain_n8_r88** (running, pid 1063844): `train_v9ifd_s0_ext` → `eval_v9ifd_s0` (V7 fruit to fruit), ending about 19:30–20:00 on 22 Nov. Then analyse as R107 (learned vs every rule including tsp; Setting line, register, thesis-results row).
+1. **chain_n8_r88: DONE** (2026-11-22 19:11; R105–R107).
 2. **Decision pending:** apply the waiting patches in the agreed order (ROBUSTNESS_PLAN "PATCH APPLY ORDER"), each followed by its offline checks and a commit, then one rebuild:
    1. joint-travel input (it also fixes three stale offline checks: budgets 106/73, the oracle tuple); put its hash into R104;
    2. E11 flag + V6b;
@@ -234,7 +238,7 @@ Reward and learner stay unchanged; the full-knowledge selectors are untouched [R
 - tags [basket] / [direct], [full knowledge] / [camera], and **[oracle]** for oracle runs;
 - a row in the G4 run register.
 
-Next free ID: **R107**.
+Next free ID: **R108**.
 
 **Plan.** Document every agreed trial in `ROBUSTNESS_PLAN.md` the same turn.
 
