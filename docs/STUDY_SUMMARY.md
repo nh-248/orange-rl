@@ -132,7 +132,7 @@ Handover summary for a new chat. Sources of truth: `docs/RESULTS_LEDGER.md` (eve
   - The save-best model (chosen by training reward, the evaluator's designated "learned" arm) is significantly WORSE: 183.7, vs nearest −18.4 (−42.0 to −0.3), vs tsp −19.5 (−38.9 to −4.2). A few trees drive this, where it keeps attempting fruit that fail to plan.
   - Every learned model beats random only.
   - With learned sequencers, fruit to fruit still beats basket: +35.3 (+25.9 to +45.6), end vs end.
-  - **Open:** which saved model is quoted as "the learned sequencer" must be fixed before seed 1.
+  - **Decided 2026-11-23:** "the learned sequencer" = the end-of-training model of each seed (mean over seeds); save-best and mid reported beside it.
 
 ### Camera
 - **V4 basket rules:** nearest 140.8, lam0.5 141.3; quickest, lam1.0 and keystone are worse than nearest [R97].
