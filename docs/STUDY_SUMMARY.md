@@ -207,7 +207,7 @@ Reward and learner stay unchanged; the full-knowledge selectors are untouched [R
    5. N8.
 
    Patches other than #1 are still to be written.
-3. **Decision pending:** the second full-knowledge chain: seed 1 of V6 + V7 (both cycles), E11 (no forecast, the ablation), V6b (Dinkelbach step 2: ρ set to the learner's own rate, fine-tune once).
+3. **Seed 1 of V6 + V7** (both cycles): RUNNING (chain_n9, from 2026-11-23). Then, still in 6-R88: nearest-first replicate runs (noise floor) and, if the details are confirmed, selection-tree scoring of the snapshots (seeds 9200–9229). E11 / V6b: dropped under full knowledge, kept as camera-sequencer ablations (ROBUSTNESS_PLAN "DECISIONS 2026-11-23").
 4. **Camera block** (new revision after N11 + N12, 60 trees):
    1. V3/V4 re-run;
    2. the shortest and random pose rules under the camera, then **N9p** (gate);
