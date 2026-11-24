@@ -44,6 +44,17 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
 - **Item 2, camera sequencer gate: pass mark CONFIRMED** (user: "yes"). Train the camera sequencer if the observed rules ceiling (R108 method, camera rows, 60 trees) is ABOVE the null's 95th percentile; skip or shorten it if BELOW the null's median; in between, the user decides. Noise source: the CAMERA nearest-first replicate (a true replicate, unlike R108's V1 / V1h).
 - **Q21d cannot run now** (user: "i cant do 3 now as i have an artificial tree not a real one, use rough estimates instead"). Q21d is UNPINNED: it stays queued for when real fruit is available and no longer blocks N12 or the camera block. N12 uses estimates (N12 row).
 
+**PERMISSIONS 2026-11-24 (user: "yes to both"):**
+1. When chain_n9 ends: apply `ll_travel_input.patch` (#1) and `selection_trees.patch` (#1b), rebuild, then launch the nearest-first replicates and the selection-tree scoring, without waiting for the user. **Automated:** `env6-R88/supervise/post_n9_r88.sh`, launched 2026-11-24 16:28 (pid 1694833). It waits for chain_n9's own "chain done (seed 1" line, and exits doing nothing on a chain STOP.
+   - Checks: both patch checksums; dry runs; apply; colcon build; src == install; the FULL offline suite (every check_*.py + check_supervise.sh). Any failure: both patches are reversed and rebuilt, then STOP. Pass: one commit.
+   - Runs:
+     - `rep_nearest_v6` (`--arms nearest`, own folder `eval_v6_armsnearest`);
+     - `rep_nearest_v6d` (`--direct --low-level <ft> --arms nearest`);
+     - `sel_v9if` (`--selection-trees --arms nearest,learned --models hier_v9if --seeds 0,1 --snapshots --snapshot-steps 1000,…,5000`);
+     - `sel_v9ifd` (the same for fruit to fruit, 1000,…,10000).
+   - A first launch at 16:28 matched "chain done" inside a git commit message quoted in the chain log. It was stopped by hand within a minute, with nothing applied (checked: git status clean, chain alive). The patterns are now anchored to the chain's own log lines.
+2. **Relaunch permission for chain_n9:** if it stops on an INFRASTRUCTURE failure (Gazebo / MoveIt crash, DDS stall, GazeboLinkLost, lost link; no sign of a code or settings problem) after supervise.sh's restarts are exhausted, relaunch the remaining steps once with the same commands, flags and guards (finished steps skipped), and log it. A relaunch also needs a new post_n9 waiter pointing at the new chain log.
+
 **Resulting full-knowledge tail (6-R88, before the bump):** chain_n9 (seed 1) → evaluator tree-base patch → nearest-first replicates (2 cycles × 30 trees) → selection-tree scoring of seed 0 + seed 1 snapshots (if the details are confirmed) → then patches + N11 + N12 bump → camera block.
 
 **ORDER REVISED 2026-11-23 (user: "yes on 1"):** seed 1 of V6 + V7 first (running), then the camera block, then E11 / V6b. The 2026-11-19 paragraph below is kept as the record.
