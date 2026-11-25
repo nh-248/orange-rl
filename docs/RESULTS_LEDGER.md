@@ -153,7 +153,7 @@ Pose-level runs (`run_fulltree_diagnostic.py`) always use the **nearest-first** 
 | `smoke_hl_r88`, `smoke_hld_r88` | V6 smoke | R105 | full | basket / direct | learned sequencer (60 decisions) | as V5 | direct: on | the sequencer trainer runs end to end in 6-R88 |
 | `train_v9if_s0` (no `_ext`: extend rule STOP), `train_v9ifd_s0` + `train_v9ifd_s0_ext` (extend rule EXTEND: P(rising) 0.81 ≥ 0.8, last 1,000 decisions 182.5 vs previous 178.2 fruit/h) | V6 | R106 (basket); R107 (fruit to fruit) | full | basket / direct | **learned sequencer** (imitation + free fine-tune, 5,000 decisions; 10,000 if the R55 extend rule says so) | as V5 | direct: on | trains the learned order (average reward, LEAVE action, forecast input) |
 | `eval_v9if_s0`, `eval_v9ifd_s0` | V7 | R106 (basket), R107 (fruit to fruit) | full | basket / direct | learned (best, mid snapshot, end) vs every rule | as V5 | direct: on | **main comparison: learned order vs the rules** |
-| `train_v9if_s1` (+ `_ext` if the extend rule says so), `train_v9ifd_s1` (+ `_ext`), `eval_v9if_s1`, `eval_v9ifd_s1` | V6 + V7, seed 1 (Q2 / E6) | R112 (basket: extend STOP, P 0.42); fruit to fruit running (chain_n9) | full | basket / direct | **learned sequencer** seed 1 (as seed 0) vs every rule | as V5 | direct: on | does the seed-0 result (R106 / R107) repeat |
+| `train_v9if_s1` (+ `_ext` if the extend rule says so), `train_v9ifd_s1` (+ `_ext`), `eval_v9if_s1`, `eval_v9ifd_s1` | V6 + V7, seed 1 (Q2 / E6) | R112 (basket: extend STOP, P 0.42), R113 (fruit to fruit: extend STOP, P 0.08) | full | basket / direct | **learned sequencer** seed 1 (as seed 0) vs every rule | as V5 | direct: on | does the seed-0 result (R106 / R107) repeat |
 | `rep_nearest_v6`, `rep_nearest_v6d` | nearest-first replicates (noise floor; DECISIONS 2026-11-23 item 3) | (queued, post_n9) | full | basket / direct | nearest, unchanged, same trees | as V1 / V2 re-run | direct: on | a true run-to-run noise floor for R108 and every tie |
 | `sel_v9if`, `sel_v9ifd` | selection-tree scoring (R111) | (queued, post_n9) | full | basket / direct | learned snapshots every 1,000 decisions, seeds 0 + 1, + nearest, on trees 9200–9229 | as V5 | direct: on | chooses the HEADLINE learned model |
 
@@ -192,6 +192,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | measured | environment | use for the thesis | notes |
 |---|---|---|---|---|
+| R113 | 2026-11-25 | env-v6 (6-R88), **[direct] [full knowledge] V6 + V7 fruit to fruit, seed 1, and the mean over seeds 0 + 1** (simulator, 3 saved models × 30 validation trees; rules' records reused) | VALID (validation, 2 seeds); **NO GAIN; the seed-1 end model is WORSE than nearest-first and tsp**; headline pending the selection-tree scoring (R111), END model quoted meanwhile | seed-1 end 192.9: − nearest **−9.3 (−17.4 to −1.3)**, − tsp **−10.3 (−16.8 to −3.7)**; save-best 197.2 and mid 197.6 n.s. vs nearest; extend rule STOP (P 0.08); **two-seed mean of the end models 196.8: − nearest −5.3 (−12.2 to +1.1), − tsp −6.4 (−11.8 to −0.7)** |
 | R112 | 2026-11-24 | env-v6 (6-R88), **[basket] [full knowledge] V6 + V7 basket, seed 1, and the mean over seeds 0 + 1** (simulator, 3 saved models × 30 validation trees; rules' records reused) | VALID (validation, 2 seeds); **NO GAIN, seed 0's result repeats** (E6 rule met); headline pending the selection-tree scoring (R111), END model quoted meanwhile | seed-1 end model 169.5: − nearest +3.0 (−2.5 to +8.1), − lam1.0 −0.5 (−6.9 to +5.8); extend rule STOP (P 0.42); **mean of the end models over seeds 0 + 1: 167.5, − nearest +1.0 (−4.1 to +5.6), − lam1.0 −2.5 (−8.4 to +3.0)**; save-best mean − nearest +2.6 (−2.9 to +7.9) |
 | R111 | 2026-11-23 | env-v6 (6-R88), **[basket] + [direct] [full knowledge] + [camera] decisions: headline model = selection-tree winner; camera sequencer gate pass mark; N12 thresholds from estimates** (no measurement) | DECISION (in force) | selection trees 9200–9229, snapshots every 1,000, best fruit/h wins (replaces the end-model rule); gate: train if ceiling > null 95th percentile, skip/shorten if < null median; N12 backed (wood behind, or a neighbour pushed into wood; one level) = always firm, PROVISIONAL (Q21d needs real fruit) |
 | R110 | 2026-11-23 | env-v6 (6-R88), **[basket] + [direct] [full knowledge] sequencer choices keep changing through training** (offline, every seed-0 snapshot on the fixed V5 demonstration states; found by agri-ws-e1) | VALID (diagnostic) | agreement with nearest-first 0.99 → ≈ 0.6 by decision 2,000, then flat (basket 0.49–0.58, fruit to fruit 0.54–0.64 to 10,000); 16–28% of choices change between consecutive snapshots (every 250 decisions) and the rate never falls; save-best differs from the end model on 25% / 31% of states; fruit/h meanwhile flat: the learner leaves nearest-first but never settles, flipping between options of about equal worth (inference) |
@@ -335,6 +336,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | Result | Status |
 |---|---|---|
+| R113 | **[direct] [full knowledge] Seed 1 in fruit to fruit: no learned model beats any rule except random, and the end model is worse than nearest-first, −9.3 (−17.4 to −1.3), and tsp, −10.3 (−16.8 to −3.7). End models averaged over two seeds: 196.8 fruit/h, − nearest −5.3 (−12.2 to +1.1), − tsp −6.4 (−11.8 to −0.7).** Seed 1's save-best and mid models tie the rules. Training curve noisy, no rise (extend rule STOP, P 0.08). Headline model pending the selection-tree scoring (R111). | VALID (validation, 2 seeds) |
 | R112 | **[basket] [full knowledge] Seed 1 repeats seed 0 in the basket: no learned model beats nearest-first or lam1.0. End models averaged over the two seeds: 167.5 fruit/h, − nearest +1.0 (−4.1 to +5.6), − lam1.0 −2.5 (−8.4 to +3.0).** Seed 1's end model 169.5 (− nearest +3.0, −2.5 to +8.1); it beats only easiest and keystone, like seed 0. Training curve flat, extend rule STOP. Headline model pending the selection-tree scoring (R111). | VALID (validation, 2 seeds) |
 | R111 | **Decisions: the headline learned model is the snapshot scoring best on 30 separate selection trees; the camera sequencer trains only if the camera rules show headroom beyond noise; the backed-fruit rule (N12) uses estimated thresholds until a real-fruit test.** | DECISION |
 | R110 | **[basket] + [direct] [full knowledge] The learned sequencer drifts away from nearest-first (agreement ≈ 0.6 after 2,000 decisions) but never settles: about one choice in five changes between snapshots 250 decisions apart, up to 10,000 decisions, while fruit/h stays flat.** Fits R108: the options it flips between are worth about the same. Measured on nearest-first's states, so it describes the policy, not its fruit/h. | VALID (diagnostic) |
@@ -484,6 +486,41 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 **Every entry in this part is measured in the current environment:** env-v6 at revision 6-R88 = 6-R61 + the catch net (R79) + the release rule and the stepped net with its low apron (R85) + the state-validity check that sees the attached gripper (R88), with the camera side completed at 6-R79 (R81). Results folder `~/agri_ws/experiment_results/env6-R88/`, code tag `env6-R88`. These are the numbers to quote, each with its cycle and knowledge tag. Newest first.
 
+
+## R113. [direct] [full knowledge] V6 + V7 fruit to fruit seed 1: no gain again; the seed-1 end model is below nearest-first and tsp; the two-seed mean is below tsp (2026-11-25)
+
+**Setting.** **V6 + V7, seed 1** (second independent training run of the learned sequencer, the HIGH level, and its main comparison against every order rule; Q2 / E6) · 6-R88 · **[full knowledge]** · **[direct]** (fruit to fruit) · order: **learned** `hier_v9ifd` seed 1 (same recipe and flags as seed 0: imitation of nearest-first, free fine-tuning, average reward ρ 203.2, cap 232 s, 5,000 decisions, R55 extend rule) vs the eight rules incl. **tsp** · pose choice: `lowlevel_v4d_ft` (frozen, `--low-level` on every step; also the forecast, R53) · carry-down: **on** · leaving: learner's LEAVE; rules until done · trees: validation 9000–9029, paired by tree · fruit/h at τ 30 s, paired percentile bootstrap, 20,000 resamples.
+
+**Status: VALID** (validation, 2 seeds). **Headline model: PENDING** the selection-tree scoring (R111; `sel_v9ifd`, queued in post_n9). The END model is quoted meanwhile, with save-best and mid beside it. **Reading:** NO GAIN by the gain criterion for every seed-1 model and for the two-seed mean. **E6 rule** ("the conclusion stands if every seed is inside the same interval"): seed 0's end model − nearest −1.4 lies (barely) inside seed 1's interval (−17.4 to −1.3), and seed 1's −9.3 lies inside seed 0's (−10.0 to +6.6), so the **no-gain conclusion stands**. The seeds differ in sign of significance: seed 1's end model is significantly worse than nearest, seed 0's is not.
+
+**Runs** (`chain_n9_r88.sh`): `train_v9ifd_s1` 2026-11-24 11:42 → 11-25 09:31, exit 0, 0 tracebacks; extend rule: last 1,000 decisions 175.7 vs previous 182.5 fruit/h, P(rising) 0.08 → **STOP at 5,000**; per-500 curve 176.3, 179.2, 184.7, 187.1, 190.7, 173.0, 184.8, 180.0, 173.0, 178.5 (noisy, no rise). `eval_v9ifd_s1` 09:33 → 11:34, exit 0. Rules' records reused (identical to seed 0's file, checked); seed 0's curves in `eval_v6_direct_llv4d_ft/eval_curves_v6_direct_llv4d_ft_seed0.json`. Analysis `analysis/v7_seed1.py direct` / `v7_direct_seed1.txt`.
+
+| arm | fruit/h (τ 30 s) | picks | time/tree | trees left early |
+|---|---|---|---|---|
+| **final1 (end, seed 1)** | **192.9** | 154 | 65.8 s | 6 |
+| learned1 (save-best) | 197.2 | 151 | 61.9 s | 9 |
+| s1@2500 (mid) | 197.6 | 155 | 64.2 s | 9 |
+| tsp (best rule) | 203.2 | 160 | 64.5 s | 0 |
+| nearest | 202.2 | 165 | 67.9 s | 0 |
+| lam1.0 | 202.2 | 159 | 64.4 s | 0 |
+| lam0.5 | 200.9 | 162 | 66.8 s | 0 |
+| quickest / keystone | 199.3 | 160 / 161 | 66.3 / 66.9 s | 0 |
+| easiest | 193.8 | 159 | 68.5 s | 0 |
+| random | 186.4 | 165 | 76.2 s | 0 |
+
+Seed-1 paired differences (95% CI): end − nearest **−9.3 (−17.4 to −1.3)**, − tsp **−10.3 (−16.8 to −3.7)**, − lam1.0 −9.3 (−19.0 to +0.3), − random +6.5 (−4.4 to +20.9); save-best − nearest −4.9 (−14.7 to +4.7), − tsp −6.0 (−14.5 to +2.2); mid − nearest −4.6 (−11.3 to +2.0).
+
+**Two seeds (mean of the two seeds' fruit/h, bootstrap over trees):**
+
+| models | mean fruit/h (seed 0 / seed 1) | − nearest | − tsp |
+|---|---|---|---|
+| **end** | **196.8** (200.8 / 192.9) | −5.3 (−12.2 to +1.1) | **−6.4 (−11.8 to −0.7)** |
+| save-best | 190.5 (183.7 / 197.2) | −11.7 (−26.0 to +0.4) | **−12.7 (−22.8 to −3.6)** |
+| mid (2,500) | 197.8 (198.1 / 197.6) | −4.4 (−10.8 to +1.8) | −5.4 (−12.6 to +2.1) |
+
+**What differs (descriptive).** Like seed 0, the learner picks fewer fruit (154 vs 165 for nearest) and uses LEAVE on 6–9 of 30 trees, which no rule does; with τ 30 s the early leaves do not pay for the lost picks. Stuck-arm trees: final1 1, the others 0.
+
+**Meaning (inference).** In fruit to fruit under full knowledge the learned sequencer does not reach the rules: across two seeds its end models sit about 5–6 fruit/h below nearest-first and the straight-line tsp, significantly below tsp on the mean. Which saved model is better differs by seed (seed 0: end best; seed 1: save-best and mid better than end), which is the case for choosing the headline on separate selection trees (R111, running next). Together with R106 / R112 (basket ties) and R108 / R110 (no measurable order headroom; the policy never settles): the learned order does not beat the rules under full knowledge in either cycle, and in fruit to fruit it tends to fall slightly behind them, mostly by leaving trees too early.
 
 ## R112. [basket] [full knowledge] V6 + V7 basket seed 1: seed 0's result repeats; the end models averaged over two seeds tie nearest-first and lam1.0 (2026-11-24)
 
@@ -1860,7 +1897,7 @@ Clearance within the calibrated budget (secondary; budget 108 s = the best heuri
 
 **Decisions.** (1) **N9p is a gate before N5's training**: the camera `shortest` (+ `random`) arms and N9p run first on the same 60 trees; N9p's pre-set rule (headroom CI entirely below +5 → closed, shortest goes forward on simplicity, training optional; entirely above +5 → train; else the user decides). (2) **Joint-travel input** for every camera-trained arm: 12 values, `goal_distance` / π (same IK call, validity check and full-turn normalisation as the shortest rule), capped at 3, the cap for illegal or IK-less poses; observation 28 + travel + hidden share (52 for C, 40 for A and B); `LL_TRAVEL_INPUT` in the hierarchical env, set from the selector's meta `travel_input` (the loader refuses a meta whose obs_dim disagrees); off by default, so every existing selector runs unchanged and no environment revision is needed; `--no-travel-input` (`_notrav`) an optional ablation. Wall time only: one IK + validity check per legal pose per observation (no robot time is charged, as for the shortest rule). (3) **Unchanged**: reward, learner, full-knowledge selectors; brushes reported per policy as a secondary result.
 
-**Implementation.** Patch `env6-R88/supervise/ll_travel_input.patch` (cluster_full_tree_hier_env.py, train_pose_selector_camera.py, run_hier_experiments.py's make_env; `offline_checks/check_travel_input.py` new, `check_camera_pose_selector.py` updated to the new sizes), written against f94a73f while chain_n8 runs, applied after it (stale-install guard). Offline: see the patch commit.
+**Implementation.** Patch `env6-R88/supervise/ll_travel_input.patch` (cluster_full_tree_hier_env.py, train_pose_selector_camera.py, run_hier_experiments.py's make_env; `offline_checks/check_travel_input.py` new, `check_camera_pose_selector.py` updated to the new sizes), written against f94a73f while chain_n8 runs, applied after it (stale-install guard). Offline: applied 2026-11-25 by `post_n9_r88.sh` with selection_trees.patch, full offline suite PASS, **commit 9d62510**, rebuilt (src == install).
 
 ## R88. env-v6 revision 6-R88: the state-validity check sees the attached gripper (definition, 2026-11-16)
 
