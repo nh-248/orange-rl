@@ -91,7 +91,19 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
     # corridor and failed-pose tests, so "poses still available" is the selector's own mask up to
     # the IK seed. False = the feature is 0 (the E11 ablation: same network shape, no feedback).
     LL_FORECAST = True
-    OPTION_BUDGET = 8       # max low-level primitive steps per option (safety cap)
+    # Joint-travel input (2026-11-19, user: "yes go ahead on all 3"): the pose selector's observation
+    # gets 12 more inputs, per pose how far the joints must move to reach it from the current posture
+    # (pose_rules.goal_distance: the sum of |q_goal - q_now| after the full-turn normalisation, the
+    # exact quantity the 'shortest' rule ranks by), in units of pi rad, capped at TRAVEL_CAP; an illegal
+    # pose or one without a valid IK goal gets the cap. Without it the selector would have to learn the
+    # arm's inverse kinematics to know what the shortest rule computes. Only for selectors trained with
+    # it (meta travel_input; run_hier_experiments.make_env switches it on); off = the 28-dim observation
+    # every earlier selector has. Order of the extra inputs: travel (12), then the camera's hidden-corridor
+    # share (12, perception env, LL_HIDDEN_INPUT). Costs one IK solve + validity check per LEGAL pose
+    # each time the observation is built (wall time only: no robot time is charged, as for the shortest rule).
+    LL_TRAVEL_INPUT = False
+    TRAVEL_CAP = 3.0
+    OPTION_BUDGET = 8      # max low-level primitive steps per option (safety cap)
     HL_MAX_STEPS  = 60      # max high-level decisions per episode (safety cap; R58: was 30 -- never
                             # reached so far (env-v5 max 19), but cluster trees carry more fruit)
 
@@ -410,7 +422,30 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
             neigh[k * 3:(k + 1) * 3] = (o["pos"] - tgt).astype(np.float32)
         rem = np.float32(sum(1 for o in self.oranges if not o["picked"] and not o.get("unknown"))
                          / float(self.MAX_TOTAL_FRUIT))
-        return np.concatenate([tgt, joints, feas, neigh, [rem]]).astype(np.float32)
+        obs = np.concatenate([tgt, joints, feas, neigh, [rem]]).astype(np.float32)
+        if not self.LL_TRAVEL_INPUT:
+            return obs
+        return np.concatenate([obs, self._ll_travel(i, pose_mask)]).astype(np.float32)
+
+    def _ll_travel(self, i, pose_mask):
+        """The 12 joint-travel inputs for fruit i (see LL_TRAVEL_INPUT): pose_rules.goal_distance of
+        every pose legal in pose_mask, / pi, capped; the cap for the rest. Restores the target."""
+        from orange_rl.pose_rules import goal_distance
+        out = np.full(self.N_POSES, self.TRAVEL_CAP, dtype=np.float32)
+        legal = np.flatnonzero(np.asarray(pose_mask[:self.N_POSES], dtype=bool))
+        if i is None or not len(legal):
+            return out
+        saved = (self.target_idx, self.orange_position)
+        try:
+            self.target_idx = i
+            self.orange_position = np.asarray(self.oranges[i]["pos"], dtype=np.float32)
+            for k in legal:
+                d = goal_distance(self, int(k))
+                if np.isfinite(d):
+                    out[k] = min(d / np.pi, self.TRAVEL_CAP)
+        finally:
+            self.target_idx, self.orange_position = saved
+        return out
 
     def _ll_forecasts(self, idxs):
         """{fruit: forecast} = the frozen pose selector's best Q over its legal actions for each
@@ -516,9 +551,13 @@ class ClusterFullTreeHierEnv(ClusterFullTreeSeqBiasEnv):
 
     # ── frozen low-level policy: masked-greedy pose selection ──
     def _ll_obs_now(self):
-        """The pose selector's observation for the CURRENT target (28-dim; the perception env
-        appends the hidden-corridor input when LL_HIDDEN_INPUT is set, L1p)."""
-        return ClusterFullTreeEnv._get_observation(self)
+        """The pose selector's observation for the CURRENT target (28-dim; + the joint-travel input
+        when LL_TRAVEL_INPUT is set; the perception env then appends the hidden-corridor input when
+        LL_HIDDEN_INPUT is set, L1p)."""
+        obs = ClusterFullTreeEnv._get_observation(self)
+        if not self.LL_TRAVEL_INPUT:
+            return obs
+        return np.concatenate([obs, self._ll_travel(self.target_idx, self._pose_masks())]).astype(np.float32)
 
     def _ll_predict(self, ll_obs, ll_mask):
         rule = getattr(self, '_pose_rule', None)    # heuristic pose rule (pose_rules.py, L1-RQ1h);

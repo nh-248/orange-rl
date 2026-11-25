@@ -150,7 +150,14 @@ EVAL_EPISODES    = 30
 # validation trees; the final tables score on the test trees (run_hier_eval_only.py --test
 # --select-from <validation eval_curves json>).
 TEST_TREES       = '--test' in sys.argv
-EVAL_SEED_BASE   = 9_100 if TEST_TREES else 9_000   # fixed held-out trees -> paired comparison
+# --selection-trees (2026-11-23, user: "it's important to identify the 'best' model and when I reach
+# it"): trees used ONLY to choose which saved sequencer model (snapshot) is "the learned sequencer",
+# so that choice is not made on the validation trees it is then reported on. Reset seeds from 9200
+# (--trees N, default 30), apart from training (50000+), validation (9000-9099) and test (9100-9189).
+SELECTION_TREES  = '--selection-trees' in sys.argv
+if TEST_TREES and SELECTION_TREES:
+    raise SystemExit('--test and --selection-trees are different tree sets: give one of them')
+EVAL_SEED_BASE   = 9_100 if TEST_TREES else (9_200 if SELECTION_TREES else 9_000)   # fixed held-out trees -> paired comparison
 REACHABILITY     = 'proxy'      # 'proxy' (cheap) or 'ik' (accurate/slow)
 LAMBDA_EVAL      = [0.5, 1.0]    # heuristic-baseline arms (score = dist - lam*occlusion),
                                  # EVAL-ONLY on the frozen low level (nearest-first == lam=0)
@@ -376,6 +383,13 @@ def make_env(seed, ll_model, perception=None):
             raise SystemExit(f'[low level] {os.path.basename(LOW_LEVEL_CKPT)} was trained under the camera with '
                              f'the hidden-corridor input; it runs only with --perception')
         env.LL_HIDDEN_INPUT = True
+    if meta.get('travel_input'):             # 2026-11-19: a pose selector trained with the joint-travel input
+        env.LL_TRAVEL_INPUT = True
+    if meta.get('obs_dim') is not None:      # the selector must see exactly the inputs it was trained on
+        want = 28 + 12 * bool(meta.get('travel_input')) + 12 * bool(meta.get('hidden_input'))
+        if int(meta['obs_dim']) != want:
+            raise SystemExit(f'[low level] {os.path.basename(LOW_LEVEL_CKPT)}: meta obs_dim {meta["obs_dim"]} '
+                             f'but its input flags give {want}')
     if perception:                           # Q17 contact rule (see TOUCH above)
         env.CONTACT_RULE = 'severity' if TOUCH else 'old'
         env.TOUCH_DISCOVERY = TOUCH

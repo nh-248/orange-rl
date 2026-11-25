@@ -61,8 +61,8 @@ ev = ("import sys; sys.argv=['run_hier_eval_only.py']+%r\n"
       "try:\n import orange_rl.run_hier_eval_only as e; print('OK', e.RUN_DIR.split('/')[-1], e.META['eval_version'], e.TIME_BUDGET_S)\n"
       "except SystemExit as x: print('REFUSED', x)")
 r0 = run(ev % ([],)).stdout.strip().splitlines()[-1]
-# budgets calibrated from the env-v6 rules runs (R69 basket 108 s, R70 direct 79 s; were None before)
-show(f"evaluator: folder eval_v6, META version 6, budget from V1 ({r0})", r0 == 'OK eval_v6 6 108.0')
+# budgets calibrated from the env-v6 rules runs: 6-R88 R95 basket 106 s, R98 direct 73 s (6-R61: R69 108 s, R70 79 s; None before)
+show(f"evaluator: folder eval_v6, META version 6, budget from V1 ({r0})", r0 == 'OK eval_v6 6 106.0')
 r1 = run(ev % (['--direct', '--models', 'hier_v8ifd'],)).stdout.strip().splitlines()[-1]
 show("evaluator refuses an env-v5 model (hier_v8ifd) in env-v6", r1.startswith('REFUSED [env version]'))
 r2 = run(ev % (['--direct', '--models', 'hier_v8ifd', '--cross-version'],)).stdout.strip().splitlines()[-1]
@@ -71,7 +71,7 @@ tr = ("import sys; sys.argv=['x']+%r; import orange_rl.run_hier_experiments as r
       "print(r.MODEL_PREFIX, r.DEMO_FILE.split('/')[-1], r.TIME_BUDGET_S)")
 t0 = run(tr % (['--direct', '--imitation', '--free-finetune'],)).stdout.split()[-3:]
 show(f"trainer names carry v9 (= env-v6) and the direct budget is V2's ({t0})",
-     t0 == ['hier_v9ifd', 'demos_nearest_v9d.npz', '79.0'])
+     t0 == ['hier_v9ifd', 'demos_nearest_v9d.npz', '73.0'])
 main = open(SRC + 'run_hier_experiments.py').read().split('def main():')[1]
 show("trainer refuses demos and training until the env-v6 settings are set (both topologies): the budget "
      "(--discounted ablation) or rho / safety cap / demo leaving rule (average reward, R51)",

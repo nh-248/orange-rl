@@ -116,7 +116,7 @@ show("hier env with a rule: the rule's pose is executed (6)", h._ll_predict(np.z
 root = '/home/eue/agri_ws/src/orange_rl/orange_rl/'
 diag = open(root + 'run_fulltree_diagnostic.py').read()
 show("pose-selector evaluator: --baseline random|shortest|fixed, own result names, rule stored",
-     "kind not in (None, 'random', 'shortest', 'fixed')" in diag and "f'{kind}_pose'" in diag
+     "kind not in (None, 'random', 'shortest', 'fixed', 'oracle')" in diag   # + oracle (N9, a1bfa23) and "f'{kind}_pose'" in diag
      and 'pose_rule=rule_info' in diag)
 show("pose-selector evaluator: --occlusion-lambda sets the fruit order, '_lam' in every name",
      "make_env(EVAL_SEED_BASE, occlusion_lambda=EVAL_LAMBDA)" in diag and diag.count('+ lam_tag') >= 2

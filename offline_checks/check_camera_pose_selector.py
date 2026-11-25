@@ -125,7 +125,7 @@ sys.argv = [sys.argv[0], '--seeds', '0']
 import orange_rl.train_pose_selector_camera as T  # noqa: E402
 show(f"trainer: same settings as the full-knowledge selectors ({T.TOTAL} primitives, save every {T.SAVE_FREQ}, "
      f"rho from {T.FK.RHO0_FRUIT_PER_H:.0f} /h), obs {T.OBS_DIM}, name {T.PREFIX}, camera on",
-     T.TOTAL == 5000 and T.SAVE_FREQ == 500 and T.OBS_DIM == 40 and T.PREFIX == 'lowlevel_v4pt'
+     T.TOTAL == 5000 and T.SAVE_FREQ == 500 and T.OBS_DIM == 52 and T.PREFIX == 'lowlevel_v4pt'
      and T.RH.PERCEPTION and T.HP == T.FK.HYPERPARAMS)
 show(f"epsilon: 1.0 at 0, {T.epsilon(750):.3f} at 750, 0.05 from 1,500 (SB3's linear schedule)",
      T.epsilon(0) == 1.0 and abs(T.epsilon(750) - 0.525) < 1e-9 and abs(T.epsilon(1500) - 0.05) < 1e-9 and T.epsilon(4000) == 0.05)
@@ -179,7 +179,7 @@ model.set_logger(configure(d, []))
 rng = np.random.default_rng(0)
 for k in range(64):
     for (o, no, a, rr, dd, info) in T.option_transitions(
-            [dict(ll_obs=rng.normal(size=40), ll_mask=m, ll_action=int(rng.choice([1, 4, 12])), ll_dt=2.0)],
+            [dict(ll_obs=rng.normal(size=T.OBS_DIM), ll_mask=m, ll_action=int(rng.choice([1, 4, 12])), ll_dt=2.0)],
             4.0, int(k % 2), model.replay_buffer.reward_fn):
         model.replay_buffer.add(o[None], no[None], np.array([a]), np.array([rr]), np.array([dd]), [info])
 w0 = [p.detach().clone() for p in model.q_net.parameters()]
@@ -205,7 +205,7 @@ show("trainer: nearest-first chooses the fruit; the learner is the env's pose ru
 show("trainer: checkpoint + state every 500 steps (resume after a restart), snapshots every 1,000, best vs final "
      "on the validation trees -> _selected with a meta saying camera + hidden input",
      "model.save_replay_buffer(ckpt + '_buffer.pkl')" in tsrc and '_snap_step' in tsrc
-     and "hidden_input=HIDDEN, obs_dim=OBS_DIM" in tsrc and "_selected')" in tsrc)
+     and "hidden_input=HIDDEN, travel_input=TRAVEL, obs_dim=OBS_DIM" in tsrc and "_selected')" in tsrc)
 
 # ── (4) the rule evaluator: own folders for --low-level and --arms ──
 base = tempfile.mkdtemp()
@@ -242,13 +242,13 @@ def tr(argv):
     r = subprocess.run([sys.executable, '-c', c], capture_output=True, text=True, env=env, timeout=300)
     return (r.stdout.strip().splitlines() or [''])[-1], r.returncode, r.stderr[-400:]
 o, _, _ = tr(['--seeds', '0'])
-show(f"C (main arm): {o}", o == 'lowlevel_v4pt 40 True True True')
+show(f"C (main arm; + joint-travel input since 2026-11-19, check_travel_input.py): {o}", o == 'lowlevel_v4pt 52 True True True')
 o, _, _ = tr(['--no-hidden-input'])
-show(f"B (camera, no hidden input): {o}", o == 'lowlevel_v4pt_nohid 28 True False True')
+show(f"B (camera, no hidden input): {o}", o == 'lowlevel_v4pt_nohid 40 True False True')
 o, _, _ = tr(['--no-camera'])
-show(f"A (same world, FULL knowledge, no input): {o}", o == 'lowlevel_v4h 28 False False False')
+show(f"A (same world, FULL knowledge, no input): {o}", o == 'lowlevel_v4h 40 False False False')
 o, _, _ = tr(['--no-camera', '--direct'])
-show(f"A, fruit to fruit: {o}", o == 'lowlevel_v4dh 28 False False False')
+show(f"A, fruit to fruit: {o}", o == 'lowlevel_v4dh 40 False False False')
 o, rc, err = tr(['--no-camera', '--perception'])
 show("--no-camera with --perception is refused", rc != 0 and 'contradict' in err)
 o = ev(['--perception', '--low-level', os.path.join(root, 'lowlevel_v4pt_lambda0.0_seed1_selected')])

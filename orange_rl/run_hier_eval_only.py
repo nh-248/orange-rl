@@ -43,6 +43,14 @@ Run (Gazebo + MoveIt up):
                   descent: drops go straight onto the catching surface below, even above 30 cm
                   (still counted release_high_drop). Own folder (..._nocarrydown/) and META key
                   carry_down False; a sensitivity run of the drop rule, NOT for training.
+
+  --selection-trees  (2026-11-23) the SELECTION trees, reset seeds 9200 .. 9200+N-1 (--trees N,
+                  default 30): used only to choose which saved sequencer model is reported, so that
+                  choice is not made on the validation trees. Own folder (..._sel/) and META key
+                  trees 'selection'. Typical: --arms nearest,learned --snapshots --snapshot-steps
+                  1000,2000,3000,4000,5000 (nearest-first as the reference on the same trees).
+                  Refused with --test. Every tree set is guarded against running into another
+                  (validation 9000-9099, test 9100-9189, selection 9200-9299).
 """
 import os
 import sys
@@ -86,6 +94,7 @@ from orange_rl.run_hier_experiments import (
     SEEDS, MODEL_PREFIX, SMOKE, TIME_BUDGET_S, BUDGET_TARGET, PERCEPTION, TOUCH,
     clearance_at, calibrate_budget, DIRECT, _tsp_first,
     DISCOUNTED, TIME_CAP_S, NOMINAL_TAU_S, with_leave, TEST_TREES, EVAL_SEED_BASE,
+    SELECTION_TREES,
 )
 from orange_rl import throughput as TP
 # NOTE: run with --smoke to evaluate the smoke model on 3 episodes per arm (the
@@ -156,7 +165,7 @@ _TAG = (('_perception' + ('_touch' if TOUCH else '')) if PERCEPTION else '') \
     + ('_direct' if DIRECT else '') + ('' if POSE_RULE == 'learned' else f'_pose{POSE_RULE}') + _LL_TAG \
     + ('_nocarrydown' if NO_CARRY_DOWN else '') \
     + ('' if ARMS is None else '_arms' + '-'.join(ARMS)) \
-    + ('_test' if TEST_TREES else '') + ('_smoke' if SMOKE else '')
+    + ('_test' if TEST_TREES else '') + ('_sel' if SELECTION_TREES else '') + ('_smoke' if SMOKE else '')
 # --select-from PATH (R58): the VALIDATION run's eval_curves json; the rules' dwell caps T* (and the
 # online leave arm's T*) are chosen on those records, so the test-tree scores are out of sample
 SELECT_FROM = sys.argv[sys.argv.index('--select-from') + 1] if '--select-from' in sys.argv else None
@@ -254,6 +263,12 @@ PARTIAL = os.path.join(RUN_DIR, f"eval_baselines_partial{_V}{_TAG}.json")
 N_TREES = 90 if TEST_TREES else EVAL_EPISODES   # test trees 9100-9189 (decided 2026-10-13: 90)
 if '--trees' in sys.argv and not SMOKE:
     N_TREES = int(sys.argv[sys.argv.index('--trees') + 1])
+# the three held-out tree sets must never overlap (--selection-trees, 2026-11-23): validation
+# 9000-9099, test 9100-9189, selection 9200-9299
+_SET_END = 9_190 if TEST_TREES else (9_300 if SELECTION_TREES else 9_100)
+if not SMOKE and EVAL_SEED_BASE + N_TREES > _SET_END:
+    raise SystemExit(f'--trees {N_TREES} from reset seed {EVAL_SEED_BASE} runs past {_SET_END - 1} into '
+                     f'another tree set (validation 9000-9099, test 9100-9189, selection 9200-9299)')
 from orange_rl import provenance as _prov
 # env_revision (R59): records of another env-v6 DEFINITION are never reused (load_partial compares META)
 META = {'low_level': os.path.basename(LOW_LEVEL_CKPT), 'eval_version': EVAL_VERSION,
@@ -262,6 +277,8 @@ if DIRECT:   # only when direct: basket records (written without the key) stay v
     META['topology'] = 'direct'
 if TEST_TREES:   # only on the test trees: validation records (written without the key) stay valid
     META['trees'] = 'test'
+if SELECTION_TREES:   # only on the selection trees: validation and test records stay valid
+    META['trees'] = 'selection'
 if POSE_RULE != 'learned':   # only for a heuristic pose rule: learned-pose records stay valid
     META['pose_rule'] = POSE_RULE
 if NO_CARRY_DOWN:   # only for S1: default records (written without the key) stay valid
@@ -894,7 +911,7 @@ def main():
               f"{r['picks_per_min']:>10.2f} {r['t80_mean']:>8.0f} {r['unlocked_picks_mean']:>7.2f} "
               f"{r['option_len_mean']:>8.2f}")
     print('========================================================================================================')
-    print(f'{N_TREES} held-out {"TEST" if TEST_TREES else "validation"} trees (reset seeds '
+    print(f'{N_TREES} held-out {"TEST" if TEST_TREES else ("SELECTION" if SELECTION_TREES else "validation")} trees (reset seeds '
           f'{EVAL_SEED_BASE}-{EVAL_SEED_BASE + N_TREES - 1}).')
     print(f'{hdr_T} (per-reachable clearance within the time budget) is the comparison metric; '
           f'PER-REACHABLE = unlimited time. Compare learned vs EVERY heuristic arm.')

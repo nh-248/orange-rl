@@ -27,7 +27,10 @@ as AlignedLowLevel does.
 
 WHAT IS NEW: (1) the camera; (2) LL_HIDDEN_INPUT: 12 more inputs, per pose the share of its
 corridor the camera cannot see (pose_visibility.py); --no-hidden-input trains without them (the
-gated ablation). (3) snapshots every 1,000 steps (passive; for the R65 question of whether more
+gated ablation). (2b) LL_TRAVEL_INPUT (2026-11-19, user: "yes go ahead on all 3"): 12 more inputs,
+per pose the joint travel the 'shortest' rule ranks by (cluster_full_tree_hier_env._ll_travel), ON in
+every arm (A, B, C) so the hidden-input contrast stays clean; --no-travel-input trains without them
+(-> ..._notrav; optional ablation). (3) snapshots every 1,000 steps (passive; for the R65 question of whether more
 training helps).
 
 Run (Gazebo + MoveIt up; under scripts/supervise.sh for restarts, resumes from the last checkpoint):
@@ -37,6 +40,7 @@ Run (Gazebo + MoveIt up; under scripts/supervise.sh for restarts, resumes from t
   ... --no-camera                             control A: same world, FULL knowledge -> lowlevel_v4h / v4dh
       (A is selected best-vs-final in its own training world, full knowledge, as lowlevel_v4 was;
        every arm is COMPARED under the camera with run_hier_eval_only.py --perception --arms nearest)
+  ... --no-travel-input                       without the joint-travel input -> ..._notrav (any arm)
   ... --smoke                                                      300 steps, 3 eval trees, fresh
 """
 import json
@@ -70,6 +74,7 @@ def _arg(name, default):
 DIRECT = RH.DIRECT
 SMOKE = '--smoke' in sys.argv
 HIDDEN = CAMERA and '--no-hidden-input' not in sys.argv     # no camera -> no hidden-corridor input
+TRAVEL = '--no-travel-input' not in sys.argv                # joint-travel input, every arm (2026-11-19)
 SEEDS = [int(v) for v in str(_arg('--seeds', '0')).split(',')]
 TOTAL = 300 if SMOKE else FK.TOTAL_TIMESTEPS
 SAVE_FREQ = 100 if SMOKE else FK.SAVE_FREQ
@@ -78,13 +83,14 @@ EVAL_TREES = 3 if SMOKE else 30
 TRAIN_SEED_BASE = 60_000          # training trees (validation 9000-9029, test 9100-9189 never used)
 HP = dict(FK.HYPERPARAMS)
 N_POSES = 12
-OBS_DIM = 28 + (N_POSES if HIDDEN else 0)
+OBS_DIM = 28 + (N_POSES if TRAVEL else 0) + (N_POSES if HIDDEN else 0)
 
 OUT_DIR = _paths.results_root()
 # names: pt = trained under the camera (severity contact rule), h = trained in the hierarchical world with
-# full knowledge (control A); _nohid = camera without the hidden-corridor input (control B)
+# full knowledge (control A); _nohid = camera without the hidden-corridor input (control B);
+# _notrav = without the joint-travel input (2026-11-19)
 PREFIX = ('lowlevel_smoke_v4' if SMOKE else 'lowlevel_v4') + ('d' if DIRECT else '') + ('pt' if CAMERA else 'h') \
-    + ('_nohid' if CAMERA and not HIDDEN else '')
+    + ('_nohid' if CAMERA and not HIDDEN else '') + ('' if TRAVEL else '_notrav')
 TB_DIR = os.path.join(OUT_DIR, f'tb_{PREFIX}')
 
 
@@ -156,6 +162,7 @@ def make_env(seed):
     env = RH.make_env(seed, None, perception=CAMERA)  # nearest-first world, as the rule evaluation
     u = env.unwrapped
     u.LL_HIDDEN_INPUT = HIDDEN
+    u.LL_TRAVEL_INPUT = TRAVEL
     u.LL_FORECAST = False                           # the high level is a rule here: no forecast
     u.LL_FREE_SKIP = True                           # v4: drop always legal (R54)
     return env
@@ -183,7 +190,7 @@ def run_tree(env, rule, seed):
 def meta_for(stem, rho_fn, extra=None):
     m = dict(model=os.path.basename(stem), objective='average_reward', free_skip=True,
              topology='direct' if DIRECT else 'basket', perception=CAMERA,
-             contact_rule='severity' if CAMERA else None, hidden_input=HIDDEN, obs_dim=OBS_DIM,
+             contact_rule='severity' if CAMERA else None, hidden_input=HIDDEN, travel_input=TRAVEL, obs_dim=OBS_DIM,
              trained_with=('nearest-first under the camera (L1p)' if CAMERA else
                            'nearest-first in the hierarchical env, full knowledge (L1p control A)'),
              rho_fruit_per_h=3600.0 * rho_fn.rho, rho0_fruit_per_h=FK.RHO0_FRUIT_PER_H,
@@ -215,7 +222,8 @@ def train(seed):
         st = json.load(open(state_f))
         print(f'  RESUME at {st["t"]}/{TOTAL} (tree {st["k"]})', flush=True)
     else:
-        provenance.stamp(best, prefix=PREFIX, seed=seed, direct=DIRECT, perception=CAMERA, hidden_input=HIDDEN)
+        provenance.stamp(best, prefix=PREFIX, seed=seed, direct=DIRECT, perception=CAMERA, hidden_input=HIDDEN,
+                         travel_input=TRAVEL)
         torch.manual_seed(seed)
         np.random.seed(seed)
         model = MaskedDQN('MlpPolicy', dummy, gamma=FK.FIXED_GAMMA, seed=seed,
@@ -306,7 +314,8 @@ def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     print(f'=== L1p {PREFIX}: pose selector trained {"under the camera" if CAMERA else "with FULL knowledge"} in '
           f'the hierarchical world ({"direct" if DIRECT else "basket"}, hidden-corridor input '
-          f'{"ON" if HIDDEN else "OFF"}, obs {OBS_DIM}), {TOTAL} primitives ===', flush=True)
+          f'{"ON" if HIDDEN else "OFF"}, joint-travel input {"ON" if TRAVEL else "OFF"}, obs {OBS_DIM}), '
+          f'{TOTAL} primitives ===', flush=True)
     for seed in SEEDS:
         res_f = os.path.join(OUT_DIR, f'results_{PREFIX}_seed{seed}.json')
         if os.path.exists(res_f) and not SMOKE:
