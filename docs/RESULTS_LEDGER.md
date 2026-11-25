@@ -154,7 +154,7 @@ Pose-level runs (`run_fulltree_diagnostic.py`) always use the **nearest-first** 
 | `train_v9if_s0` (no `_ext`: extend rule STOP), `train_v9ifd_s0` + `train_v9ifd_s0_ext` (extend rule EXTEND: P(rising) 0.81 ≥ 0.8, last 1,000 decisions 182.5 vs previous 178.2 fruit/h) | V6 | R106 (basket); R107 (fruit to fruit) | full | basket / direct | **learned sequencer** (imitation + free fine-tune, 5,000 decisions; 10,000 if the R55 extend rule says so) | as V5 | direct: on | trains the learned order (average reward, LEAVE action, forecast input) |
 | `eval_v9if_s0`, `eval_v9ifd_s0` | V7 | R106 (basket), R107 (fruit to fruit) | full | basket / direct | learned (best, mid snapshot, end) vs every rule | as V5 | direct: on | **main comparison: learned order vs the rules** |
 | `train_v9if_s1` (+ `_ext` if the extend rule says so), `train_v9ifd_s1` (+ `_ext`), `eval_v9if_s1`, `eval_v9ifd_s1` | V6 + V7, seed 1 (Q2 / E6) | R112 (basket: extend STOP, P 0.42), R113 (fruit to fruit: extend STOP, P 0.08) | full | basket / direct | **learned sequencer** seed 1 (as seed 0) vs every rule | as V5 | direct: on | does the seed-0 result (R106 / R107) repeat |
-| `rep_nearest_v6`, `rep_nearest_v6d` | nearest-first replicates (noise floor; DECISIONS 2026-11-23 item 3) | (queued, post_n9) | full | basket / direct | nearest, unchanged, same trees | as V1 / V2 re-run | direct: on | a true run-to-run noise floor for R108 and every tie |
+| `rep_nearest_v6`, `rep_nearest_v6d` | nearest-first replicates (noise floor; DECISIONS 2026-11-23 item 3) | R114 (basket); fruit to fruit running | full | basket / direct | nearest, unchanged, same trees | as V1 / V2 re-run | direct: on | a true run-to-run noise floor for R108 and every tie |
 | `sel_v9if`, `sel_v9ifd` | selection-tree scoring (R111) | (queued, post_n9) | full | basket / direct | learned snapshots every 1,000 decisions, seeds 0 + 1, + nearest, on trees 9200–9229 | as V5 | direct: on | chooses the HEADLINE learned model |
 
 **6-R61 (previous revision; still the evidence where not re-measured).** No carry-down, no drop rule, no catch net.
@@ -192,6 +192,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | measured | environment | use for the thesis | notes |
 |---|---|---|---|---|
+| R114 | 2026-11-25 | env-v6 (6-R88), **[basket] (fruit to fruit to follow) [full knowledge] nearest-first replicate: the true run-to-run noise floor** (simulator, nearest-first re-run unchanged on the same 30 validation trees) | VALID (method); basket in, fruit to fruit running | basket replicate 166.9 vs original 166.6: +0.4 (−5.6 to +6.7); per-tree noise SD 13.3 fruit/h per run (R108 assumed ≈ 18.1 from V1 vs V1h: its null was too high, as caveated); 23/30 trees the same picks; whole-run SD of fruit/h ≈ 2.2 |
 | R113 | 2026-11-25 | env-v6 (6-R88), **[direct] [full knowledge] V6 + V7 fruit to fruit, seed 1, and the mean over seeds 0 + 1** (simulator, 3 saved models × 30 validation trees; rules' records reused) | VALID (validation, 2 seeds); **NO GAIN; the seed-1 end model is WORSE than nearest-first and tsp**; headline pending the selection-tree scoring (R111), END model quoted meanwhile | seed-1 end 192.9: − nearest **−9.3 (−17.4 to −1.3)**, − tsp **−10.3 (−16.8 to −3.7)**; save-best 197.2 and mid 197.6 n.s. vs nearest; extend rule STOP (P 0.08); **two-seed mean of the end models 196.8: − nearest −5.3 (−12.2 to +1.1), − tsp −6.4 (−11.8 to −0.7)** |
 | R112 | 2026-11-24 | env-v6 (6-R88), **[basket] [full knowledge] V6 + V7 basket, seed 1, and the mean over seeds 0 + 1** (simulator, 3 saved models × 30 validation trees; rules' records reused) | VALID (validation, 2 seeds); **NO GAIN, seed 0's result repeats** (E6 rule met); headline pending the selection-tree scoring (R111), END model quoted meanwhile | seed-1 end model 169.5: − nearest +3.0 (−2.5 to +8.1), − lam1.0 −0.5 (−6.9 to +5.8); extend rule STOP (P 0.42); **mean of the end models over seeds 0 + 1: 167.5, − nearest +1.0 (−4.1 to +5.6), − lam1.0 −2.5 (−8.4 to +3.0)**; save-best mean − nearest +2.6 (−2.9 to +7.9) |
 | R111 | 2026-11-23 | env-v6 (6-R88), **[basket] + [direct] [full knowledge] + [camera] decisions: headline model = selection-tree winner; camera sequencer gate pass mark; N12 thresholds from estimates** (no measurement) | DECISION (in force) | selection trees 9200–9229, snapshots every 1,000, best fruit/h wins (replaces the end-model rule); gate: train if ceiling > null 95th percentile, skip/shorten if < null median; N12 backed (wood behind, or a neighbour pushed into wood; one level) = always firm, PROVISIONAL (Q21d needs real fruit) |
@@ -336,6 +337,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | Result | Status |
 |---|---|---|
+| R114 | **[basket] [full knowledge] Re-running nearest-first unchanged on the same trees changes fruit/h by +0.4 (−5.6 to +6.7); the per-tree run-to-run noise is 13.3 fruit/h, smaller than the 18.1 R108 assumed.** The R108 headroom check will be re-run with this true noise once the fruit-to-fruit replicate is in. | VALID (method) |
 | R113 | **[direct] [full knowledge] Seed 1 in fruit to fruit: no learned model beats any rule except random, and the end model is worse than nearest-first, −9.3 (−17.4 to −1.3), and tsp, −10.3 (−16.8 to −3.7). End models averaged over two seeds: 196.8 fruit/h, − nearest −5.3 (−12.2 to +1.1), − tsp −6.4 (−11.8 to −0.7).** Seed 1's save-best and mid models tie the rules. Training curve noisy, no rise (extend rule STOP, P 0.08). Headline model pending the selection-tree scoring (R111). | VALID (validation, 2 seeds) |
 | R112 | **[basket] [full knowledge] Seed 1 repeats seed 0 in the basket: no learned model beats nearest-first or lam1.0. End models averaged over the two seeds: 167.5 fruit/h, − nearest +1.0 (−4.1 to +5.6), − lam1.0 −2.5 (−8.4 to +3.0).** Seed 1's end model 169.5 (− nearest +3.0, −2.5 to +8.1); it beats only easiest and keystone, like seed 0. Training curve flat, extend rule STOP. Headline model pending the selection-tree scoring (R111). | VALID (validation, 2 seeds) |
 | R111 | **Decisions: the headline learned model is the snapshot scoring best on 30 separate selection trees; the camera sequencer trains only if the camera rules show headroom beyond noise; the backed-fruit rule (N12) uses estimated thresholds until a real-fruit test.** | DECISION |
@@ -486,6 +488,24 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 **Every entry in this part is measured in the current environment:** env-v6 at revision 6-R88 = 6-R61 + the catch net (R79) + the release rule and the stepped net with its low apron (R85) + the state-validity check that sees the attached gripper (R88), with the camera side completed at 6-R79 (R81). Results folder `~/agri_ws/experiment_results/env6-R88/`, code tag `env6-R88`. These are the numbers to quote, each with its cycle and knowledge tag. Newest first.
 
+
+## R114. [basket] [full knowledge] Nearest-first replicate: the true run-to-run noise floor (2026-11-25; fruit to fruit to follow)
+
+**Setting.** Nearest-first replicate (ROBUSTNESS_PLAN DECISIONS 2026-11-23, item 3: the same rule re-run unchanged on the same trees, a true noise floor for R108 and every tie) · 6-R88 · **[full knowledge]** · **[basket]** (fruit to fruit `rep_nearest_v6d` running) · order: **nearest-first** · pose choice: `lowlevel_v4` (same as the original) · leaving: until done · trees: validation 9000–9029, paired by tree · fruit/h at τ 30 s, paired percentile bootstrap, 20,000 resamples.
+
+**Status: VALID** (method).
+
+**Run** (`post_n9_r88.sh`, user-approved 2026-11-24): `rep_nearest_v6` = `run_hier_eval_only.py --arms nearest` (own folder `eval_v6_armsnearest/`, no reused records), 2026-11-25 11:52 → 12:37, exit 0, 0 tracebacks; installed code = commit 9d62510 (the travel and selection-tree patches; neither touches the full-knowledge nearest-first path, offline suite PASS). Original: nearest in `eval_v6/` (R91 / R92). Same layouts (reachable fruit per tree identical). Analysis `analysis/nearest_replicate.py basket` / `nearest_replicate_basket.txt`.
+
+| | fruit/h | picks | time/tree |
+|---|---|---|---|
+| replicate | 166.9 | 154 | 80.7 s |
+| original | 166.6 | 157 | 83.1 s |
+| **replicate − original** | **+0.4 (−5.6 to +6.7)** | | |
+
+Per tree: SD of the difference 18.8 → **per-run noise SD 13.3 fruit/h per tree**; 23 of 30 trees pick the same number of fruit, none identical in time (random planning). Over the 30 trees the ratio-of-sums fruit/h of one run varies by SD ≈ 2.2 fruit/h.
+
+**Meaning.** Two runs of the same rule differ by about ±6 fruit/h (95%) on 30 trees in the basket. R108's null took its noise from V1 vs V1h (a different pose rule), ≈ 18.1 per tree: too high, as R108 cautioned. The R108 check is re-run with the true noise when the fruit-to-fruit replicate is in.
 
 ## R113. [direct] [full knowledge] V6 + V7 fruit to fruit seed 1: no gain again; the seed-1 end model is below nearest-first and tsp; the two-seed mean is below tsp (2026-11-25)
 
