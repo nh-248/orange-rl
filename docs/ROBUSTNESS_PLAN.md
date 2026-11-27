@@ -64,7 +64,17 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
   1. The R111 rule chooses the headline model on separate selection trees, but its quoted number must come from the validation trees, where every rule and the other saved models were measured. Only then is it a fair, like-for-like comparison.
   2. A winner's score on the selection trees is inflated, because it was picked as the maximum of 5 or 10 noisy scores. Its score on trees not used for picking is unbiased.
   3. It completes the learned-sequencer comparison under full knowledge (V7) for both cycles and both seeds, before the environment changes for the camera block (the N11 + N12 bump).
-- Expected (R116 / R117, not a reading rule): about the same as the end models, since the snapshots cannot be separated. One seed per call, so only the winners run; rules and the other models are reused. The json is backed up between calls, as in chain_n9.
+- Expected (R116 / R117, not a reading rule): about the same as the end models, since the snapshots cannot be separated.
+
+**APPROVED 2026-11-27 (user: "yes to your first suggestion / yes to your second suggestion, you have my approval to run right after the current one ends but remember you need to make sure you have logged all results before starting on the next item in the chain"):**
+1. **Write the camera patches now, as patch files, while V7w runs:** N11 + N12 (one patch, ENV_REVISION bump), N8 (green share, output only), N9p (pose oracle under the camera). No edits to orange_rl/*.py while a run is active. Each is tested on a separate copy with its offline checks.
+2. **After V7w:**
+   - log V7w in the ledger FIRST;
+   - then apply the patches in the PATCH APPLY ORDER;
+   - rebuild, then run the full offline suite, including the check that the full-knowledge path is unchanged;
+   - bump the revision and commit;
+   - then launch the **first camera run** (V3 / V4 re-run + the camera nearest-first replicate, 60 trees 9000–9059, both cycles).
+3. **Standing rule for every chain from now on (user):** every finished result is logged before the next item in the chain starts. Chains therefore wait at a hand-off marker that is written only after the ledger entry is committed. They no longer run results back to back unlogged. One seed per call, so only the winners run; rules and the other models are reused. The json is backed up between calls, as in chain_n9.
 - basket: `run_hier_eval_only.py --models hier_v9if --seeds 0 --snapshots --snapshot-steps 3000`, then `--seeds 1 --snapshot-steps 4000`;
 - fruit to fruit: `--direct --low-level lowlevel_v4d_ft_lambda0.0_seed0_selected --models hier_v9ifd --seeds 0 --snapshots --snapshot-steps 1000`, then `--seeds 1 --snapshot-steps 3000`.
 - 4 models × 30 trees, about 3 h.
