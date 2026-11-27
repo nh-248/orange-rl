@@ -74,7 +74,9 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
    - rebuild, then run the full offline suite, including the check that the full-knowledge path is unchanged;
    - bump the revision and commit;
    - then launch the **first camera run** (V3 / V4 re-run + the camera nearest-first replicate, 60 trees 9000–9059, both cycles).
-**PINNED 2026-11-27 (user: "put a pin in it and lets review this after n9p"), straight-in fruit check (camera env):**
+**DECIDED 2026-11-27 (user, after agri-ws-e1's review: "Unify now"; replaces the pin below): one contact rule for the camera env and N9p's probe, in 6-R119:** the GRIPPER is scored with its real shape (gripper_model envelope / box) and the arm BEHIND it (tool0 back: wrists, forearm, elbow, upper arm) with the 5 cm centre-line proxy, on every executed motion, for fruit and wood alike. This closes the wrist / forearm / elbow gap on the straight-in and removes the false wood contact of the gripper with the target's own feeder (agri-ws-e1 issue 1). Also taken: a narrow `--ll-revision 6-R88` flag instead of `--cross-version` (issue 2).
+
+~~PINNED 2026-11-27 (user: "put a pin in it and lets review this after n9p"), straight-in fruit check (camera env):~~
 - On the last 15 cm (stand-off → grasp), the executed camera environment scores fruit contacts for the GRIPPER only (the R56 envelope).
 - The rest of the arm (wrist 1–3, forearm, elbow, upper arm) is not scored there for fruit. Unseen wood (N11) is scored along that segment for the whole arm.
 - N9p's probe scores the whole arm there, as agreed 2026-11-19.
