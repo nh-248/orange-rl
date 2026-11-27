@@ -74,6 +74,13 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
    - rebuild, then run the full offline suite, including the check that the full-knowledge path is unchanged;
    - bump the revision and commit;
    - then launch the **first camera run** (V3 / V4 re-run + the camera nearest-first replicate, 60 trees 9000–9059, both cycles).
+**PINNED 2026-11-27 (user: "put a pin in it and lets review this after n9p"), straight-in fruit check (camera env):**
+- On the last 15 cm (stand-off → grasp), the executed camera environment scores fruit contacts for the GRIPPER only (the R56 envelope).
+- The rest of the arm (wrist 1–3, forearm, elbow, upper arm) is not scored there for fruit. Unseen wood (N11) is scored along that segment for the whole arm.
+- N9p's probe scores the whole arm there, as agreed 2026-11-19.
+- Review after N9p, using its per-check contact logs (`straight_in` vs `standoff` vs `envelope`). User's note: the wrist and forearm are rigidly attached to the gripper, so the envelope may already cover most of it.
+- Adding the check would be a camera-environment change (a revision bump).
+
 3. **Standing rule for every chain from now on (user):** every finished result is logged before the next item in the chain starts. Chains therefore wait at a hand-off marker that is written only after the ledger entry is committed. They no longer run results back to back unlogged. One seed per call, so only the winners run; rules and the other models are reused. The json is backed up between calls, as in chain_n9.
 - basket: `run_hier_eval_only.py --models hier_v9if --seeds 0 --snapshots --snapshot-steps 3000`, then `--seeds 1 --snapshot-steps 4000`;
 - fruit to fruit: `--direct --low-level lowlevel_v4d_ft_lambda0.0_seed0_selected --models hier_v9ifd --seeds 0 --snapshots --snapshot-steps 1000`, then `--seeds 1 --snapshot-steps 3000`.
