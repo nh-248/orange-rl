@@ -57,6 +57,14 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
 
 **PERMISSION 2026-11-25 (user: "yes permission granted"):** the same one-time relaunch now covers **post_n9_r88.sh**. If it stops on an INFRASTRUCTURE failure (as in item 2, judged from the stopped run's job.log / supervisor.log), run `env6-R88/supervise/post_n9_resume.sh` once. It skips the patches (already done, 9d62510), re-runs only the scoring steps without an "END … exit code 0" line, uses the same commands and guards, and resumes from the saved trees. It refuses a second use (marker `post_n9_resume.used`). A code or settings error, or a second stop, means hold and ask the user.
 
+**post_n9 DONE 2026-11-26 14:13** (resume not needed: each scoring run had one GazeboLinkLost, which supervise.sh restarted and resumed). Results R114–R117. **R111 winners:** basket s0@3000 + s1@4000 (R116); fruit to fruit s0@1000 + s1@3000 (R117). On the 30 selection trees the snapshots cannot be separated (their spread ≤ evaluation noise).
+
+**V7w (PROPOSED 2026-11-27, awaiting the user's go; full knowledge, 6-R88, before the N11 + N12 bump):** the R111 winners on the validation trees 9000–9029, so the headline is reported beside the end model and save-best as R111 requires. One seed per call, so only the winners run; rules and the other models are reused. The json is backed up between calls, as in chain_n9.
+- basket: `run_hier_eval_only.py --models hier_v9if --seeds 0 --snapshots --snapshot-steps 3000`, then `--seeds 1 --snapshot-steps 4000`;
+- fruit to fruit: `--direct --low-level lowlevel_v4d_ft_lambda0.0_seed0_selected --models hier_v9ifd --seeds 0 --snapshots --snapshot-steps 1000`, then `--seeds 1 --snapshot-steps 3000`.
+- 4 models × 30 trees, about 3 h.
+- Pre-set reading: the headline = each winner's validation fruit/h; the learned sequencer's result = the mean of the two seeds' winners − nearest (and − the best rule), with the paired bootstrap and the same gain criterion as R112 / R113.
+
 **Resulting full-knowledge tail (6-R88, before the bump):** chain_n9 (seed 1) → evaluator tree-base patch → nearest-first replicates (2 cycles × 30 trees) → selection-tree scoring of seed 0 + seed 1 snapshots (if the details are confirmed) → then patches + N11 + N12 bump → camera block.
 
 **ORDER REVISED 2026-11-23 (user: "yes on 1"):** seed 1 of V6 + V7 first (running), then the camera block, then E11 / V6b. The 2026-11-19 paragraph below is kept as the record.
