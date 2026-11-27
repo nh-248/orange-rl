@@ -59,7 +59,12 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
 
 **post_n9 DONE 2026-11-26 14:13** (resume not needed: each scoring run had one GazeboLinkLost, which supervise.sh restarted and resumed). Results R114–R117. **R111 winners:** basket s0@3000 + s1@4000 (R116); fruit to fruit s0@1000 + s1@3000 (R117). On the 30 selection trees the snapshots cannot be separated (their spread ≤ evaluation noise).
 
-**V7w (PROPOSED 2026-11-27, awaiting the user's go; full knowledge, 6-R88, before the N11 + N12 bump):** the R111 winners on the validation trees 9000–9029, so the headline is reported beside the end model and save-best as R111 requires. One seed per call, so only the winners run; rules and the other models are reused. The json is backed up between calls, as in chain_n9.
+**V7w (APPROVED 2026-11-27, user: "you have my approval for the validation run"; RUNNING from 13:40, `env6-R88/supervise/v7w_r88.sh`, log `v7w_r88.log`; full knowledge, 6-R88, before the N11 + N12 bump):** the R111 winners on the validation trees 9000–9029, so the headline is reported beside the end model and save-best as R111 requires.
+- **Purpose (for the write-up):**
+  1. The R111 rule chooses the headline model on separate selection trees, but its quoted number must come from the validation trees, where every rule and the other saved models were measured. Only then is it a fair, like-for-like comparison.
+  2. A winner's score on the selection trees is inflated, because it was picked as the maximum of 5 or 10 noisy scores. Its score on trees not used for picking is unbiased.
+  3. It completes the learned-sequencer comparison under full knowledge (V7) for both cycles and both seeds, before the environment changes for the camera block (the N11 + N12 bump).
+- Expected (R116 / R117, not a reading rule): about the same as the end models, since the snapshots cannot be separated. One seed per call, so only the winners run; rules and the other models are reused. The json is backed up between calls, as in chain_n9.
 - basket: `run_hier_eval_only.py --models hier_v9if --seeds 0 --snapshots --snapshot-steps 3000`, then `--seeds 1 --snapshot-steps 4000`;
 - fruit to fruit: `--direct --low-level lowlevel_v4d_ft_lambda0.0_seed0_selected --models hier_v9ifd --seeds 0 --snapshots --snapshot-steps 1000`, then `--seeds 1 --snapshot-steps 3000`.
 - 4 models × 30 trees, about 3 h.
