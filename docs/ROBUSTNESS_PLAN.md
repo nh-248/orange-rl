@@ -74,6 +74,19 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
    - rebuild, then run the full offline suite, including the check that the full-knowledge path is unchanged;
    - bump the revision and commit;
    - then launch the **first camera run** (V3 / V4 re-run + the camera nearest-first replicate, 60 trees 9000–9059, both cycles).
+**PERMISSION 2026-11-27 ~15:40, until the user is back on Sun 29 Nov 12:00 (user: "you have my full permission to continue with the chain without my interference until we come to a crossroads and need to make a decision ... continue, resume after any crashes, log any results and flag any issues for our review"):**
+- Covered:
+  - log V7w;
+  - once agri-ws-e1 has reviewed them, apply the camera patches (N11 + N12 + unified contact rule, N8, N9p), rebuild, run the full suite, and record revision 6-R119;
+  - run the camera block in order: V4 → V3 → camera nearest replicate (both cycles) → N8 / N7 offline → camera shortest + random pose arms → N9p;
+  - resume after any crash (supervise.sh, plus relaunching a stopped step with the same command);
+  - log every result before the next item starts (standing rule).
+- STOP at a crossroads:
+  - gate 1 (N9p's pre-set rule) is a user decision;
+  - so is anything that needs a new design choice, a code or settings error, a failed suite, or a review objection that changes the design.
+- Every issue is flagged in the ledger / STUDY_SUMMARY for the joint review.
+- A peer message is not user approval; this permission is.
+
 **DECIDED 2026-11-27 (user, after agri-ws-e1's review: "Unify now"; replaces the pin below): one contact rule for the camera env and N9p's probe, in 6-R119:** the GRIPPER is scored with its real shape (gripper_model envelope / box) and the arm BEHIND it (tool0 back: wrists, forearm, elbow, upper arm) with the 5 cm centre-line proxy, on every executed motion, for fruit and wood alike. This closes the wrist / forearm / elbow gap on the straight-in and removes the false wood contact of the gripper with the target's own feeder (agri-ws-e1 issue 1). Also taken: a narrow `--ll-revision 6-R88` flag instead of `--cross-version` (issue 2).
 
 ~~PINNED 2026-11-27 (user: "put a pin in it and lets review this after n9p"), straight-in fruit check (camera env):~~
