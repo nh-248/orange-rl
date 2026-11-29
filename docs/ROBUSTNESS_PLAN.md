@@ -59,6 +59,12 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
 
 **post_n9 DONE 2026-11-26 14:13** (resume not needed: each scoring run had one GazeboLinkLost, which supervise.sh restarted and resumed). Results R114–R117. **R111 winners:** basket s0@3000 + s1@4000 (R116); fruit to fruit s0@1000 + s1@3000 (R117). On the 30 selection trees the snapshots cannot be separated (their spread ≤ evaluation noise).
 
+**GO 2026-11-29 ~14:45 (user: "yes go ahead"):** the 2026-11-27 permission continues past Sun 12:00. Scope as before:
+- apply the camera patches once agri-ws-e1 confirms the fixed shas (9691dcd6 / bea9f55b / 3fc6f0b3);
+- run chain_cam1 (V4 → V3 → camera nearest replicate → camera shortest / random → N9p), with N8 / N7 offline;
+- resume crashes, and log each result before the next item;
+- STOP at gate 1 and at any design decision.
+
 **ISSUES FOR REVIEW (2026-11-29):**
 - (1) agri-ws-17's session was offline from 2026-11-27 ~16:40 to 2026-11-29 14:27. V7w finished at 16:37 but was logged only on 11-29 (R118). The fixed camera patches had not been re-sent for review, so nothing was applied and no camera run started.
 - (2) Wi-Fi: "EUE 1" got auto-connect priority 10 on 2026-11-27 (user request: reconnect to EUE). It is connected now.
