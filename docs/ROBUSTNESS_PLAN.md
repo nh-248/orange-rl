@@ -91,6 +91,10 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
     - All order rules (V1 basket, V2 fruit to fruit) + the V7w winners and the end models of both seeds, on the 30 validation trees, both cycles.
     - About 12–16 h, before the camera block.
   - R123: the spawn / delete trigger is NOT confirmed, so there is no "stop deleting fruit" change; the safety net is the fix.
+  - ADDED 2026-11-29 (user: "The cause stays unknown, can we add a diagnostic then to the script to try and find out what it is"): an ONSET DIAGNOSTIC in 6-R124, recording only.
+    - A journal of every command to the simulator: MoveIt goals / results, Cartesian and retrace executions, holds, home resets, spawns, deletes, planning-scene updates.
+    - While the arm should be holding (no motion running, ≥ 0.5 s after the last one ended), motion above 5 mm in 0.1 s on any joint is an onset. It writes one line to <results>/shake_onsets.jsonl: the journal of the last 10 s, per-joint motion, pose, time since the last motion, process.
+    - Counter shake_onsets. Analysed after chain_fk_r124 (and again after the camera block) for a common preceding command.
 - (0c) R121 outcome, DECIDED 2026-11-29. The rule says fix both conditions and re-run the full-knowledge headline arms. The cause is unknown, so first a DIAGNOSTIC simulator run (user in agri-ws-e1's session: "yes"; confirmed here: "Yes, launch it"):
   - replay [direct] [full knowledge] trees 9000–9008 (tree 9008 = R109's glitch) with `hier_v9ifd_seed0` (save-best), the 6-R88 models and selector, on the current install (the full-knowledge code is unchanged);
   - log /joint_states at full rate, the controller state, and Gazebo contacts;
