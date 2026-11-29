@@ -73,6 +73,12 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
   - grasp envelope: at the end of the straight-in.
   - Time = up to that configuration plus the same motion back. Per contact, the log records t_first_touch, t_stop, traj_s and the reverse time.
   - The robot's own wrist force limit sits below the protective stop, so no reset delay is charged. Stopping distance and recovery are left out (PROVISIONAL).
+- (0c) R121 outcome, DECIDED 2026-11-29. The rule says fix both conditions and re-run the full-knowledge headline arms. The cause is unknown, so first a DIAGNOSTIC simulator run (user in agri-ws-e1's session: "yes"; confirmed here: "Yes, launch it"):
+  - replay [direct] [full knowledge] trees 9000–9008 (tree 9008 = R109's glitch) with `hier_v9ifd_seed0` (save-best), the 6-R88 models and selector, on the current install (the full-knowledge code is unchanged);
+  - log /joint_states at full rate, the controller state, and Gazebo contacts;
+  - question: after the pick, is the arm pushed by a Gazebo collision body, or not settled under the controller?
+  - Then ONE fix (the R120 camera reverse-out + the full-knowledge cause) in one new revision, and the camera block runs once.
+  - Diagnostic folder `experiment_results/diag_r121/`, never pooled with results.
 - (0b) Full-knowledge start-in-collision (3–5% of rule-trees), DECIDED 2026-11-29 (user: "Yes, measure it"). agri-ws-e1 measures offline, per arm: the phase that left the arm in collision, the share of attempts lost, and the time lost. Pre-set rule:
   - lost time < 1% of episode time on every arm AND the differences between arms within the R114 noise floor → the full-knowledge results stand, logged as a limitation, and the fix stays camera-only;
   - otherwise → a fix for both conditions (one revision) and a re-run of the full-knowledge headline arms.
