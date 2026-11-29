@@ -66,6 +66,10 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
 - STOP at gate 1 and at any design decision.
 
 **ISSUES FOR REVIEW (2026-11-29):**
+- (0, BLOCKING) R120: start state in collision after touch discovery. The first 6-R119 camera run (`cam_rules_b`) was STOPPED at 15:04 after 3 trees, and the chain is stopped. Proposed fix (needs the user):
+  - after a firm contact, the arm reverses along its executed path to the attempt's start (as a UR5e is jogged back after a protective stop), with the time charged;
+  - only then does the touched object enter the scene;
+  - both cycles; a camera-environment change, so a new revision before any camera result.
 - (1) agri-ws-17's session was offline from 2026-11-27 ~16:40 to 2026-11-29 14:27. V7w finished at 16:37 but was logged only on 11-29 (R118). The fixed camera patches had not been re-sent for review, so nothing was applied and no camera run started.
 - (2) Wi-Fi: "EUE 1" got auto-connect priority 10 on 2026-11-27 (user request: reconnect to EUE). It is connected now.
 - (3) A feeder reaching back to the wrist would be scored by the 5 cm proxy; the UR5e wrist-3 mesh radius is 3.8–4.4 cm. The generator can't produce that case; noted, not changed.

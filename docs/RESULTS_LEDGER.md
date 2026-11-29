@@ -193,6 +193,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | measured | environment | use for the thesis | notes |
 |---|---|---|---|---|
+| R120 | 2026-11-29 | env-v6 (6-R119 + 6-R88), **[basket] + [direct] [camera] diagnostic: start state in collision after touch discovery** (MoveIt log + health counters) | VALID (diagnostic); **the first 6-R119 camera run was stopped**; a design decision for the user | 6-R88 camera rule-trees with instant plan failures 20% / 18% (full knowledge 5% / 3%); 6-R119 2 of the first 3 trees; R99 / R100 carry the effect |
 | R119 | 2026-11-29 | **6-R119 definition (camera environment only): N11 hidden wood + N12 backed fruit + the unified contact rule; N8 green share, N9p camera pose oracle** (user decisions 2026-11-18 … 11-29; reviewed by agri-ws-e1) | DEFINITION (in force from ef5c590) | camera results from here on are 6-R119 (folder env6-R119/), never pooled with 6-R88 camera rows; full-knowledge path unchanged (offline check) |
 | R118 | 2026-11-27 | env-v6 (6-R88), **[basket] + [direct] [full knowledge] V7w: the R111 winners on the validation trees (the headline learned sequencer)** (simulator, 4 models × 30 trees, rules reused) | VALID (validation, 2 seeds); **NO GAIN** in both cycles | headline (mean of the winners): basket 166.2, − nearest −0.3 (−6.2 to +5.0); fruit to fruit 198.6, − nearest −3.6 (−8.4 to +1.7), − tsp −4.7 (−12.6 to +3.7); same as the end models |
 | R117 | 2026-11-26 | env-v6 (6-R88), **[direct] [full knowledge] selection-tree scoring (R111) of the learned sequencer, fruit to fruit** (simulator, 15 grid snapshots + save-best + end, seeds 0 + 1, + nearest, trees 9200–9229) | VALID (model selection); winners' validation numbers PENDING (V7w proposed) | winners s0@1000 (199.7, − nearest +1.2) and s1@3000 (193.8, −4.7); snapshot spread (SD 4.6 / 3.0) ≤ evaluation noise (≈ 5.9 / 6.5): the trees cannot separate them; 14 of 15 snapshots below nearest-first |
@@ -343,6 +344,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | Result | Status |
 |---|---|---|
+| R120 | **[camera] After a contact the touched fruit or wood enters MoveIt's scene with the arm still against it, so the next plans fail ("start state in collision"); in the basket cycle nothing moves the arm away.** 20% / 18% of the 6-R88 camera rule-trees were hit (R99 carries it); 2 of the first 3 6-R119 trees. First 6-R119 camera run stopped. | VALID (diagnostic) |
 | R119 | **6-R119, camera environment: the planner knows only the wood the camera has seen or the arm has touched (N11); a fruit with wood behind it is a firm contact (N12, estimates); the gripper is scored with its real box, the arm behind it with the 5 cm proxy, the held fruit on the carry, on every motion (unified rule).** N8 green share recorded; N9p oracle available. Full knowledge unchanged. | DEFINITION |
 | R118 | **[basket] + [direct] [full knowledge] The headline learned sequencer (R111 winners, validation trees) does not beat the rules: basket 166.2 fruit/h, − nearest-first −0.3 (−6.2 to +5.0); fruit to fruit 198.6, − nearest-first −3.6 (−8.4 to +1.7), − tsp −4.7 (−12.6 to +3.7).** NO GAIN in both cycles; about the same as the end models. Closes the full-knowledge V5–V7 comparison (2 seeds). | VALID (validation, 2 seeds) |
 | R117 | **[direct] [full knowledge] R111 selection picks s0@1000 and s1@3000 in fruit to fruit, but the snapshots' scores on the 30 selection trees spread no more than evaluation noise: the pick is a draw among equals.** On this fresh tree set 14 of 15 snapshots score below nearest-first (grid means −6.0 / −9.5), repeating R107 / R113. Winners' validation numbers pending (V7w). | VALID (model selection) |
@@ -499,6 +501,37 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 **Every entry in this part is measured in the current environment:** env-v6 at revision 6-R88 = 6-R61 + the catch net (R79) + the release rule and the stepped net with its low apron (R85) + the state-validity check that sees the attached gripper (R88), with the camera side completed at 6-R79 (R81). Results folder `~/agri_ws/experiment_results/env6-R88/`, code tag `env6-R88`. These are the numbers to quote, each with its cycle and knowledge tag. Newest first.
 
+
+## R120. [basket] + [direct] [camera] Diagnostic: after a contact the touched object enters MoveIt's scene with the arm against it, so every next plan fails (start state in collision); stopped the first 6-R119 camera run (2026-11-29)
+
+**Setting.**
+- Diagnostic of the **camera environment** (partial knowledge, `cluster_full_tree_perception_env.py`) in **revision 6-R119** (results folder `env6-R119/`) and, for comparison, the **6-R88** camera and full-knowledge rule runs (`env6-R88/`).
+- Cycles: [basket] and [direct] (fruit to fruit).
+- Order: the rules (nearest-first …).
+- Pose choice: `lowlevel_v4` / `lowlevel_v4d_ft` (the 6-R88 selectors, `--ll-revision 6-R88`).
+- Trees: validation 9000–9002 (6-R119) and 9000–9029 (6-R88).
+- Sources: MoveIt's own log and the per-tree health counters.
+
+**Status: VALID** (diagnostic). **The first 6-R119 camera run (`cam_rules_b`, V4, started 14:59) was STOPPED by hand at 15:04 after 3 trees.** Its records are not used. A design decision for the user (ROBUSTNESS_PLAN "ISSUES FOR REVIEW").
+
+**Finding.**
+- After a FIRM contact, the touched object (a fruit, Q17 touch discovery, or now a wood segment, N11) is added to MoveIt's scene at once, while the gripper is still against it.
+- MoveIt then reports **"Start state appears to be in collision"** (e.g. `col_wseg_47` / `col_orange_13` vs the attached gripper). Every following plan from that posture is invalid ("plan_fail_instant", code −2), and its "fix start state" adapter jumps 0.7–1.0 rad or gives up.
+- In the basket cycle there is no move away after a failed attempt (fruit to fruit escapes to park). So the arm can stay stuck for the rest of the tree.
+
+| runs | rule-trees with instant plan failures | "start state in collision" (MoveIt log) |
+|---|---|---|
+| 6-R119 camera basket, first 3 trees | 2 / 3 (tree 9001: 10 failures, 0 of 4 picked) | 33 (14 fix-start + 19 wood) |
+| 6-R88 camera basket (V4, R99) | 43 / 210 (20%); 12 trees with 0 picks | 259 |
+| 6-R88 camera fruit to fruit (V3, R99) | 42 / 240 (18%) | — |
+| 6-R88 full knowledge basket (V1) | 10 / 210 (5%) | 62 |
+| 6-R88 full knowledge fruit to fruit (V2) | 8 / 240 (3%) | 37 |
+
+**Reading.**
+- The 6-R88 camera results (R99, R100) carry this effect: part of "the camera's cost" there is an arm stuck after touch discoveries, not perception.
+- N11's wood contacts make it much more frequent.
+- The full-knowledge runs have a smaller residue from other causes; it was not investigated here.
+- A real UR5e after a protective stop is reversed out (jogged back) before it moves on. The simulator has no such step after a contact.
 
 ## R119. [camera] Definition: revision 6-R119 = N11 hidden wood + N12 backed fruit + the unified contact rule (camera environment only); N8 green share and N9p camera pose oracle added (output / diagnostic) (2026-11-29)
 
