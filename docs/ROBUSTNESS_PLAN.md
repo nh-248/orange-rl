@@ -66,7 +66,7 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
 - STOP at gate 1 and at any design decision.
 
 **ISSUES FOR REVIEW (2026-11-29):**
-- (0, BLOCKING) R120: start state in collision after touch discovery. The first 6-R119 camera run (`cam_rules_b`) was STOPPED at 15:04 after 3 trees, and the chain is stopped. Proposed fix (needs the user):
+- (0) R120, DECIDED 2026-11-29 (user: "Reverse out, then map"): after a firm contact the arm retraces its executed path back to the attempt's start, with the time charged; only then does the touched object enter the planner's map. Both cycles. A new camera revision. The stopped 6-R119 run's 3 trees are discarded. Background: start state in collision after touch discovery. The first 6-R119 camera run (`cam_rules_b`) was STOPPED at 15:04 after 3 trees, and the chain is stopped. Proposed fix (needs the user):
   - after a firm contact, the arm reverses along its executed path to the attempt's start (as a UR5e is jogged back after a protective stop), with the time charged;
   - only then does the touched object enter the scene;
   - both cycles; a camera-environment change, so a new revision before any camera result.
