@@ -193,6 +193,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | measured | environment | use for the thesis | notes |
 |---|---|---|---|---|
+| R121 | 2026-11-29 | env-v6 (6-R88), **[basket] + [direct] [full knowledge] start-state failures: their cost** (offline, all 6-R88 full-knowledge evaluations) | VALID (diagnostic); rule (1) FAIL, (2) PASS → **fix in both conditions + re-run the full-knowledge headline arms**; cause not identified | −2.8 / −4.5 fruit/h per failure; worst arm 3.6% / 3.7% of time; spread 5.4 / 7.2 within noise; simulator randomness, bursty; R109's tree 9008 is this glitch |
 | R120 | 2026-11-29 | env-v6 (6-R119 + 6-R88), **[basket] + [direct] [camera] diagnostic: start state in collision after touch discovery** (MoveIt log + health counters) | VALID (diagnostic); **the first 6-R119 camera run was stopped**; a design decision for the user | 6-R88 camera rule-trees with instant plan failures 20% / 18% (full knowledge 5% / 3%); 6-R119 2 of the first 3 trees; R99 / R100 carry the effect |
 | R119 | 2026-11-29 | **6-R119 definition (camera environment only): N11 hidden wood + N12 backed fruit + the unified contact rule; N8 green share, N9p camera pose oracle** (user decisions 2026-11-18 … 11-29; reviewed by agri-ws-e1) | DEFINITION (in force from ef5c590) | camera results from here on are 6-R119 (folder env6-R119/), never pooled with 6-R88 camera rows; full-knowledge path unchanged (offline check) |
 | R118 | 2026-11-27 | env-v6 (6-R88), **[basket] + [direct] [full knowledge] V7w: the R111 winners on the validation trees (the headline learned sequencer)** (simulator, 4 models × 30 trees, rules reused) | VALID (validation, 2 seeds); **NO GAIN** in both cycles | headline (mean of the winners): basket 166.2, − nearest −0.3 (−6.2 to +5.0); fruit to fruit 198.6, − nearest −3.6 (−8.4 to +1.7), − tsp −4.7 (−12.6 to +3.7); same as the end models |
@@ -344,6 +345,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | Result | Status |
 |---|---|---|
+| R121 | **[basket] + [direct] [full knowledge] Start-state failures (the arm "in collision" or off its trajectory start, then instant plan failures) cost about 3 / 4.5 fruit/h per failure, up to 3.6% / 3.7% of an arm's time; random, not policy; nearest-first is barely hit.** By the pre-set rule: fix in both conditions, re-run the full-knowledge headline arms. Cause not identified (contact in Gazebo vs settling). R109's save-best gap is this glitch. | VALID (diagnostic) |
 | R120 | **[camera] After a contact the touched fruit or wood enters MoveIt's scene with the arm still against it, so the next plans fail ("start state in collision"); in the basket cycle nothing moves the arm away.** 20% / 18% of the 6-R88 camera rule-trees were hit (R99 carries it); 2 of the first 3 6-R119 trees. First 6-R119 camera run stopped. | VALID (diagnostic) |
 | R119 | **6-R119, camera environment: the planner knows only the wood the camera has seen or the arm has touched (N11); a fruit with wood behind it is a firm contact (N12, estimates); the gripper is scored with its real box, the arm behind it with the 5 cm proxy, the held fruit on the carry, on every motion (unified rule).** N8 green share recorded; N9p oracle available. Full knowledge unchanged. | DEFINITION |
 | R118 | **[basket] + [direct] [full knowledge] The headline learned sequencer (R111 winners, validation trees) does not beat the rules: basket 166.2 fruit/h, − nearest-first −0.3 (−6.2 to +5.0); fruit to fruit 198.6, − nearest-first −3.6 (−8.4 to +1.7), − tsp −4.7 (−12.6 to +3.7).** NO GAIN in both cycles; about the same as the end models. Closes the full-knowledge V5–V7 comparison (2 seeds). | VALID (validation, 2 seeds) |
@@ -501,6 +503,49 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 **Every entry in this part is measured in the current environment:** env-v6 at revision 6-R88 = 6-R61 + the catch net (R79) + the release rule and the stepped net with its low apron (R85) + the state-validity check that sees the attached gripper (R88), with the camera side completed at 6-R79 (R81). Results folder `~/agri_ws/experiment_results/env6-R88/`, code tag `env6-R88`. These are the numbers to quote, each with its cycle and knowledge tag. Newest first.
 
+
+## R121. [basket] + [direct] [full knowledge] Start-state failures under full knowledge: about 3 fruit/h per failure; by the pre-set rule the fix goes into both conditions and the full-knowledge headline arms are re-run (2026-11-29)
+
+**Setting.**
+- Diagnostic (offline, no simulator) of the **full-knowledge** environment, **revision 6-R88** (results folder `env6-R88/`), **[basket]** and **[direct]** (fruit to fruit), each within its own cycle.
+- Runs:
+  - validation trees 9000–9029 (all rules + the V6 / V7 models: save-best, end, snapshots, V7w winners);
+  - the nearest-first replicates (R114);
+  - selection trees 9200–9229 (all snapshots, R116 / R117).
+- Pose choice: the learned selectors (`lowlevel_v4`, `lowlevel_v4d_ft`). Carry-down on (fruit to fruit). Leaving: each run's own rule.
+- **Failure** = `plan_fail_instant` + `exec_start_retry_gave_up` per tree (`health_per_tree.csv`): the start-state failures behind R120's full-knowledge residue.
+- **Cost per failure** = the paired slope of the per-tree fruit/h difference on the failure difference, over IDENTICAL-policy pairs (same-weight models, and nearest-first vs its replicate):
+  - basket: 4 pairs, 120 tree pairs;
+  - fruit to fruit: 3 pairs, 90 tree pairs.
+  - Bootstrap intervals.
+- Script `env6-R88/analysis/fk_start_state_cost.py` (sha256 773dac28d849…, written by agri-ws-e1), output `fk_start_state_cost.txt`. Re-run by agri-ws-17: output identical.
+- Pre-set rule (user 2026-11-29, "Yes, measure it"; ROBUSTNESS_PLAN 0b):
+  - (1) charged time < 1% of episode time on every arm AND (2) the between-arm spread within the R114 noise floor → the results stand as a limitation;
+  - otherwise → a fix in both conditions and a re-run of the full-knowledge headline arms.
+
+**Status: VALID** (diagnostic). **Rule outcome: (1) FAILS, (2) PASSES in both cycles → by the agreed rule, a fix in BOTH conditions (full knowledge and camera, one revision), then a re-run of the full-knowledge headline arms.** The cause is not yet identified (below).
+
+| | basket | fruit to fruit |
+|---|---|---|
+| cost per failure (per-tree fruit/h) | −2.8 (−5.7 to −2.1) | −4.5 (−7.7 to −3.8) |
+| nearest-first (validation / replicate / selection trees) | 0.0 / −0.3 / −0.5 | −0.4 / −1.8 / −0.9 |
+| worst arms | easiest −5.4 (validation); final seed 1 −5.1 (selection) | snapshot s0@10000 −7.2 (selection); seed-0 save-best −6.7, random −6.6 (validation) |
+| rule (1): largest charged-time share (< 1%?) | **3.6% → FAIL** | **3.7% → FAIL** |
+| rule (2): between-arm spread vs R114 noise | 5.4 vs ±6.7 → PASS | 7.2 vs ±10.8 → PASS |
+
+**Findings (agri-ws-e1, checked).**
+- **Simulator randomness, not policy.** Same-weight pairs differ (basket: final seed 1, 1.83 failures per tree, vs the same weights as snapshot s1@5000, 1.10).
+- **Bursty:** 0–17% of trees per arm, often many failures on one tree.
+- **It hits learned models and some rules more than nearest-first,** so it slightly understates the learned models. R113's seed-1 end model (−9.3 vs nearest) carries only −0.4 of it on validation.
+- **R109's save-best gap is this glitch.** Tree 9008 (save-best: exec_start_rejected 117, retry_gave_up 37, failed plans 44; nearest-first 0) is the environment, not the policy. This most likely closes the pinned "save-best retry weakness".
+
+**Mechanism, partly seen.**
+- It starts with "Invalid Trajectory: start point deviates from current robot state more than 0.01" (e.g. after a pick, the retreat's Cartesian path is rejected: wrist 1 expected −1.505 rad, current −1.478).
+- The logged joints keep changing between retries (wrist 2 −0.324 → −0.407 → −0.385 rad within 1.5 s): the Gazebo arm is not settled, or is being pushed.
+- Then "start state in collision": col_primary / trunk / feeder against the gripper and wrists (full knowledge), col_orange (fruit to fruit). Instant plan failures follow until the tree ends.
+- **Cause NOT identified:** a physical contact in Gazebo at the grasp (the wood and fruit are collision bodies under full knowledge) vs the controller not settling.
+
+**Next (user's call):** a diagnostic simulator run before the fix, as proposed by agri-ws-e1. Replay tree 9008 with the seed-0 save-best fruit-to-fruit model, with full-rate /joint_states and Gazebo contacts (gripper, wrist links). Then the fix goes into the same revision as the R120 camera fix, so the camera block runs once.
 
 ## R120. [basket] + [direct] [camera] Diagnostic: after a contact the touched object enters MoveIt's scene with the arm against it, so every next plan fails (start state in collision); stopped the first 6-R119 camera run (2026-11-29)
 
@@ -829,7 +874,7 @@ Seed-1 paired differences (95% CI): end − nearest +3.0 (−2.5 to +8.1), − l
 
 **Status: VALID** (method). It is the evidence behind the user's 2026-11-23 rule: the headline learned model is the end-of-training model.
 
-**Finding.** `SaveBestModel` (`training_callbacks.py`) saves whenever the mean reward of the last 100 training episodes (`ep_info_buffer`, random training trees, exploration 0.05) beats its best so far; checks every 250 decisions. The fruit-to-fruit save-best model was written 2026-11-21 20:53, shortly after the extension resumed at 5,000, i.e. the model at ≈ decision 5,250 (sidecar 13.89; across checks that rolling mean ranges ≈ 9.6–13.2). On the 30 validation trees it scores **183.7** fruit/h, against **198.1** at 2,500 and **200.8** at 10,000 (R107): the luckiest stretch of training rewards, not the best policy. **Corrected 2026-11-23 (agri-ws-e1):** the save-best − end gap, −17.0 (−39.2 to −0.4), sits almost entirely on three trees (9008 −161.1, 9023 −74.0, 9025 −53.0 fruit/h; −2.1 without them; re-computed here). An earlier wording, "checkpoints about 250 decisions apart can differ by ≈ 17 fruit/h", was wrong: the evaluated models are 2,500, ≈ 5,250 and 10,000 decisions. So the save-best model is one bad model with a specific failure (it keeps attempting fruit whose plans fail), not a general swing between neighbouring checkpoints; the main point stands: the training-reward proxy ranks luck on the training trees. In the basket the same proxy happened to pick the best of the three evaluated models (168.7 vs 167.3 / 165.5, R106): its ranking is not consistent between cycles.
+**Finding.** `SaveBestModel` (`training_callbacks.py`) saves whenever the mean reward of the last 100 training episodes (`ep_info_buffer`, random training trees, exploration 0.05) beats its best so far; checks every 250 decisions. The fruit-to-fruit save-best model was written 2026-11-21 20:53, shortly after the extension resumed at 5,000, i.e. the model at ≈ decision 5,250 (sidecar 13.89; across checks that rolling mean ranges ≈ 9.6–13.2). On the 30 validation trees it scores **183.7** fruit/h, against **198.1** at 2,500 and **200.8** at 10,000 (R107): the luckiest stretch of training rewards, not the best policy. **Note 2026-11-29 (R121):** tree 9008, the largest of the three, is the start-state glitch of R121 (save-best: exec_start_rejected 117, retry_gave_up 37, failed plans 44; nearest-first 0), i.e. the simulator, not the policy. This most likely closes the pinned "save-best retry weakness". **Corrected 2026-11-23 (agri-ws-e1):** the save-best − end gap, −17.0 (−39.2 to −0.4), sits almost entirely on three trees (9008 −161.1, 9023 −74.0, 9025 −53.0 fruit/h; −2.1 without them; re-computed here). An earlier wording, "checkpoints about 250 decisions apart can differ by ≈ 17 fruit/h", was wrong: the evaluated models are 2,500, ≈ 5,250 and 10,000 decisions. So the save-best model is one bad model with a specific failure (it keeps attempting fruit whose plans fail), not a general swing between neighbouring checkpoints; the main point stands: the training-reward proxy ranks luck on the training trees. In the basket the same proxy happened to pick the best of the three evaluated models (168.7 vs 167.3 / 165.5, R106): its ranking is not consistent between cycles.
 
 **Checked, not faults:** SB3 2.3 saves `ep_info_buffer` with the model and the best-reward sidecar survives a resume; exploration after `--extend` stays at 0.05; the GazeboLinkLost resumes at 8,250 / 9,250 are clean.
 

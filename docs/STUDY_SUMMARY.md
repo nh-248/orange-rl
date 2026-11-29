@@ -238,7 +238,7 @@ Reward and learner stay unchanged; the full-knowledge selectors are untouched [R
 - tags [basket] / [direct], [full knowledge] / [camera], and **[oracle]** for oracle runs;
 - a row in the G4 run register.
 
-Next free ID: **R121**. Current revision **6-R119** (camera env changed, R119; full knowledge = 6-R88).
+Next free ID: **R122**. Current revision **6-R119** (camera env changed, R119; full knowledge = 6-R88).
 
 **Plan.** Document every agreed trial in `ROBUSTNESS_PLAN.md` the same turn.
 
