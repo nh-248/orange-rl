@@ -193,6 +193,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | measured | environment | use for the thesis | notes |
 |---|---|---|---|---|
+| R123 | 2026-11-29 | simulator harness (installed ef5c590), **[full knowledge] DIAGNOSTIC: does Gazebo spawn / delete make the held arm oscillate?** (arm at HOME; 100 single + 10 × 40 spawn/delete vs controls) | VALID (diagnostic); **hypothesis NOT confirmed** | 0 holding-error windows in every phase (max error 0.0001 rad); the trigger stays unknown; the safety net is the fix |
 | R122 | 2026-11-29 | env-v6 (full-knowledge code of 6-R88, installed ef5c590), **[direct] [full knowledge] DIAGNOSTIC simulator run: why the start-state failures happen** (trees 9000–9008, nearest + save-best, rosbag + contacts) | VALID (diagnostic) | the simulated arm OSCILLATES while holding (up to 17.9 rad/s, 6.2 rad peak-to-peak; 6.6% of holding windows); no contact, no CPU starvation; trigger hypothesis: Gazebo spawn/delete disturbing the position interface |
 | R121 | 2026-11-29 | env-v6 (6-R88), **[basket] + [direct] [full knowledge] start-state failures: their cost** (offline, all 6-R88 full-knowledge evaluations) | VALID (diagnostic); rule (1) FAIL, (2) PASS → **fix in both conditions + re-run the full-knowledge headline arms**; cause not identified | −2.8 / −4.5 fruit/h per failure; worst arm 3.6% / 3.7% of time; spread 5.4 / 7.2 within noise; simulator randomness, bursty; R109's tree 9008 is this glitch |
 | R120 | 2026-11-29 | env-v6 (6-R119 + 6-R88), **[basket] + [direct] [camera] diagnostic: start state in collision after touch discovery** (MoveIt log + health counters) | VALID (diagnostic); **the first 6-R119 camera run was stopped**; a design decision for the user | 6-R88 camera rule-trees with instant plan failures 20% / 18% (full knowledge 5% / 3%); 6-R119 2 of the first 3 trees; R99 / R100 carry the effect |
@@ -346,6 +347,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | Result | Status |
 |---|---|---|
+| R123 | **[full knowledge] Spawning and deleting fruit-like models in Gazebo does not disturb the held arm (0 holding-error windows in 925 test windows vs 0 in 240 control windows).** R122's trigger hypothesis is rejected; the cause stays unknown; the safety net (wait until still) is the fix. | VALID (diagnostic) |
 | R122 | **[direct] [full knowledge] The start-state failures are a simulator artefact: the simulated arm oscillates while holding still (all 18 deviation events, 0.16–17.9 rad/s, 3–5 s after a finished move), with no contact and the real-time factor at 1.00.** Suspected trigger: Gazebo deleting / spawning models (the picked fruit, the tree reset). | VALID (diagnostic) |
 | R121 | **[basket] + [direct] [full knowledge] Start-state failures (the arm "in collision" or off its trajectory start, then instant plan failures) cost about 3 / 4.5 fruit/h per failure, up to 3.6% / 3.7% of an arm's time; random, not policy; nearest-first is barely hit.** By the pre-set rule: fix in both conditions, re-run the full-knowledge headline arms. Cause not identified (contact in Gazebo vs settling). R109's save-best gap is this glitch. | VALID (diagnostic) |
 | R120 | **[camera] After a contact the touched fruit or wood enters MoveIt's scene with the arm still against it, so the next plans fail ("start state in collision"); in the basket cycle nothing moves the arm away.** 20% / 18% of the 6-R88 camera rule-trees were hit (R99 carries it); 2 of the first 3 6-R119 trees. First 6-R119 camera run stopped. | VALID (diagnostic) |
@@ -505,6 +507,37 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 **Every entry in this part is measured in the current environment:** env-v6 at revision 6-R88 = 6-R61 + the catch net (R79) + the release rule and the stepped net with its low apron (R85) + the state-validity check that sees the attached gripper (R88), with the camera side completed at 6-R79 (R81). Results folder `~/agri_ws/experiment_results/env6-R88/`, code tag `env6-R88`. These are the numbers to quote, each with its cycle and knowledge tag. Newest first.
 
+
+## R123. [full knowledge] DIAGNOSTIC: Gazebo spawning / deleting models does NOT make the held arm oscillate; the trigger hypothesis of R122 is rejected (2026-11-29)
+
+**Setting.**
+- Simulator test (user 2026-11-29, "Yes, run the test"; ROBUSTNESS_PLAN 0d) of the simulation harness, not of a policy.
+- Installed code ef5c590; isolated folder `experiment_results/diag_r121/`.
+- No tree. The arm is commanded to HOME and holds there.
+- Phases:
+  - B1: 60 s control;
+  - A: one fruit-like model (the environment's fruit SDF, 3.25 cm sphere with collision) spawned and deleted 100 times, ≈ 0.3 s apart;
+  - C: 10 bursts of 40 such models spawned, then deleted (a tree's worth);
+  - B2: 60 s control.
+- /joint_states recorded at 493 Hz in all phases (247,547 samples; `logs/trigger_test.npz`) plus a rosbag (`logs/bag_trigger`).
+- Script `diag_r121/trigger_test.py`, launcher `trigger_r122.sh`; run 16:11 → 16:19, rc 0.
+- **Pre-set reading:** the hypothesis is confirmed if A or C shows holding-error windows (0.5 s windows with max |q − q_home| > 0.02 rad) and B shows none.
+
+**Status: VALID** (diagnostic). **The hypothesis is NOT confirmed.**
+
+| phase | duration | 0.5 s windows | holding-error windows | max error | max speed |
+|---|---|---|---|---|---|
+| B1 control | 60.0 s | 120 | 0 | 0.0001 rad | 0.000 rad/s |
+| A: 100 × spawn + delete one fruit | 101.4 s | 203 | **0** | 0.0001 rad | 0.000 rad/s |
+| C: 10 × 40 fruit spawned and deleted | 274.5 s | 550 | **0** | 0.0001 rad | 0.000 rad/s |
+| B2 control | 60.0 s | 120 | 0 | 0.0001 rad | 0.000 rad/s |
+
+**Reading.**
+- Spawning and deleting models by itself does not disturb a held arm. The R122 oscillation needs something else, e.g. the arm in a loaded pose after a motion, overlapping trajectory commands, or a reset sequence. It was not identified, and is not pursued further (no fix spiral; ROBUSTNESS_PLAN 0d's design applies).
+- Consequence for the fix (pre-set in 0d):
+  - no "stop deleting fruit mid-tree" change;
+  - the SAFETY NET (wait until the arm is still before every plan / execution; re-hold if it is not; Cartesian planning from the actual state) is the fix, in both conditions;
+  - its counters (settle_waits, settle_failed …) show the residual incidence in every run.
 
 ## R122. [direct] [full knowledge] DIAGNOSTIC: the start-state failures come from the SIMULATED arm oscillating while it holds still, not from contact or settling (2026-11-29)
 
