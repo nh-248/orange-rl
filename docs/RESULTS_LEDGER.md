@@ -193,6 +193,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | measured | environment | use for the thesis | notes |
 |---|---|---|---|---|
+| R119 | 2026-11-29 | **6-R119 definition (camera environment only): N11 hidden wood + N12 backed fruit + the unified contact rule; N8 green share, N9p camera pose oracle** (user decisions 2026-11-18 … 11-29; reviewed by agri-ws-e1) | DEFINITION (in force from ef5c590) | camera results from here on are 6-R119 (folder env6-R119/), never pooled with 6-R88 camera rows; full-knowledge path unchanged (offline check) |
 | R118 | 2026-11-27 | env-v6 (6-R88), **[basket] + [direct] [full knowledge] V7w: the R111 winners on the validation trees (the headline learned sequencer)** (simulator, 4 models × 30 trees, rules reused) | VALID (validation, 2 seeds); **NO GAIN** in both cycles | headline (mean of the winners): basket 166.2, − nearest −0.3 (−6.2 to +5.0); fruit to fruit 198.6, − nearest −3.6 (−8.4 to +1.7), − tsp −4.7 (−12.6 to +3.7); same as the end models |
 | R117 | 2026-11-26 | env-v6 (6-R88), **[direct] [full knowledge] selection-tree scoring (R111) of the learned sequencer, fruit to fruit** (simulator, 15 grid snapshots + save-best + end, seeds 0 + 1, + nearest, trees 9200–9229) | VALID (model selection); winners' validation numbers PENDING (V7w proposed) | winners s0@1000 (199.7, − nearest +1.2) and s1@3000 (193.8, −4.7); snapshot spread (SD 4.6 / 3.0) ≤ evaluation noise (≈ 5.9 / 6.5): the trees cannot separate them; 14 of 15 snapshots below nearest-first |
 | R116 | 2026-11-26 | env-v6 (6-R88), **[basket] [full knowledge] selection-tree scoring (R111) of the learned sequencer, basket** (simulator, 10 grid snapshots + save-best + end, seeds 0 + 1, + nearest, trees 9200–9229) | VALID (model selection); winners' validation numbers PENDING (V7w proposed) | winners s0@3000 (165.5, − nearest +1.2) and s1@4000 (168.6, +4.3); snapshot spread (SD 3.0 / 2.4) < evaluation noise (≈ 4.1 / 6.3): the trees cannot separate them; every snapshot ties nearest-first |
@@ -342,6 +343,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | Result | Status |
 |---|---|---|
+| R119 | **6-R119, camera environment: the planner knows only the wood the camera has seen or the arm has touched (N11); a fruit with wood behind it is a firm contact (N12, estimates); the gripper is scored with its real box, the arm behind it with the 5 cm proxy, the held fruit on the carry, on every motion (unified rule).** N8 green share recorded; N9p oracle available. Full knowledge unchanged. | DEFINITION |
 | R118 | **[basket] + [direct] [full knowledge] The headline learned sequencer (R111 winners, validation trees) does not beat the rules: basket 166.2 fruit/h, − nearest-first −0.3 (−6.2 to +5.0); fruit to fruit 198.6, − nearest-first −3.6 (−8.4 to +1.7), − tsp −4.7 (−12.6 to +3.7).** NO GAIN in both cycles; about the same as the end models. Closes the full-knowledge V5–V7 comparison (2 seeds). | VALID (validation, 2 seeds) |
 | R117 | **[direct] [full knowledge] R111 selection picks s0@1000 and s1@3000 in fruit to fruit, but the snapshots' scores on the 30 selection trees spread no more than evaluation noise: the pick is a draw among equals.** On this fresh tree set 14 of 15 snapshots score below nearest-first (grid means −6.0 / −9.5), repeating R107 / R113. Winners' validation numbers pending (V7w). | VALID (model selection) |
 | R116 | **[basket] [full knowledge] R111 selection picks s0@3000 and s1@4000 in the basket, but the snapshots' scores on the 30 selection trees spread less than evaluation noise: the pick is a draw among equals.** Every snapshot ties nearest-first (−5.6 to +4.3, all n.s.), repeating R106 / R112. Winners' validation numbers pending (V7w). | VALID (model selection) |
@@ -497,6 +499,54 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 **Every entry in this part is measured in the current environment:** env-v6 at revision 6-R88 = 6-R61 + the catch net (R79) + the release rule and the stepped net with its low apron (R85) + the state-validity check that sees the attached gripper (R88), with the camera side completed at 6-R79 (R81). Results folder `~/agri_ws/experiment_results/env6-R88/`, code tag `env6-R88`. These are the numbers to quote, each with its cycle and knowledge tag. Newest first.
 
+
+## R119. [camera] Definition: revision 6-R119 = N11 hidden wood + N12 backed fruit + the unified contact rule (camera environment only); N8 green share and N9p camera pose oracle added (output / diagnostic) (2026-11-29)
+
+**Setting.** Environment definition (no measurement) · new revision **6-R119** (from 6-R88) · applies to the **[camera]** environment only (`cluster_full_tree_perception_env.py`), both cycles · the **[full knowledge]** code path is unchanged (offline check: every full-knowledge env module byte-identical to the 6-R88 commit; every pre-existing function of vision_model / pose_rules unchanged), so the 6-R88 full-knowledge results stand. Results go to `experiment_results/env6-R119/`. Decided by the user (N11 2026-11-19: "yes, def worth fixing before camera runs"; N12 2026-11-19 / thresholds 2026-11-23; N8 2026-11-18; N9p 2026-11-19); coded and approved for application 2026-11-27 ("yes to your first suggestion / yes to your second suggestion"); unified contact rule decided 2026-11-27 ("Unify now"); go 2026-11-29 ("yes go ahead"). Reviewed by agri-ws-e1 (three rounds: the own-feeder false contact, the narrow selector flag, the held fruit's true centre; all fixed before application).
+
+**Status: DEFINITION** (in force from commit ef5c590).
+
+1. **N11 hidden wood.**
+   - The wood (trunk, scaffolds, laterals) is cut into 5 cm segments.
+   - The planner knows a segment only once a camera look sees at least half of its 3 rays (same ray model as for fruit: leaves, other wood, live fruit and the arm block the view), or once the arm touches it.
+   - Only known segments are in MoveIt's scene, the corridor check, the decision census and the woody-distance feature. With all wood known, the corridor check equals the old one exactly (offline: 1,704 / 1,704 pose checks identical on 5 trees).
+   - An unseen segment that the arm touches on the executed path (stand-off move, straight-in, or the grasp envelope; the contact geometry of item 2b) is a **firm** contact: the attempt fails, the motion time is charged, and the touched segments become known. On the retreat / carry (the held fruit included) it is counted and the pick stands (as for fruit).
+   - Wood is visual-only in Gazebo in this environment, as the fruit, so the simulated arm cannot jam on wood it was not told about. Contacts are geometric.
+   - **PROVISIONAL** (no rig measurement): the 50% seen rule (deterministic, no detection draw) and the 5 cm arm proxy (for the arm behind the gripper; the UR5e wrist-3 collision mesh is 3.8–4.4 cm, so the proxy is a little conservative there). Diagnostic: `known_wood_proxy_hits` counts KNOWN segments inside the same proxy on executed paths (MoveIt kept clear of those), a check of the proxy against MoveIt's geometry.
+   - First-look share of segments seen on 3 offline trees: trunk 18–72%, scaffolds 54–64%, laterals 14–29%.
+2. **N12 backed fruit**, rule (b′) of 2026-11-23 (PROVISIONAL estimates, not measured; Q21d waits for real fruit):
+   - free-hanging: brush if depth ≤ stem (1–5 cm), firm above;
+   - BACKED if true wood (including wood the planner does not know) is within the push depth d behind the fruit along the push (from the closest arm point to the fruit centre), or if a neighbouring fruit is within g1 < d and that neighbour, pushed d − g1 along the centre line at contact, reaches true wood. One level, no margin;
+   - backed contacts are always firm.
+   - The rule applies to undetected fruit (path and grasp envelope) and to detected fruit (Q20, path and envelope).
+   - Every contact is logged (`contact_log`: depth, stem, gaps to wood / fruit / chain, via, firm).
+2b. **The unified contact rule** (camera environment; user 2026-11-27 "Unify now"), for fruit and wood alike, on every executed motion:
+   - **the arm behind the gripper** (tool0 back: wrists, forearm, elbow, upper arm) = the 5 cm centre-line proxy, as before;
+   - **the gripper** = the box MoveIt attaches to tool0 (0.090 × 0.071 × 0.144 m), placed by forward kinematics at every step of the motion (tool0 = DH frame 6, checked against the URDF chain to 1e-9 m);
+   - **the grasp** = the R56 envelope (body and fingers, swept along the straight-in), now for unseen wood too;
+   - **the held fruit** on the retreat / carry = a sphere fixed in the gripper at the fruit's TRUE centre at the grasp (the tool went to the reported position, 4–12 mm off).
+   - Fruit contacts are now scored on the stand-off move AND the straight-in (before: the stand-off move only, the whole skeleton including the gripper as the proxy).
+   - Removes a false wood contact of the gripper with the target's own branch (stems < 1.75 cm, ≈ 19% of fruit) and closes the wrist / forearm / elbow gap on the straight-in.
+   - Offline: the own branch 1 cm above the target → no contact (the old rule fired); a touching neighbour above → none; beside along the closing axis → finger contact.
+
+3. **N8 green share** (output only, no decision reads it): at the first look, leaf pixels / crown pixels on the D435i colour grid (848 × 480, every 8 px), first hit among leaves, wood, fruit and the arm, inside the depth window. Recorded per tree (`percept.green_share`). The occlusion grade (light / medium / dense) is assigned in the analysis from the tertiles over the evaluation's trees, fixed before any outcome is read. Offline, 6 trees: 0.66–0.73 (a narrow range).
+4. **N9p camera pose oracle** [oracle] (eval only, not a policy): `run_hier_eval_only.py --perception --pose-rule oracle`.
+   - Every legal pose's stand-off move is planned (plan only) on the robot's own scene.
+   - Each probe is scored against the truth with the environment's rules: the planned stand-off path, the straight-in segment, the grasp envelope; hidden fruit, detected fruit surfaces, unseen wood, backed fruit.
+   - A firm contact makes the pose ineligible. The cheapest eligible pose is executed with a fresh plan; with none eligible, the shortest rule is used (flagged).
+   - Per decision it logs: costs, eligibility, contacts, the shortest rule's choice, and the frozen selector's choice (a query only).
+
+**Code.** Patches (env6-R88/supervise/):
+- `n11_n12_hidden_wood_backed.patch` (sha256 9691dcd64c53207f…): perception env, vision_model, gripper_model (docstring), env_revision (+ FULL_KNOWLEDGE_SAME_AS), run_hier_experiments (summary keys, `--ll-revision`), run_hier_eval_only (META), `offline_checks/check_hidden_wood_backed.py`, four revision-pinned checks, check_touch_discovery (the new geometry);
+- `n8_green_share.patch` (bea9f55bbeeda21d…): `check_green_share.py`;
+- `n9p_camera_oracle.patch` (3fc6f0b3dbc4c446…): pose_rules, perception env `probe_contacts` (calls the executed checks' own helpers; probe == executed on 10 scenes), run_hier_eval_only, `check_camera_oracle.py`.
+
+Full offline suite PASS in src after the apply (69 python checks + check_supervise.sh; `env6-R88/supervise/apply_r119.sh`, 2026-11-29 14:56).
+
+**Consequences.**
+- Every camera result from now on is 6-R119 and is never pooled with the 6-R88 camera rows (R99, R100).
+- The camera runs use the 6-R88 full-knowledge pose selectors (`lowlevel_v4`, `lowlevel_v4d_ft`) with the narrow flag `--ll-revision 6-R88`. It accepts only a selector trained under full knowledge from a revision listed in `env_revision.FULL_KNOWLEDGE_SAME_AS`, and it is recorded in each run's META. `--cross-version` is not used. This is justified by the offline check: the full-knowledge environment they were trained in is unchanged.
+- Brush / firm counts depend on PROVISIONAL thresholds (N12) and the wood proxy (N11), and are labelled so.
 
 ## R118. [basket] + [direct] [full knowledge] V7w: the R111 winners on the validation trees. The headline learned sequencer shows no gain in either cycle (2026-11-29)
 
