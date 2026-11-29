@@ -66,6 +66,16 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
 - STOP at gate 1 and at any design decision.
 
 **ISSUES FOR REVIEW (2026-11-29):**
+- (0a) R120 stop point, DECIDED 2026-11-29 (user, in agri-ws-e1's session: "i would rather go with the first suggestion"; confirmed in agri-ws-17's session: "Where it becomes firm"). The arm stops where the contact BECOMES FIRM:
+  - unseen wood: at the first touch;
+  - free-hanging fruit (hidden or Q20 detected): where the push depth first exceeds the stem; shallower pushes stay brushes, with no stop;
+  - backed fruit: where the depth first exceeds the backing gap (the same firm test as the contact rule, per configuration);
+  - grasp envelope: at the end of the straight-in.
+  - Time = up to that configuration plus the same motion back. Per contact, the log records t_first_touch, t_stop, traj_s and the reverse time.
+  - The robot's own wrist force limit sits below the protective stop, so no reset delay is charged. Stopping distance and recovery are left out (PROVISIONAL).
+- (0b) Full-knowledge start-in-collision (3–5% of rule-trees), DECIDED 2026-11-29 (user: "Yes, measure it"). agri-ws-e1 measures offline, per arm: the phase that left the arm in collision, the share of attempts lost, and the time lost. Pre-set rule:
+  - lost time < 1% of episode time on every arm AND the differences between arms within the R114 noise floor → the full-knowledge results stand, logged as a limitation, and the fix stays camera-only;
+  - otherwise → a fix for both conditions (one revision) and a re-run of the full-knowledge headline arms.
 - (0) R120, DECIDED 2026-11-29 (user: "Reverse out, then map"): after a firm contact the arm retraces its executed path back to the attempt's start, with the time charged; only then does the touched object enter the planner's map. Both cycles. A new camera revision. The stopped 6-R119 run's 3 trees are discarded. Background: start state in collision after touch discovery. The first 6-R119 camera run (`cam_rules_b`) was STOPPED at 15:04 after 3 trees, and the chain is stopped. Proposed fix (needs the user):
   - after a firm contact, the arm reverses along its executed path to the attempt's start (as a UR5e is jogged back after a protective stop), with the time charged;
   - only then does the touched object enter the scene;
