@@ -97,6 +97,8 @@ from orange_rl.run_hier_experiments import (
     SELECTION_TREES,
 )
 from orange_rl import throughput as TP
+import orange_rl.run_hier_experiments as _rh_mod
+_rh_mod.EVAL_ONLY = True          # R124: --policies-from is allowed here (evaluation), never in the trainer
 # NOTE: run with --smoke to evaluate the smoke model on 3 episodes per arm (the
 # imported run_hier_experiments reads --smoke from sys.argv too).
 
@@ -232,8 +234,19 @@ def finished_seeds(prefix):
     if not os.path.exists(path):
         return set()
     import csv
+    from orange_rl.run_hier_experiments import policy_revision_ok
+    out = set()
     with open(path) as fh:
-        return {int(r['seed']) for r in csv.DictReader(fh)}
+        for r in csv.DictReader(fh):
+            # R124: a seed trained in ANOTHER recorded revision is evaluated only under --policies-from (refused
+            # otherwise); a row with no revision recorded behaves as before this check (warned)
+            rev = r.get('env_revision') or None
+            if rev is None:
+                print(f'[env revision] {prefix} seed {r["seed"]}: no revision recorded in results_{prefix}.csv')
+            else:
+                policy_revision_ok(rev, f'{prefix} seed {r["seed"]}')
+            out.add(int(r['seed']))
+    return out
 # EVAL_VERSION 2 (2026-10-18, results ledger R20): start-state rejections are retried in the
 # env, so results before and after are not comparable. v2 results go to their own files; the
 # v1 files (eval_baselines_partial*.json, eval_curves*.json) stay untouched on disk.
@@ -284,6 +297,8 @@ if TEST_TREES:   # only on the test trees: validation records (written without t
     META['trees'] = 'test'
 if SELECTION_TREES:   # only on the selection trees: validation and test records stay valid
     META['trees'] = 'selection'
+if '--policies-from' in sys.argv:   # R124: policies trained in an earlier revision, EVALUATED here
+    META['policies_from'] = sys.argv[sys.argv.index('--policies-from') + 1]
 if '--ll-revision' in sys.argv:   # 6-R119: a full-knowledge selector from an identical full-knowledge revision
     META['low_level_revision'] = sys.argv[sys.argv.index('--ll-revision') + 1]
 if POSE_RULE != 'learned':   # only for a heuristic pose rule: learned-pose records stay valid
@@ -532,6 +547,13 @@ def _require_revision(ckpt):
     import re
     m = re.match(r'^(.*?)_(?:final_|snap_)?seed(\d+)', os.path.basename(ckpt))
     stem = os.path.join(os.path.dirname(ckpt), f'{m.group(1)}_seed{m.group(2)}') if m else ckpt
+    # R124 (user 2026-11-29 "Re-evaluate, don't retrain"): a seed of the revision named by --policies-from is
+    # EVALUATED here (policy_revision_ok: evaluation only, listed in env_revision.POLICIES_VALID_FROM)
+    rev = (_prov.read(stem) or {}).get('env_revision')
+    if rev is not None and _prov.mismatch(rev) is not None and _rh_mod.POLICIES_FROM is not None \
+            and rev == _rh_mod.POLICIES_FROM:
+        _rh_mod.policy_revision_ok(rev, f'model {os.path.basename(ckpt)}')
+        return False
     return _prov.require(stem, f'model {os.path.basename(ckpt)}') is None
 
 

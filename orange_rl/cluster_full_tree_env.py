@@ -1284,6 +1284,7 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         waypoint) time in proportion to its size. Returns (ok, trajectory_s or None if there is
         nothing to retrace, reached_start)."""
         self._settle(self.EXEC_SETTLE_S)
+        self._ensure_still()                           # R122 safety net (wall time only)
         q = self._moveit_joint_state()
         P = np.asarray(path, dtype=float)
         j = int(np.argmin(np.abs(P - q).sum(axis=1)))          # nearest waypoint
@@ -1338,18 +1339,24 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
             jt.points.append(pt)
         goal = ExecuteTrajectory.Goal()
         goal.trajectory = RobotTrajectory(joint_trajectory=jt)
-        gf = self._exec_client.send_goal_async(goal)
-        rclpy.spin_until_future_complete(self._node, gf, timeout_sec=10.0)
-        gh = gf.result()
-        if gh is None or not gh.accepted:
-            self._node.get_logger().warn('[recovery] retrace trajectory not accepted')
-            return False
-        rf = gh.get_result_async()
-        rclpy.spin_until_future_complete(self._node, rf, timeout_sec=float(t_from_start[-1]) + 15.0)
-        code = rf.result().result.error_code.val if rf.result() is not None else None
-        if code != 1:
-            self._node.get_logger().warn(f'[recovery] retrace execution failed, MoveIt code {code}')
-        return code == 1
+        self._journal("joint_path_exec", points=len(points))
+        self._motion(True)
+        try:
+            gf = self._exec_client.send_goal_async(goal)
+            rclpy.spin_until_future_complete(self._node, gf, timeout_sec=10.0)
+            gh = gf.result()
+            if gh is None or not gh.accepted:
+                self._node.get_logger().warn('[recovery] retrace trajectory not accepted')
+                return False
+            rf = gh.get_result_async()
+            rclpy.spin_until_future_complete(self._node, rf, timeout_sec=float(t_from_start[-1]) + 15.0)
+            code = rf.result().result.error_code.val if rf.result() is not None else None
+            if code != 1:
+                self._node.get_logger().warn(f'[recovery] retrace execution failed, MoveIt code {code}')
+            self._journal("joint_path_exec_end", code=code)
+            return code == 1
+        finally:
+            self._motion(False)
 
     def _post_grasp_retreat(self):
         """Straight back out along the last approach line by RETREAT_DIST, executed only if
@@ -1407,10 +1414,16 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
         if not self._cart_client.wait_for_service(timeout_sec=3.0):
             self._node.get_logger().error('/compute_cartesian_path unavailable')
             return None, 0.0, 0.0, None
+        self._ensure_still()                           # R122 safety net (wall time only)
         req = GetCartesianPath.Request()
         req.header.frame_id = "base_link"
         req.header.stamp = self._node.get_clock().now().to_msg()
         req.group_name, req.link_name = "ur_manipulator", "tool0"
+        # R122: plan from the arm's ACTUAL state (before: empty start state = the planning scene's, which
+        # execution then compared with the latest joint states). is_diff keeps the attached gripper (R88).
+        req.start_state.joint_state.name = list(self.JOINT_NAMES)
+        req.start_state.joint_state.position = [float(v) for v in np.asarray(self._joint_positions, dtype=float)]
+        req.start_state.is_diff = True
         p = Pose()
         p.position.x, p.position.y, p.position.z = (float(v) for v in xyz[:3])
         p.orientation.x, p.orientation.y, p.orientation.z, p.orientation.w = (float(v) for v in quat)
@@ -1445,14 +1458,21 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
             return False
         goal = ExecuteTrajectory.Goal()
         goal.trajectory = res.solution
-        gf = self._exec_client.send_goal_async(goal)
-        rclpy.spin_until_future_complete(self._node, gf, timeout_sec=10.0)
-        gh = gf.result()
-        if gh is None or not gh.accepted:
-            return False
-        rf = gh.get_result_async()
-        rclpy.spin_until_future_complete(self._node, rf, timeout_sec=traj_s + 15.0)
-        return rf.result() is not None and rf.result().result.error_code.val == 1
+        self._journal("cartesian_exec")
+        self._motion(True)
+        try:
+            gf = self._exec_client.send_goal_async(goal)
+            rclpy.spin_until_future_complete(self._node, gf, timeout_sec=10.0)
+            gh = gf.result()
+            if gh is None or not gh.accepted:
+                return False
+            rf = gh.get_result_async()
+            rclpy.spin_until_future_complete(self._node, rf, timeout_sec=traj_s + 15.0)
+            ok = rf.result() is not None and rf.result().result.error_code.val == 1
+            self._journal("cartesian_exec_end", ok=bool(ok))
+            return ok
+        finally:
+            self._motion(False)
 
     def _move_to_joints(self, joints, vel=1.0):
         """Plan + execute a joint-space goal with the shared planner settings.
@@ -1472,6 +1492,7 @@ class ClusterFullTreeEnv(ClusterFoliageEnv):
             jc.weight = 1.0
             cs.joint_constraints.append(jc)
         goal.request.goal_constraints.append(cs)
+        self._ensure_still()                           # R122 safety net, BEFORE the planning clock starts
         t0 = time.time()
         result, _retries = self._move_group_result(goal)   # retries start-state rejections
         if result is None:

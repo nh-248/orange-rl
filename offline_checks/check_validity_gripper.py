@@ -38,7 +38,7 @@ e = object.__new__(E)
 e._state_validity_client = Client()
 e._node = types.SimpleNamespace(get_logger=lambda: types.SimpleNamespace(warn=lambda m: None, info=lambda m: None))
 
-show(f"revision {ENV_REVISION}: the gripper-aware check from 6-R88 on (6-R119 = N11 + N12, camera only)", ENV_REVISION in ("6-R88", "6-R119"))
+show(f"revision {ENV_REVISION}: the gripper-aware check from 6-R88 on (6-R119 = N11 + N12, camera only)", ENV_REVISION in ("6-R88", "6-R119", "6-R121", "6-R124"))
 q = [0.2556, -1.3185, 2.5226, -3.9064, 1.3385, -0.1077]
 e._goal_config_valid(q)
 r = sent[-1]

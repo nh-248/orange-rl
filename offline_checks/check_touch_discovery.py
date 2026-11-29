@@ -106,7 +106,7 @@ world.clear(); v0 = m._scene_version
 ok, coll = m._execute_approach(None)
 o1 = m.oranges[1]
 show("a contact with a hidden fruit is still a FAILED attempt (contact), its motion time charged",
-     (ok, coll) == (False, True) and m.percept["contacts"] == 1 and m._last_exec["exec_s"] == 3.0)
+     (ok, coll) == (False, True) and m.percept["contacts"] == 1 and abs(m._last_exec["exec_s"] - 2 * m._last_exec["contact_t"]) < 1e-9 and 0 < m._last_exec["contact_t"] <= 3.0)
 show("... AND the touched fruit is now KNOWN, flagged as found by touch",
      not o1["unknown"] and o1.get("touch_discovered") and m.percept["touch_discovered"] == 1
      and m.percept["detected"] == 2)

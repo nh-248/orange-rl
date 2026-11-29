@@ -76,6 +76,9 @@ from builtin_interfaces.msg import Duration
 from tf2_ros import Buffer, TransformListener
 
 import time
+import sys
+import os
+import json
 
 
 class GazeboLinkLost(RuntimeError):
@@ -173,6 +176,15 @@ class ClusterOrangeApproachEnv(gym.Env):
         for i, name in enumerate(self.JOINT_NAMES):
             if name in msg.name:
                 self._joint_positions[i] = msg.position[msg.name.index(name)]
+        # R122 safety net: a short history of the arm's joint states (wall time, positions)
+        h = getattr(self, "_jhist", None)
+        if h is None:
+            from collections import deque
+            h = self._jhist = deque(maxlen=400)
+        h.append((time.time(), np.asarray(self._joint_positions, dtype=float).copy()))
+        self._n_js = getattr(self, "_n_js", 0) + 1
+        if self.SHAKE_DIAG and self._n_js % 10 == 0:
+            self._shake_onset_check()
 
     def _spin_once(self):
         rclpy.spin_once(self._node, timeout_sec=0.1)
@@ -542,6 +554,7 @@ class ClusterOrangeApproachEnv(gym.Env):
         stopped processing -- the Gazebo wedge (2026-10-15, v6r seed 0 limped from 00:30 to
         10:40 with every spawn rejected this way). Any other reply -- accepted, or a genuine
         rejection such as 'already exists' -- proves Gazebo works and resets the count."""
+        self._journal("spawn")
         rclpy.spin_until_future_complete(self._node, future, timeout_sec=self.SPAWN_REPLY_S)
         res = future.result()
         if res is None:
@@ -567,6 +580,144 @@ class ClusterOrangeApproachEnv(gym.Env):
     EXEC_START_REJECT_S = 0.75
     CONTROL_FAILED = -4
 
+    # ── R122 SAFETY NET (user 2026-11-29 "Yes, add it"; ledger R121 / R122): the SIMULATED arm sometimes
+    # oscillates while it should hold still (a simulator artefact: up to 17.9 rad/s, 3-17 s episodes;
+    # suspected trigger Gazebo spawn / delete), and then MoveIt rejects the start ("start point deviates
+    # more than 0.01") or finds the start in collision. Before every plan / execution the arm must be
+    # STILL: if the latest SETTLE_WIN_S of joint states moved less than SETTLE_V * SETTLE_WIN_S on every
+    # joint it goes at once (no fixed wait); else wait up to SETTLE_MAX_S, re-send a hold at the recent
+    # median position, wait again. WALL TIME ONLY: nothing is added to the modelled time (a real UR5e
+    # does not shake). Counters settle_checks / settle_waits / settle_wait_ms / settle_rehold /
+    # settle_failed (spawn stats, per run).
+    SETTLE_NET = True
+    SETTLE_V = 0.01            # rad/s
+    SETTLE_WIN_S = 0.1
+    SETTLE_MAX_S = 3.0
+
+    # ── R124 DIAGNOSTIC (user 2026-11-29: "can we add a diagnostic ... to try and find out what it is"): catch the
+    # ONSET of the oscillation and record what the simulation was sent just before. A journal of every command to the
+    # simulator (MoveIt goals and results, executed trajectories, hold / reset commands, spawns, deletes, planning-scene
+    # updates) is kept; while the arm should be HOLDING (no motion running, >= SHAKE_IDLE_S after the last one ended),
+    # the joint-state callback checks the last 0.1 s; motion above SHAKE_PTP on any joint = an onset -> one JSON line
+    # in <results>/shake_onsets.jsonl: the journal of the last SHAKE_JOURNAL_S, per-joint motion over 0.1 s / 1 s, the
+    # pose, the time since the last motion ended, the process. Recording only: behaviour and modelled time unchanged.
+    SHAKE_DIAG = True
+    SHAKE_IDLE_S = 0.5
+    SHAKE_PTP = 0.005          # rad within 0.1 s (~0.05 rad/s): clearly moving
+    SHAKE_JOURNAL_S = 10.0
+    SHAKE_COOLDOWN_S = 5.0
+
+    def _journal(self, kind, **detail):
+        j = getattr(self, "_jrnl", None)
+        if j is None:
+            from collections import deque
+            j = self._jrnl = deque(maxlen=400)
+        j.append((time.time(), str(kind), {k: (v if isinstance(v, (int, float, str, bool, type(None))) else str(v))
+                                            for k, v in detail.items()}))
+
+    def _motion(self, busy):
+        """Mark a commanded motion as running (busy True) or ended (busy False) for the onset detector."""
+        self._moving = bool(busy)
+        if not busy:
+            self._last_motion_end = time.time()
+
+    def _shake_onset_check(self):
+        h = self._jhist
+        if getattr(self, "_moving", False) or len(h) < 20:
+            return
+        t_now = h[-1][0]
+        if t_now - getattr(self, "_last_motion_end", 0.0) < self.SHAKE_IDLE_S:
+            return
+        if t_now - getattr(self, "_last_onset", -1e9) < self.SHAKE_COOLDOWN_S:
+            return
+        Q = np.asarray([q for t, q in h if t >= t_now - 0.1], dtype=float)
+        if len(Q) < 2:
+            return
+        ptp = Q.max(0) - Q.min(0)
+        if not np.max(ptp) > self.SHAKE_PTP:
+            return
+        self._last_onset = t_now
+        Q1 = np.asarray([q for t, q in h if t >= t_now - 1.0], dtype=float)
+        jr = [dict(dt=round(t - t_now, 3), kind=k, **d) for t, k, d in list(getattr(self, "_jrnl", []) or [])
+              if t >= t_now - self.SHAKE_JOURNAL_S]
+        rec = dict(t=round(t_now, 3), pid=os.getpid(), argv=" ".join(sys.argv[1:])[:300],
+                   topology=getattr(self, "TOPOLOGY", None), target=getattr(self, "target_idx", None),
+                   since_motion_end=round(t_now - getattr(self, "_last_motion_end", 0.0), 3),
+                   ptp_100ms=[round(float(x), 4) for x in ptp], ptp_1s=[round(float(x), 4) for x in (Q1.max(0) - Q1.min(0))],
+                   q=[round(float(x), 4) for x in Q[-1]], journal=jr)
+        stat = getattr(self, "_spawn_stat", None)
+        if stat:
+            stat("shake_onsets")
+        try:
+            from orange_rl import paths as _paths
+            with open(os.path.join(_paths.results_root(), "shake_onsets.jsonl"), "a") as fh:
+                fh.write(json.dumps(rec) + "\n")
+        except Exception:
+            pass
+
+    def _arm_still(self):
+        """True if the joint-state history of the last SETTLE_WIN_S shows less than SETTLE_V motion."""
+        h = getattr(self, "_jhist", None)
+        if not h:
+            return True                                # no history (offline / no stream): do not block
+        t_now = h[-1][0]
+        rec = [q for t, q in h if t >= t_now - self.SETTLE_WIN_S]
+        if len(rec) < 2 or (t_now - min(t for t, _ in h if t >= t_now - self.SETTLE_WIN_S)) < 0.5 * self.SETTLE_WIN_S:
+            return True                                # too few samples to judge
+        Q = np.asarray(rec, dtype=float)
+        return bool(np.max(Q.max(0) - Q.min(0)) < self.SETTLE_V * self.SETTLE_WIN_S)
+
+    def _hold_here(self):
+        """Re-send a hold at the median of the recent joint states (the controller's reference while
+        it oscillates around it), 0.5 s."""
+        h = getattr(self, "_jhist", None)
+        if not h:
+            return
+        Q = np.asarray([q for _, q in list(h)[-200:]], dtype=float)
+        msg = JointTrajectory()
+        msg.joint_names = list(self.JOINT_NAMES)
+        pt = JointTrajectoryPoint()
+        pt.positions = [float(v) for v in np.median(Q, axis=0)]
+        pt.time_from_start = Duration(sec=0, nanosec=500_000_000)
+        msg.points.append(pt)
+        self._journal("rehold")
+        self._joint_traj_pub.publish(msg)
+
+    def _ensure_still(self):
+        """The R122 safety net (see above). Returns the wall seconds waited."""
+        if not self.SETTLE_NET or not getattr(self, "_jhist", None):
+            return 0.0                                 # no joint-state stream (offline stubs): nothing to wait for
+        stat = getattr(self, "_spawn_stat", None)
+        from rclpy.node import Node
+        if isinstance(getattr(self, "_node", None), Node):
+            rclpy.spin_once(self._node, timeout_sec=0.0)
+        if stat:
+            stat("settle_checks")
+        if self._arm_still():
+            return 0.0
+        if stat:
+            stat("settle_waits")
+        t0 = time.time()
+        for rehold in (False, True):
+            if rehold:
+                if stat:
+                    stat("settle_rehold")
+                self._hold_here()
+            t_end = time.time() + self.SETTLE_MAX_S
+            while time.time() < t_end:
+                rclpy.spin_once(self._node, timeout_sec=0.02)
+                if self._arm_still():
+                    w = time.time() - t0
+                    if stat:
+                        stat("settle_wait_ms", int(round(1000 * w)))
+                    return w
+        w = time.time() - t0
+        if stat:
+            stat("settle_failed")
+            stat("settle_wait_ms", int(round(1000 * w)))
+        self._log_start_state("arm not still after the settle wait and a re-hold (R122)")
+        return w
+
     def _settle(self, seconds):
         t_end = time.time() + seconds
         while time.time() < t_end:
@@ -586,17 +737,28 @@ class ClusterOrangeApproachEnv(gym.Env):
         result in time (as before). Start-state rejections are retried (see above)."""
         retries = 0
         while True:
+            self._ensure_still()                       # R122 safety net (wall time only)
             t0 = time.time()
+            plan_only = bool(getattr(getattr(goal, "planning_options", None), "plan_only", False))
+            self._journal("movegroup_send", plan_only=plan_only, retry=retries)
+            if not plan_only:
+                self._motion(True)
             future = self._move_client.send_goal_async(goal)
             rclpy.spin_until_future_complete(self._node, future, timeout_sec=send_timeout)
             gh = future.result()
             if gh is None or not gh.accepted:
+                self._motion(False)
+                self._journal("movegroup_result", code=None, note="not accepted")
                 return None, retries
             rf = gh.get_result_async()
             rclpy.spin_until_future_complete(self._node, rf, timeout_sec=result_timeout)
             if rf.result() is None:
+                self._motion(False)
+                self._journal("movegroup_result", code=None, note="no result in time")
                 return None, retries
             result = rf.result().result
+            self._motion(False)
+            self._journal("movegroup_result", code=int(result.error_code.val), wall_s=round(time.time() - t0, 3))
             after_plan = (time.time() - t0) - float(getattr(result, "planning_time", 0.0) or 0.0)
             rejected_at_start = (int(result.error_code.val) == self.CONTROL_FAILED
                                  and after_plan < self.EXEC_START_REJECT_S)
@@ -614,9 +776,11 @@ class ClusterOrangeApproachEnv(gym.Env):
                     stat("exec_start_retry_gave_up")
                 return result, retries
             retries += 1
-            self._settle(self.EXEC_SETTLE_S)
+            if not self.SETTLE_NET:
+                self._settle(self.EXEC_SETTLE_S)       # with the net, the next loop pass waits until still
 
     def _delete_entity(self, name):
+        self._journal("delete", name=name)
         if not self._delete_client.wait_for_service(timeout_sec=3.0):
             return False
         req = DeleteEntity.Request()
@@ -632,6 +796,7 @@ class ClusterOrangeApproachEnv(gym.Env):
 
     # ── Planning scene: ALL remaining oranges + gripper ──────────
     def _update_planning_scene(self):
+        self._journal("scene_update")
         time.sleep(0.1)
         scene = PlanningScene()
         scene.is_diff = True
@@ -907,6 +1072,8 @@ class ClusterOrangeApproachEnv(gym.Env):
             return False, False    # planning failed
 
     def _hard_reset_to_home(self):
+        self._journal("hard_reset_home")
+        self._motion(True)
         time.sleep(0.3)
         msg = JointTrajectory()
         msg.joint_names = list(self.JOINT_NAMES)
@@ -916,6 +1083,7 @@ class ClusterOrangeApproachEnv(gym.Env):
         msg.points.append(pt)
         self._joint_traj_pub.publish(msg)
         time.sleep(2.3)
+        self._motion(False)
 
     # ── Workspace / masking (unchanged logic) ────────────────────
     def _is_in_workspace(self, pos):

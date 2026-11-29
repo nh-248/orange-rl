@@ -63,11 +63,15 @@ def base_rev():
 REF = base_rev()
 FK = ['cluster_orange_approach_env.py', 'cluster_foliage_env.py', 'cluster_full_tree_env.py',
       'cluster_full_tree_seqbias_env.py', 'cluster_full_tree_hier_env.py']
+# the 6-R119 claim: at the commit that introduced 6-R119, the full-knowledge modules were byte-identical to the
+# 6-R88 base (later revisions, e.g. R124's safety net, change them on purpose and say so)
+H119 = REF[:-1] if REF.endswith('~') else None
 same = []
 for f in FK:
     old = git_show(REF, f'orange_rl/{f}')
-    same.append(old is not None and old == open(os.path.join(REPO, 'orange_rl', f)).read())
-show(f"full-knowledge env modules byte-identical to {REF} ({', '.join(FK)})", all(same))
+    new_ = git_show(H119, f'orange_rl/{f}') if H119 else open(os.path.join(REPO, 'orange_rl', f)).read()
+    same.append(old is not None and old == new_)
+show(f"6-R119: full-knowledge env modules byte-identical to the 6-R88 base {REF} ({', '.join(FK)})", all(same))
 
 old_vm = git_show(REF, 'orange_rl/vision_model.py')
 new_vm = open(os.path.join(REPO, 'orange_rl/vision_model.py')).read()
@@ -230,7 +234,7 @@ m.oranges[1]["dec_stale"] = False
 ok, coll = m._execute_approach(None)
 show("unseen wood 1 cm inside the arm proxy on the path: FIRM contact, attempt fails, time charged",
      (ok, coll) == (False, True) and m.percept["wood_contacts"] == 1 and m.percept["contacts"] == 1
-     and m._last_exec["exec_s"] == 3.0)
+     and abs(m._last_exec["exec_s"] - 2 * m._last_exec["contact_t"]) < 1e-9 and 0 < m._last_exec["contact_t"] <= 3.0)
 show("... the touched segments become known, the scene version moves, decisions are re-checked",
      m._wseg["known"].any() and m.percept["wood_touch_discovered"] >= 1 and m._scene_version >= 1
      and m.oranges[1]["dec_stale"] is True and m.percept["wood_contact_log"][0]["where"] == "approach")
@@ -583,7 +587,7 @@ show("... and not counted without the held fruit (approach geometry: the box end
      m._wood_hits(STAND).max() <= 0)
 
 # ───────────── F. revision + provenance ─────────────
-show(f"ENV_REVISION is 6-R119 (bumped once from 6-R88): {ENV_REVISION}", ENV_REVISION == "6-R119"
+show(f"ENV_REVISION is 6-R119 or later (6-R121, R120; bumped from 6-R88): {ENV_REVISION}", ENV_REVISION in ("6-R119", "6-R121", "6-R124")
      and 'ENV_REVISION = "6-R88"' in (git_show(REF, 'orange_rl/env_revision.py') or ''))
 argv = sys.argv[:]
 sys.argv = [a for a in sys.argv if a != '--cross-version']

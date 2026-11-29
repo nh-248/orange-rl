@@ -19,9 +19,21 @@ History: 6-R46 (65 mm) -> R50 (spacing) -> R56 (clusters) -> R58 (obs 329) -> R5
    the path is a firm contact; wood is visual-only in Gazebo there) and N12 backed fruit (a fruit with
    wood behind it, directly or through one neighbour, is a firm contact; PROVISIONAL estimates of
    2026-11-23); user decisions 2026-11-19 / 11-23, approved 2026-11-27).
+-> R124 (2026-11-29, BOTH conditions; user decisions 2026-11-29): (1) camera: after a FIRM contact the arm stops
+   where the contact becomes firm (the earliest along the path), reverses along its executed path to the
+   attempt's start (time = to the stop + the same back), and only then does the touched object enter the
+   planner's map (R120; before, it entered with the arm against it and every next plan failed); (2) both:
+   the SAFETY NET -- before every plan / execution the simulated arm must be still (it sometimes oscillates
+   while holding, a simulator artefact, R121-R123), wall time only, the time model unchanged; the Cartesian
+   request plans from the actual state. No 6-R119 result was kept (its first run was stopped after 3 trees).
 """
-ENV_REVISION = "6-R119"
+ENV_REVISION = "6-R124"
 # Revisions whose FULL-KNOWLEDGE definition is identical to the current one (R119 changed only the camera
 # environment; check_hidden_wood_backed proves the full-knowledge modules unchanged). A pose selector
 # trained under full knowledge in one of these may be used with --ll-revision <rev> (and nothing else).
-FULL_KNOWLEDGE_SAME_AS = ("6-R88",)
+FULL_KNOWLEDGE_SAME_AS = ()        # R124 changes the full-knowledge simulation too (the safety net)
+# R124 (user 2026-11-29: "Re-evaluate, don't retrain"): revisions whose trained POLICIES (pose selectors and
+# sequencers, all trained under full knowledge) may be EVALUATED in the current revision with
+# --policies-from <rev> -- never trained on or resumed. The fix removed a simulator artefact, not part of
+# the task. Recorded in each evaluation's META (policies_from).
+POLICIES_VALID_FROM = ("6-R88",)

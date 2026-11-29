@@ -93,7 +93,7 @@ ok, coll = m._execute_approach(None)
 o1 = m.oranges[1]
 show("detected fruit truly on the path, reported 20 cm away: FIRM contact, attempt fails, time charged",
      (ok, coll) == (False, True) and m.percept["contacts"] == 1 and m.percept["contacts_detected"] == 1
-     and m._last_exec["exec_s"] == 3.0 and m._last_contact == [1])
+     and abs(m._last_exec["exec_s"] - 2 * m._last_exec["contact_t"]) < 1e-9 and 0 < m._last_exec["contact_t"] <= 3.0 and m._last_contact == [1])
 show("... it stays known at its camera estimate (no touch discovery, estimate unchanged)",
      not o1["unknown"] and not o1.get("touch_discovered") and np.allclose(o1["pos"], tip_mid + 0.20 * side, atol=1e-6)
      and m.percept["touch_discovered"] == 0)

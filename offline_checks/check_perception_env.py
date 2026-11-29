@@ -177,7 +177,7 @@ m.oranges[1]["unknown"] = True
 ok, coll = m._execute_approach(None)
 show(f"an UNDETECTED fruit on the executed path -> the attempt ends as a contact, its motion time is "
      f"charged (contacts {m.percept['contacts']}, exec_s {m._last_exec['exec_s']})",
-     (ok, coll) == (False, True) and m.percept["contacts"] == 1 and m._last_exec["exec_s"] == 3.0
+     (ok, coll) == (False, True) and m.percept["contacts"] == 1 and abs(m._last_exec["exec_s"] - 2 * m._last_exec["contact_t"]) < 1e-9 and 0 < m._last_exec["contact_t"] <= 3.0
      and m._last_contact == [1])
 m.oranges[1]["unknown"] = False; m.oranges[2]["unknown"] = True
 show("an undetected fruit far from the path causes no contact", m._execute_approach(None) == (True, False))

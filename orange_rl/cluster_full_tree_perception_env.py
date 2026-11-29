@@ -156,6 +156,14 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
     # level). Backed contacts are always FIRM; free-hanging ones keep the stem rule. Every contact is
     # logged with its depth and gaps (percept contact_log).
     BACKED_FRUIT = True
+    # R120 (user 2026-11-29: "Reverse out, then map"; the stop "where it becomes firm"): after a FIRM
+    # contact on the approach (unseen wood, hidden fruit, the true surface of a detected fruit, the grasp
+    # envelope) the arm stops where the contact becomes firm (the robot's own wrist force limit, below
+    # the protective stop: no reset delay), is reversed along its executed path back to the attempt's
+    # start, and only THEN does the touched object enter the planner's map. Before, the object entered
+    # the scene with the arm against it ("start state in collision", R120). Time: the motion up to the
+    # stop, then the same motion back (both at the approach's own timing). See _contact_stop.
+    REVERSE_AFTER_CONTACT = True
     # N8 (2026-11-27, user 2026-11-18): the occlusion grade's measure, recorded once per tree at the
     # first look (output only: no decision reads it). green_share = leaf pixels / crown pixels on the
     # D435i colour grid (GlobalCamera.green_share). The grade (light / medium / dense) is assigned in
@@ -942,41 +950,205 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
             self._update_planning_scene()             # the next attempt plans around them
         return new
 
+    def _path_times(self, ex, n_standoff, n_cart):
+        """Times (s from the attempt's start, approach-speed sim seconds) of the executed waypoints:
+        the stand-off move's own times (ex['path_t']), then the straight-in spread evenly over the rest
+        of traj_s. Without recorded times, everything is spread evenly over traj_s."""
+        total = float(ex.get("traj_s", 0.0))
+        pt = list(ex.get("path_t") or [])
+        if n_standoff and len(pt) == n_standoff:
+            t0 = float(pt[-1])
+            cart = list(np.linspace(t0, max(total, t0), n_cart + 1)[1:]) if n_cart else []
+            return [float(x) for x in pt] + [float(x) for x in cart]
+        n = n_standoff + n_cart
+        return list(np.linspace(0.0, total, n)) if n > 1 else [total] * n
+
+    def _first_time(self, path, times, pred, max_step=0.025):
+        """The time of the FIRST configuration along the executed path (re-sampled every <= max_step rad,
+        the contact scans' own step) at which pred(q) is true; None if never."""
+        if not path:
+            return None
+        for k in range(len(path)):
+            if k == 0:
+                cands = [(np.asarray(path[0], float), float(times[0]))]
+            else:
+                q0, q1 = np.asarray(path[k - 1], float), np.asarray(path[k], float)
+                n = max(1, int(np.ceil(np.max(np.abs(q1 - q0)) / max_step)))
+                cands = [(q0 + (q1 - q0) * j / n, float(times[k - 1] + (times[k] - times[k - 1]) * j / n))
+                         for j in range(1, n + 1)]
+            for q, t in cands:
+                if pred(q.tolist()):
+                    return t
+        return None
+
+    def _fruit_firm_at(self, items, q, detected):
+        """At one configuration q: (touched, firm) for fruit `items` [(i, o)] under the contact rule (the
+        same test as the executed checks: depth > stem, or backed (N12); Q20 detected fruit: the depth the
+        position error causes)."""
+        cs = [o["true_pos"] for _, o in items]
+        dep, near = self._fruit_depths([q, q], cs)
+        if detected:
+            dr, _ = self._fruit_depths([q, q], [o["pos"] for _, o in items])
+            dep = np.maximum(0.0, dep) - np.maximum(0.0, dr)
+        touched = firm = False
+        for k, ((i, o), d) in enumerate(zip(items, dep)):
+            if not d > 0:
+                continue
+            touched = True
+            stem = float(o.get("stem", self.FIRM_DEPTH_DEFAULT))
+            if self.CONTACT_RULE != "severity" or d > stem or (
+                    self.BACKED_FRUIT and self._backing(i, o, near[k], float(d))["backed"]):
+                firm = True
+                break
+        return touched, firm
+
+    def _contact_stop(self, ex, path, n_standoff, kind, items=None, segs=None, t_touch=None, t_stop=None):
+        """R120 / 6-R121 (user 2026-11-29: "Reverse out, then map", stopping "where it becomes firm"): the
+        attempt ended in a FIRM contact. The arm stops at the first configuration where the contact BECOMES
+        FIRM -- wood: the first touch; fruit: where the depth first exceeds the stem, or the backing gap
+        (the same firm test as the contact rule); the grasp envelope: the end of the straight-in. Charged:
+        the motion to that point plus the same motion back (exec_s, approach timing). The simulated arm
+        (which ran the whole path: fruit and wood are visual-only here) is reversed along the executed path
+        to the attempt's start BEFORE the caller maps the touched object. The reverse is not scored.
+        Logged per contact (percept contact_stop_log): t_first_touch, t_stop, traj_s, charged and simulated
+        reverse time. Stopping distance and protective-stop recovery are left out (PROVISIONAL)."""
+        times = self._path_times(ex, n_standoff, len(path) - n_standoff)
+        end = float(times[-1]) if times else float(ex.get("traj_s", 0.0))
+        if not self.REVERSE_AFTER_CONTACT:
+            ex["exec_s"] = ex.get("traj_s", 0.0)
+            return
+        if t_stop is not None:                         # precomputed by _scan_first_firm (the path)
+            pass
+        elif kind == "wood":
+            touch = lambda q: bool((self._wood_hits([q, q])[segs] > 0).any())
+            t_touch = self._first_time(path, times, touch)
+            t_stop = t_touch
+        elif kind in ("fruit", "detected"):
+            det = kind == "detected"
+            t_touch = self._first_time(path, times, lambda q: self._fruit_firm_at(items, q, det)[0])
+            t_stop = self._first_time(path, times, lambda q: self._fruit_firm_at(items, q, det)[1])
+        else:                                          # grasp envelope: at the end of the straight-in
+            t_touch = t_stop = end
+        t_stop = end if t_stop is None else float(t_stop)
+        ex["exec_s"] = 2.0 * t_stop
+        ex["contact_t"] = t_stop
+        rec = dict(kind=kind, t_first_touch=None if t_touch is None else round(float(t_touch), 3),
+                   t_stop=round(t_stop, 3), traj_s=round(float(ex.get("traj_s", 0.0)), 3),
+                   charged_s=round(2.0 * t_stop, 3), sim_reverse_s=None, reverse_ok=None)
+        self.percept.setdefault("contact_stop_log", []).append(rec)
+        from rclpy.node import Node
+        if not isinstance(getattr(self, "_node", None), Node) or len(path) < 2:
+            return                                     # offline checks (stub node): no simulator to move
+        ok_r, t_r, reached = self._retrace_once(path, times, partial=False)
+        rec.update(sim_reverse_s=round(float(t_r or 0.0), 3), reverse_ok=bool(ok_r and reached))
+        key = "contact_reverse_ok" if (ok_r and reached) else "contact_reverse_failed"
+        self.percept[key] = self.percept.get(key, 0) + 1
+        self._spawn_stat(key)
+
+    def _scan_first_firm(self, path, times, unk, det, max_step=0.025):
+        """R120, PURE: along the executed path (re-sampled every <= max_step rad), the first configuration
+        at which ANY contact becomes FIRM -- unseen wood touched, a hidden fruit or a detected fruit (Q20)
+        firm by the contact rule. Returns None if none, else dict(t_stop, t_first_touch, cut (the path up to
+        and including the stop configuration), wood (segments touched there), fruit / detected (indices firm
+        there)). The arm stops at the EARLIEST of them; nothing after it happens."""
+        if not path:
+            return None
+        wood_on = self._hidden_wood_on()
+        t_touch = None
+        # Q20 depth is defined over the path so far: max(0, C - min d_true) - max(0, C - min d_reported) ->
+        # running maxima of the per-configuration depths (true and reported), not their per-configuration difference
+        run_t = np.full(len(det), -np.inf); run_r = np.full(len(det), -np.inf)
+        for k in range(len(path)):
+            if k == 0:
+                cands = [(0, np.asarray(path[0], float), float(times[0]))]
+            else:
+                q0, q1 = np.asarray(path[k - 1], float), np.asarray(path[k], float)
+                n = max(1, int(np.ceil(np.max(np.abs(q1 - q0)) / max_step)))
+                cands = [(j, q0 + (q1 - q0) * j / n, float(times[k - 1] + (times[k] - times[k - 1]) * j / n))
+                         for j in range(1, n + 1)]
+            for j, q, t in cands:
+                ql = q.tolist()
+                wood = []
+                if wood_on:
+                    wood = [int(x) for x in np.where((self._wood_hits([ql, ql]) > 0) & ~self._wseg["known"])[0]]
+                fr = [i for i, o in unk if self._fruit_firm_at([(i, o)], ql, False)[1]] if unk else []
+                dt, det_touch = [], False
+                if det:
+                    d_t, near = self._fruit_depths([ql, ql], [o["true_pos"] for _, o in det])
+                    d_r, _ = self._fruit_depths([ql, ql], [o["pos"] for _, o in det])
+                    run_t, run_r = np.maximum(run_t, d_t), np.maximum(run_r, d_r)
+                    dep = np.maximum(0.0, run_t) - np.maximum(0.0, run_r)
+                    for m_, ((i, o), d) in enumerate(zip(det, dep)):
+                        if not d > 0:
+                            continue
+                        det_touch = True
+                        stem = float(o.get("stem", self.FIRM_DEPTH_DEFAULT))
+                        if self.CONTACT_RULE != "severity" or d > stem or (
+                                self.BACKED_FRUIT and self._backing(i, o, near[m_], float(d))["backed"]):
+                            dt.append(i)
+                if t_touch is None and (wood or (unk and self._fruit_firm_at(unk, ql, False)[0]) or det_touch):
+                    t_touch = t
+                if wood or fr or dt:
+                    cut = [list(map(float, p)) for p in path[:k]] + [ql] if k else [ql, ql]
+                    return dict(t_stop=t, t_first_touch=t if t_touch is None else t_touch, cut=cut,
+                                wood=wood, fruit=fr, detected=dt)
+        return None
+
     def _execute_approach(self, pose):
         self._last_cart_path = None                    # N11: this attempt's straight-in path only
         ok, collision = super()._execute_approach(pose)
         ex = self._last_exec or {}
         if ex.get("error_code") != 1:                  # nothing was executed
             return ok, collision
-        # 0. N11: did the executed path (stand-off move + straight-in) run into wood the planner did
-        #    not know about? Wood does not swing aside: always FIRM; the touched segments are felt.
+        # 0-1a. R120 / 6-R121: the executed path (stand-off move + straight-in) against what the planner did
+        #    not know -- unseen wood (N11, always firm), hidden fruit (Q17), the TRUE surface of detected fruit
+        #    (Q20). The arm stops at the EARLIEST configuration where any contact becomes firm (nothing after it
+        #    happens: brushes and touches are counted only up to there), reverses out, and only then are the
+        #    touched objects mapped.
         path = list(ex.get("path") or []) + list(getattr(self, "_last_cart_path", None) or [])
-        if self._hidden_wood_on():
-            hit = self._wood_contact(path, "approach", pose=pose if ok else None)
+        n_so = len(ex.get("path") or [])
+        unk = self._unknown_fruit()
+        det = self._detected_fruit(exclude=self.target_idx) if self.DETECTED_CONTACTS else []
+        times = self._path_times(ex, n_so, len(path) - n_so)
+        st = self._scan_first_firm(path, times, unk, det) if path else None
+        if st is not None:
+            cut = st["cut"]
+            hit = self._wood_contact(cut, "approach") if self._hidden_wood_on() else []   # touched up to the stop
+            firm_f, _b = self._classify_contacts(cut, unk) if unk else ([], [])           # brushes up to the stop
+            firm_d, _b = self._classify_detected(cut, det) if det else ([], [])
+            hit = sorted(set(hit) | set(st["wood"]))
+            firm_f = sorted(set(firm_f) | set(st["fruit"]))
+            firm_d = sorted(set(firm_d) | set(st["detected"]))
+            self.percept["contacts"] += 1
+            if hit:
+                self.percept["wood_contacts"] = self.percept.get("wood_contacts", 0) + 1
+            if firm_f:
+                self._last_contact = firm_f
+            if firm_d:
+                self._count_detected_contact(firm_d)
+            kind = "wood" if st["wood"] else ("fruit" if st["fruit"] else "detected")
+            self._contact_stop(ex, path, n_so, kind, t_touch=st["t_first_touch"], t_stop=st["t_stop"])
+            if hit:
+                self._discover_wood(hit)               # mapped AFTER reversing out (R120)
+            if firm_f:
+                self._discover_by_touch(firm_f)        # felt (Q17); mapped AFTER reversing out
+            return False, True                         # the attempt ends as a CONTACT
+        # no firm contact on the path: brushes along the whole path count (bruising), as before
+        if unk and path:
+            self._classify_contacts(path, unk)
+        if det and path:
+            self._classify_detected(path, det)
+        if self._hidden_wood_on() and path:
+            self._wood_contact(path, "approach")       # nothing unseen touched; known-wood proxy check only
+        # 0b. N11: the grasp envelope (fingers) against unseen wood, at the end of the straight-in
+        if ok and self._hidden_wood_on() and getattr(self, "GRIPPER_ENVELOPE", False):
+            hit = self._wood_contact(None, "envelope", pose=pose)
             if hit:
                 self.percept["contacts"] += 1
                 self.percept["wood_contacts"] = self.percept.get("wood_contacts", 0) + 1
-                ex["exec_s"] = ex.get("traj_s", 0.0)   # the motion happened: charge its time
+                self.percept["grasp_contacts"] = self.percept.get("grasp_contacts", 0) + 1
+                self._contact_stop(ex, path, n_so, "envelope")
                 self._discover_wood(hit)
-                return False, True                     # the attempt ends as a CONTACT
-        # 1. did the executed path touch a fruit the planner did not know about?
-        unk = self._unknown_fruit()
-        if unk and path:                               # 6-R119: stand-off move + straight-in
-            firm, _brush = self._classify_contacts(path, unk)   # brushes: counted, no effect
-            if firm:
-                self.percept["contacts"] += 1
-                self._last_contact = firm
-                ex["exec_s"] = ex.get("traj_s", 0.0)   # the motion happened: charge its time
-                self._discover_by_touch(firm)          # ...and the contact was felt (Q17)
-                return False, True                     # the attempt ends as a CONTACT
-        # 1a. Q20: ...or the TRUE surface of a fruit the planner knew only at its camera estimate?
-        det = self._detected_fruit(exclude=self.target_idx)
-        if det and path:
-            firm, _brush = self._classify_detected(path, det)
-            if firm:
-                self.percept["contacts"] += 1
-                self._count_detected_contact(firm)
-                ex["exec_s"] = ex.get("traj_s", 0.0)
                 return False, True
         # 1b. R56: the grasp itself -- the gripper envelope (body + fingers closing around the
         #     target) against fruit the camera has not seen, e.g. the hidden half of a cluster
@@ -987,7 +1159,7 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
                 self.percept["contacts"] += 1
                 self.percept["grasp_contacts"] = self.percept.get("grasp_contacts", 0) + 1
                 self._last_contact = firm
-                ex["exec_s"] = ex.get("traj_s", 0.0)
+                self._contact_stop(ex, path, n_so, "envelope")   # the grasp: at the end of the straight-in
                 self._discover_by_touch(firm)
                 return False, True
         det = self._detected_fruit(exclude=self.target_idx)          # Q20, the grasp envelope
@@ -997,7 +1169,7 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
                 self.percept["contacts"] += 1
                 self.percept["grasp_contacts"] = self.percept.get("grasp_contacts", 0) + 1
                 self._count_detected_contact(firm)
-                ex["exec_s"] = ex.get("traj_s", 0.0)
+                self._contact_stop(ex, path, n_so, "envelope")   # the grasp: at the end of the straight-in
                 return False, True
         # 2. the gripper is at the REPORTED position: is the fruit actually there?
         if ok and self.target_idx is not None:

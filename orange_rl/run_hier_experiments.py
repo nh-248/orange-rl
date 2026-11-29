@@ -359,6 +359,29 @@ def load_low_level(path):
 # env_revision.FULL_KNOWLEDGE_SAME_AS (its full-knowledge definition is the current one) and the selector
 # was trained under FULL knowledge (no perception / hidden input in its meta). Recorded in the META.
 LL_REVISION = sys.argv[sys.argv.index('--ll-revision') + 1] if '--ll-revision' in sys.argv else None
+# --policies-from REV (R124, user 2026-11-29 "Re-evaluate, don't retrain"): EVALUATE policies trained in
+# revision REV (env_revision.POLICIES_VALID_FROM) in the current revision. Evaluation only: EVAL_ONLY is
+# set by run_hier_eval_only.py; the trainer refuses it.
+POLICIES_FROM = sys.argv[sys.argv.index('--policies-from') + 1] if '--policies-from' in sys.argv else None
+EVAL_ONLY = False
+
+
+def policy_revision_ok(rev, what):
+    """True if `rev` (a policy's training revision) may be EVALUATED here under --policies-from; False if it
+    is the current revision; SystemExit if refused."""
+    from orange_rl import env_revision as _er
+    if rev == _er.ENV_REVISION:
+        return False
+    if POLICIES_FROM is None or rev != POLICIES_FROM:
+        raise SystemExit(f'[env revision] {what}: made in {rev}, current {_er.ENV_REVISION}'
+                         f'{"" if POLICIES_FROM is None else f"; --policies-from is {POLICIES_FROM}"}')
+    if POLICIES_FROM not in getattr(_er, 'POLICIES_VALID_FROM', ()):
+        raise SystemExit(f'[--policies-from] {POLICIES_FROM} is not in env_revision.POLICIES_VALID_FROM')
+    if not EVAL_ONLY:
+        raise SystemExit('[--policies-from] is for EVALUATION only (run_hier_eval_only.py), never training or resuming')
+    print(f'[--policies-from] {what} from {rev} EVALUATED in {_er.ENV_REVISION} (env_revision.POLICIES_VALID_FROM)',
+          flush=True)
+    return True
 
 
 def _ll_revision_ok(meta):
@@ -387,9 +410,13 @@ def make_env(seed, ll_model, perception=None):
         Env = ClusterFullTreeHierEnv
     meta = low_level_meta()                  # R54: run the pose selector as it was trained
     from orange_rl import provenance         # R59: trained in THIS env definition -- checked
-    if not _ll_revision_ok(meta):
-        provenance.require(meta.get('env_revision'), f'pose selector {os.path.basename(LOW_LEVEL_CKPT)}',
-                           is_revision=True)     # before anything (ROS, Gazebo) is set up
+    _what = f'pose selector {os.path.basename(LOW_LEVEL_CKPT)}'
+    if POLICIES_FROM is not None and meta.get('env_revision') == POLICIES_FROM:
+        if meta.get('perception') or meta.get('hidden_input'):
+            raise SystemExit('[--policies-from] only pose selectors trained under FULL knowledge')
+        policy_revision_ok(meta.get('env_revision'), _what)
+    elif not _ll_revision_ok(meta):
+        provenance.require(meta.get('env_revision'), _what, is_revision=True)   # before ROS / Gazebo
     env = Env(
         use_ik_mask=True, with_foliage=True,
         low_level_model=ll_model, reachability=REACHABILITY)
