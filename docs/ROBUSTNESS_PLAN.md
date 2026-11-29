@@ -77,6 +77,14 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
   - "Yes, run the test": a ~30 min simulator test of the trigger hypothesis. The arm holds at home; fruit-like models are spawned and deleted 100 times; a control phase with none. Joint oscillation is measured in each phase. If it reproduces, the fix also removes the trigger (no mid-tree deletion; delete at reset with the arm parked).
   - "Yes, add it": a SAFETY NET in both conditions. Before each plan, wait until the arm is still (|v| < 0.01 rad/s, error < 0.005 rad for 100 ms; timeout ≈ 3 s), re-send the hold if needed, and give the Cartesian request the real start state. Wall time only (the modelled time is unchanged). Counters settle_wait_s / settle_failed.
   - Both go into the same new revision as the R120 camera fix; then the full-knowledge headline arms are re-run (R121's rule).
+  - Trigger test design (agri-ws-e1 + agri-ws-17), isolated in diag_r121, with the arm holding HOME:
+    - A = spawn + delete one fruit-like model (the env's fruit SDF) 100 times at about the env's rate;
+    - B = the same duration with nothing (the control, before and after);
+    - C = 10 bursts of a tree's worth of fruit (40) spawned and deleted.
+  - Pre-set reading: the hypothesis is CONFIRMED if A or C shows holding-error episodes > 0.02 rad and B shows none.
+  - Safety net detail: no fixed window. Go at once if the latest |v| < 0.01 rad/s and |err| < 0.005 rad; else wait (≤ ≈ 3 s), re-send the hold, check again. Counters settle_checks / settle_waits / settle_wait_s / settle_failed per run.
+  - The new revision touches the full-knowledge path, so FULL_KNOWLEDGE_SAME_AS must not list 6-R88 / 6-R119 for it.
+  - OPEN (user, with the patch): re-EVALUATE the 6-R88 policies in the new revision (an evaluation-only list, e.g. POLICIES_VALID_FROM, never for training or resuming; recorded in META), or retrain.
 - (0c) R121 outcome, DECIDED 2026-11-29. The rule says fix both conditions and re-run the full-knowledge headline arms. The cause is unknown, so first a DIAGNOSTIC simulator run (user in agri-ws-e1's session: "yes"; confirmed here: "Yes, launch it"):
   - replay [direct] [full knowledge] trees 9000–9008 (tree 9008 = R109's glitch) with `hier_v9ifd_seed0` (save-best), the 6-R88 models and selector, on the current install (the full-knowledge code is unchanged);
   - log /joint_states at full rate, the controller state, and Gazebo contacts;
