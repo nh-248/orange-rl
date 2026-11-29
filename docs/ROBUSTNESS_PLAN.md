@@ -91,6 +91,12 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
     - All order rules (V1 basket, V2 fruit to fruit) + the V7w winners and the end models of both seeds, on the 30 validation trees, both cycles.
     - About 12–16 h, before the camera block.
   - R123: the spawn / delete trigger is NOT confirmed, so there is no "stop deleting fruit" change; the safety net is the fix.
+  - PERMISSION 2026-11-29 evening (user: "you have my full permission to see this chain through, i need to leave for tonight and will check on your progress tomorrow"):
+    - run chain_fk_r124 to the end, logging each run before its hand-off;
+    - analyse shake_onsets;
+    - launch and run chain_cam1_r124 (V4 → V3 → camera replicates → shortest / random → N9p);
+    - resume after crashes.
+    - STOP at gate 1, at the retrain rule (re-evaluated learned arms moving vs nearest by more than the R114 noise floor), at a code / settings error, or at any design decision. Flag issues for review.
   - GO 2026-11-29 (user: "yes"): apply r124_reverse_settle.patch (sha 5779af81…, reviewed by agri-ws-e1) with apply_r124.sh, log R124, then launch chain_fk_r124 (≈ 20 h), then chain_cam1_r124. Issue noted: check_dqfd_finetune is flaky (agreement 0.89–0.91 against its margin; it passes on HEAD and the patch on re-runs); if it alone fails the apply's suite, the apply is re-run.
   - ADDED 2026-11-29 (user: "The cause stays unknown, can we add a diagnostic then to the script to try and find out what it is"): an ONSET DIAGNOSTIC in 6-R124, recording only.
     - A journal of every command to the simulator: MoveIt goals / results, Cartesian and retrace executions, holds, home resets, spawns, deletes, planning-scene updates.
