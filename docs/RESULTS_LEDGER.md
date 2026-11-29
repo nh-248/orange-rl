@@ -193,6 +193,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | measured | environment | use for the thesis | notes |
 |---|---|---|---|---|
+| R122 | 2026-11-29 | env-v6 (full-knowledge code of 6-R88, installed ef5c590), **[direct] [full knowledge] DIAGNOSTIC simulator run: why the start-state failures happen** (trees 9000–9008, nearest + save-best, rosbag + contacts) | VALID (diagnostic) | the simulated arm OSCILLATES while holding (up to 17.9 rad/s, 6.2 rad peak-to-peak; 6.6% of holding windows); no contact, no CPU starvation; trigger hypothesis: Gazebo spawn/delete disturbing the position interface |
 | R121 | 2026-11-29 | env-v6 (6-R88), **[basket] + [direct] [full knowledge] start-state failures: their cost** (offline, all 6-R88 full-knowledge evaluations) | VALID (diagnostic); rule (1) FAIL, (2) PASS → **fix in both conditions + re-run the full-knowledge headline arms**; cause not identified | −2.8 / −4.5 fruit/h per failure; worst arm 3.6% / 3.7% of time; spread 5.4 / 7.2 within noise; simulator randomness, bursty; R109's tree 9008 is this glitch |
 | R120 | 2026-11-29 | env-v6 (6-R119 + 6-R88), **[basket] + [direct] [camera] diagnostic: start state in collision after touch discovery** (MoveIt log + health counters) | VALID (diagnostic); **the first 6-R119 camera run was stopped**; a design decision for the user | 6-R88 camera rule-trees with instant plan failures 20% / 18% (full knowledge 5% / 3%); 6-R119 2 of the first 3 trees; R99 / R100 carry the effect |
 | R119 | 2026-11-29 | **6-R119 definition (camera environment only): N11 hidden wood + N12 backed fruit + the unified contact rule; N8 green share, N9p camera pose oracle** (user decisions 2026-11-18 … 11-29; reviewed by agri-ws-e1) | DEFINITION (in force from ef5c590) | camera results from here on are 6-R119 (folder env6-R119/), never pooled with 6-R88 camera rows; full-knowledge path unchanged (offline check) |
@@ -345,6 +346,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | Result | Status |
 |---|---|---|
+| R122 | **[direct] [full knowledge] The start-state failures are a simulator artefact: the simulated arm oscillates while holding still (all 18 deviation events, 0.16–17.9 rad/s, 3–5 s after a finished move), with no contact and the real-time factor at 1.00.** Suspected trigger: Gazebo deleting / spawning models (the picked fruit, the tree reset). | VALID (diagnostic) |
 | R121 | **[basket] + [direct] [full knowledge] Start-state failures (the arm "in collision" or off its trajectory start, then instant plan failures) cost about 3 / 4.5 fruit/h per failure, up to 3.6% / 3.7% of an arm's time; random, not policy; nearest-first is barely hit.** By the pre-set rule: fix in both conditions, re-run the full-knowledge headline arms. Cause not identified (contact in Gazebo vs settling). R109's save-best gap is this glitch. | VALID (diagnostic) |
 | R120 | **[camera] After a contact the touched fruit or wood enters MoveIt's scene with the arm still against it, so the next plans fail ("start state in collision"); in the basket cycle nothing moves the arm away.** 20% / 18% of the 6-R88 camera rule-trees were hit (R99 carries it); 2 of the first 3 6-R119 trees. First 6-R119 camera run stopped. | VALID (diagnostic) |
 | R119 | **6-R119, camera environment: the planner knows only the wood the camera has seen or the arm has touched (N11); a fruit with wood behind it is a firm contact (N12, estimates); the gripper is scored with its real box, the arm behind it with the 5 cm proxy, the held fruit on the carry, on every motion (unified rule).** N8 green share recorded; N9p oracle available. Full knowledge unchanged. | DEFINITION |
@@ -503,6 +505,33 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 **Every entry in this part is measured in the current environment:** env-v6 at revision 6-R88 = 6-R61 + the catch net (R79) + the release rule and the stepped net with its low apron (R85) + the state-validity check that sees the attached gripper (R88), with the camera side completed at 6-R79 (R81). Results folder `~/agri_ws/experiment_results/env6-R88/`, code tag `env6-R88`. These are the numbers to quote, each with its cycle and knowledge tag. Newest first.
 
+
+## R122. [direct] [full knowledge] DIAGNOSTIC: the start-state failures come from the SIMULATED arm oscillating while it holds still, not from contact or settling (2026-11-29)
+
+**Setting.**
+- Diagnostic simulator run (user 2026-11-29, "Yes, launch it"; ROBUSTNESS_PLAN 0c) of the **full-knowledge** environment: installed code ef5c590, whose full-knowledge path is unchanged since **6-R88**; 6-R88 models and selector read with `--cross-version`.
+- Isolated folder `experiment_results/diag_r121/` (never pooled with results).
+- **[direct]** (fruit to fruit), carry-down on, pose choice `lowlevel_v4d_ft`, leaving: each arm's own rule.
+- Trees 9000–9008 (tree 9008 = R109's glitch). Arms: nearest-first (control) and `hier_v9ifd_seed0` (save-best).
+- Logged: /joint_states at 500 Hz + the controller state (rosbag, 822 MB), Gazebo contacts (`gz topic -e /gazebo/default/physics/contacts`, change filter; missing 15:36–15:40 after one logger restart), MoveIt and env logs. Run 2026-11-29 15:36 → 16:00, rc 0.
+- Analysis by agri-ws-e1: `diag_r121/analysis/` (extract.py a43076af…, analyse.py 1f900855…, profile.py 4bee27dd…, rtf.py bf2b066a…) → `diag_r121_shaking.txt`. Re-run by agri-ws-17: the deviation events and the settling statistics are identical.
+
+**Status: VALID** (diagnostic). The cause is narrowed; the trigger is a HYPOTHESIS (below).
+
+**Result.**
+- **Start rejections ("start point deviates more than 0.01 rad"):** nearest-first 12 of 152 executions (7.9%, 2 start states in collision); save-best 6 of 137 (4.4%). All resolved by retrying except save-best tree 9002 (3 rejections, 1 retry gave up). Tree 9008's burst did not recur (random).
+- **Gazebo contacts: none** for the whole run.
+- **At all 18 deviation events the arm is MOVING fast:** 0.16–17.9 rad/s, up to 0.7 rad in the last 100 ms, controller error 0.006–0.24 rad. This happens 3.2–5.5 s after the previous trajectory SUCCEEDED, long after a trajectory settles (≈ 0.1 s). Normal starts (n 272): speed median 0.000, 95th percentile 0.003 rad/s; error 95th percentile 0.0001.
+- **The reference is CONSTANT (holding), yet the error swings to 0.4 rad.** wrist_3 jumps 1.67 → −0.90 → 1.59 rad within 0.2 s, and reaches 6.2 rad peak-to-peak in 3 s: physically impossible, a numerical instability in the simulation.
+- **Extent:** 7 episodes of 3.5–17 s; 6.6% of all 0.5 s holding windows (error > 0.02 rad).
+- **Not CPU starvation:** real-time factor 1.00 throughout; /joint_states at 500 Hz inside and outside the episodes.
+- **Not contact:** two episodes occur at the HOME pose (arm straight up, nothing near), and no contact pairs were recorded.
+- **Timing (HYPOTHESIS, unverified):** the episodes at the grasp start ≈ 0.3–0.4 s after the approach ends, when the picked fruit's models are deleted in Gazebo. The home-pose ones fit a tree reset (many spawns and deletes). The suspected trigger: Gazebo entity spawn / delete disturbing gazebo_ros2_control's position interface. Only ≈ 7 of ≈ 60 picks trigger it.
+- **MoveIt side:** the Cartesian request carries no start_state ("Found empty JointState"), so it plans from the planning-scene state. Execution validates against the latest joint_states, which differ by > 0.01 rad while the arm oscillates. The 2–8 ms retries cannot succeed.
+
+**Reading.**
+- The full-knowledge start-state failures (R121) and part of the camera ones (R120) are a **simulator artefact**, and a real UR5e would not show them. They cost fruit/h through lost attempts and stuck trees, not through any modelled motion.
+- The fix belongs in the simulation harness (stop the oscillation's trigger; wait until the arm is still before planning), not in the time model.
 
 ## R121. [basket] + [direct] [full knowledge] Start-state failures under full knowledge: about 3 fruit/h per failure; by the pre-set rule the fix goes into both conditions and the full-knowledge headline arms are re-run (2026-11-29)
 
