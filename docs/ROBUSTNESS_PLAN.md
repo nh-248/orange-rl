@@ -59,7 +59,12 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
 
 **post_n9 DONE 2026-11-26 14:13** (resume not needed: each scoring run had one GazeboLinkLost, which supervise.sh restarted and resumed). Results R114–R117. **R111 winners:** basket s0@3000 + s1@4000 (R116); fruit to fruit s0@1000 + s1@3000 (R117). On the 30 selection trees the snapshots cannot be separated (their spread ≤ evaluation noise).
 
-**V7w (APPROVED 2026-11-27, user: "you have my approval for the validation run"; RUNNING from 13:40, `env6-R88/supervise/v7w_r88.sh`, log `v7w_r88.log`; full knowledge, 6-R88, before the N11 + N12 bump):** the R111 winners on the validation trees 9000–9029, so the headline is reported beside the end model and save-best as R111 requires.
+**ISSUES FOR REVIEW (2026-11-29):**
+- (1) agri-ws-17's session was offline from 2026-11-27 ~16:40 to 2026-11-29 14:27. V7w finished at 16:37 but was logged only on 11-29 (R118). The fixed camera patches had not been re-sent for review, so nothing was applied and no camera run started.
+- (2) Wi-Fi: "EUE 1" got auto-connect priority 10 on 2026-11-27 (user request: reconnect to EUE). It is connected now.
+- (3) A feeder reaching back to the wrist would be scored by the 5 cm proxy; the UR5e wrist-3 mesh radius is 3.8–4.4 cm. The generator can't produce that case; noted, not changed.
+
+**V7w DONE 2026-11-27 16:37 → R118 (NO GAIN, both cycles).** (APPROVED 2026-11-27, user: "you have my approval for the validation run"; ran from 13:40, `env6-R88/supervise/v7w_r88.sh`, log `v7w_r88.log`; full knowledge, 6-R88, before the N11 + N12 bump):** the R111 winners on the validation trees 9000–9029, so the headline is reported beside the end model and save-best as R111 requires.
 - **Purpose (for the write-up):**
   1. The R111 rule chooses the headline model on separate selection trees, but its quoted number must come from the validation trees, where every rule and the other saved models were measured. Only then is it a fair, like-for-like comparison.
   2. A winner's score on the selection trees is inflated, because it was picked as the maximum of 5 or 10 noisy scores. Its score on trees not used for picking is unbiased.
