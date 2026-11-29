@@ -73,6 +73,10 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
   - grasp envelope: at the end of the straight-in.
   - Time = up to that configuration plus the same motion back. Per contact, the log records t_first_touch, t_stop, traj_s and the reverse time.
   - The robot's own wrist force limit sits below the protective stop, so no reset delay is charged. Stopping distance and recovery are left out (PROVISIONAL).
+- (0d) R122 follow-up, DECIDED 2026-11-29 (user):
+  - "Yes, run the test": a ~30 min simulator test of the trigger hypothesis. The arm holds at home; fruit-like models are spawned and deleted 100 times; a control phase with none. Joint oscillation is measured in each phase. If it reproduces, the fix also removes the trigger (no mid-tree deletion; delete at reset with the arm parked).
+  - "Yes, add it": a SAFETY NET in both conditions. Before each plan, wait until the arm is still (|v| < 0.01 rad/s, error < 0.005 rad for 100 ms; timeout ≈ 3 s), re-send the hold if needed, and give the Cartesian request the real start state. Wall time only (the modelled time is unchanged). Counters settle_wait_s / settle_failed.
+  - Both go into the same new revision as the R120 camera fix; then the full-knowledge headline arms are re-run (R121's rule).
 - (0c) R121 outcome, DECIDED 2026-11-29. The rule says fix both conditions and re-run the full-knowledge headline arms. The cause is unknown, so first a DIAGNOSTIC simulator run (user in agri-ws-e1's session: "yes"; confirmed here: "Yes, launch it"):
   - replay [direct] [full knowledge] trees 9000–9008 (tree 9008 = R109's glitch) with `hier_v9ifd_seed0` (save-best), the 6-R88 models and selector, on the current install (the full-knowledge code is unchanged);
   - log /joint_states at full rate, the controller state, and Gazebo contacts;
