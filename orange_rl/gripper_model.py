@@ -19,8 +19,11 @@ axis, horizontal as APPROACH_ROLL 'fingers_horizontal', y = u x x):
           from the gripper tip to FINGER_PAST beyond its centre (just past the equator, where a
           parallel gripper holds a sphere), swept along the straight-in move. They stand for the
           final enveloping motion, which the simulator does not execute (the pick itself is
-          abstracted: the fruit is removed), so MoveIt keeps the body box only; wood keeps its
-          conservative tube rule (5 cm tube to the centre covers the fingers: 4.6 cm < 5 cm).
+          abstracted: the fruit is removed), so MoveIt keeps the body box only. Wood: the corridor
+          check keeps its conservative tube rule (5 cm tube to the centre covers the fingers: 4.6 cm
+          < 5 cm). The camera env's CONTACT scoring (6-R119) uses this envelope for wood too (unseen
+          wood sampled as spheres of its radius), the body box placed by FK along every motion, and the
+          centre-line proxy only for the arm behind tool0.
 A neighbour blocks if its sphere (+ margin) intersects BODY or FINGERS. Consequence: a touching
 neighbour IN FRONT (body) or BESIDE the target along the closing axis (a finger would have to go
 between them) blocks; one BEHIND it, or above / below it (the fingers close sideways), does not.

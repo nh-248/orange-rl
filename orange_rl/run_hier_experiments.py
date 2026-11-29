@@ -354,6 +354,31 @@ def load_low_level(path):
     raise FileNotFoundError(f'no low-level checkpoint at {path} (or .zip)')
 
 
+# --ll-revision REV (6-R119, agri-ws-e1 review): accept a pose selector made in revision REV, and nothing
+# else from another revision (--cross-version would switch off every R59 check). Only if REV is listed in
+# env_revision.FULL_KNOWLEDGE_SAME_AS (its full-knowledge definition is the current one) and the selector
+# was trained under FULL knowledge (no perception / hidden input in its meta). Recorded in the META.
+LL_REVISION = sys.argv[sys.argv.index('--ll-revision') + 1] if '--ll-revision' in sys.argv else None
+
+
+def _ll_revision_ok(meta):
+    """True if --ll-revision allows this selector's (different) revision; SystemExit if it is misused."""
+    from orange_rl import env_revision as _er
+    rev = (meta or {}).get('env_revision')
+    if LL_REVISION is None or rev == _er.ENV_REVISION:
+        return False
+    if rev != LL_REVISION:
+        raise SystemExit(f'[--ll-revision] the selector was made in {rev}, not {LL_REVISION}')
+    if LL_REVISION not in getattr(_er, 'FULL_KNOWLEDGE_SAME_AS', ()):
+        raise SystemExit(f'[--ll-revision] {LL_REVISION} is not listed in env_revision.FULL_KNOWLEDGE_SAME_AS '
+                         f'(its full-knowledge definition is not known to equal {_er.ENV_REVISION})')
+    if meta.get('perception') or meta.get('hidden_input') or meta.get('travel_input'):
+        raise SystemExit('[--ll-revision] only a pose selector trained under FULL knowledge may cross revisions')
+    print(f'[--ll-revision] pose selector from {rev} accepted: its full-knowledge definition equals '
+          f'{_er.ENV_REVISION} (env_revision.FULL_KNOWLEDGE_SAME_AS)', flush=True)
+    return True
+
+
 def make_env(seed, ll_model, perception=None):
     perception = PERCEPTION if perception is None else perception
     if perception:
@@ -362,8 +387,9 @@ def make_env(seed, ll_model, perception=None):
         Env = ClusterFullTreeHierEnv
     meta = low_level_meta()                  # R54: run the pose selector as it was trained
     from orange_rl import provenance         # R59: trained in THIS env definition -- checked
-    provenance.require(meta.get('env_revision'), f'pose selector {os.path.basename(LOW_LEVEL_CKPT)}',
-                       is_revision=True)     # before anything (ROS, Gazebo) is set up
+    if not _ll_revision_ok(meta):
+        provenance.require(meta.get('env_revision'), f'pose selector {os.path.basename(LOW_LEVEL_CKPT)}',
+                           is_revision=True)     # before anything (ROS, Gazebo) is set up
     env = Env(
         use_ik_mask=True, with_foliage=True,
         low_level_model=ll_model, reachability=REACHABILITY)
@@ -814,6 +840,14 @@ def _percept_summary(curves):
         brush_depth_median_m=(float(np.median(sum((p.get("brush_depths") or [] for p in pc), [])))
                               if any(p.get("brush_depths") for p in pc) else float("nan")),
         touch_discovered_per_tree=_mean_key(pc, "touch_discovered"),
+        # N11 hidden wood / N12 backed fruit (6-R119; older records -> NaN)
+        wood_known_at_start_frac=_ratio_key(pc, "wood_known_at_start", "wood_segments"),
+        wood_contacts_per_tree=_mean_key(pc, "wood_contacts"),
+        carry_wood_contacts_per_tree=_mean_key(pc, "carry_wood_contacts"),
+        wood_touch_discovered_per_tree=_mean_key(pc, "wood_touch_discovered"),
+        known_wood_proxy_hits_per_tree=_mean_key(pc, "known_wood_proxy_hits"),
+        backed_contacts_per_tree=_mean_key(pc, "backed_contacts"),
+        green_share_mean=_mean_key([p for p in pc if p.get("green_share") is not None], "green_share"),   # N8
     )
 
 

@@ -2,7 +2,8 @@
 catch net, need a fully realistic system"; ledger R76 -> R79): geometry, the scene builder adds it in
 both cycles, and the robot's fixed poses and the fruit stay clear of it."""
 import sys, inspect
-sys.path.insert(0, '/home/eue/agri_ws/src/orange_rl')
+import os
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # the repo next to this check (worktree-safe)
 import numpy as np
 from orange_rl.cluster_full_tree_env import ClusterFullTreeEnv as C
 from orange_rl.env_revision import ENV_REVISION
@@ -15,7 +16,7 @@ def show(msg, cond):
 e = object.__new__(C)
 (c, s) = e.catch_net_box()
 top = C.CATCH_NET_TOP + C.CATCH_NET_MARGIN
-show(f"revision {ENV_REVISION} (net R79, release + stepped net R85, gripper-aware validity R88)", ENV_REVISION == "6-R88")
+show(f"revision {ENV_REVISION} (net R79, release + stepped net R85, gripper-aware validity R88; R119 = N11 + N12, camera only)", ENV_REVISION == "6-R119")
 show(f"net on by default; real top {C.CATCH_NET_TOP} m + margin {C.CATCH_NET_MARGIN} m -> MoveIt box from z 0 to {top:.2f} m",
      C.CATCH_NET and np.isclose(c[2] - s[2] / 2, 0.0) and np.isclose(c[2] + s[2] / 2, 0.25))
 show(f"footprint x {C.CATCH_NET_X}, y {C.CATCH_NET_Y}: in front of the robot base (column radius {C.ROBOT_COLUMN_RADIUS} m)",

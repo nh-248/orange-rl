@@ -30,6 +30,18 @@ mask as the selector, so the comparison isolates the choice among legal poses.
             probe's cost, the oracle's and the shortest rule's choice) in info['decisions'], so the
             other rules' choices can be scored against the best at the same decision.
 
+  oracle    under the CAMERA (N9p, user 2026-11-19: "dont close it in partial-knowledge"; [oracle]):
+            make_camera_oracle. As N9, every legal pose's stand-off move is planned (plan only) on the
+            robot's OWN scene (what the camera has seen), then each probe is scored against the TRUTH
+            with EXACTLY the env's executed contact checks (ClusterFullTreePerceptionEnv.probe_contacts,
+            6-R119 unified geometry, user 2026-11-27): the planned stand-off path and the straight-in
+            segment (stand-off -> grasp, joint-space line between the two IK goals; agreed 2026-11-19),
+            then the grasp envelope, against undetected fruit (true positions), detected fruit (true
+            surfaces, Q20 depth), unseen wood (N11, always firm) and the backed-fruit rule (N12). A probe with a FIRM contact is not eligible (brushes logged); the
+            cheapest eligible pose is executed with a fresh plan; no eligible probe -> the shortest rule
+            (fallback, flagged). Eval-only, off the clock. Each decision also logs the choice the frozen
+            pose selector WOULD make (a query only). run_hier_eval_only.py --perception --pose-rule oracle.
+
 Skip (drop the fruit) is chosen by a rule only when no pose is legal; the learned selector may
 also drop voluntarily. PASSIVE for the environment: a rule only reads the state (the shortest
 rule asks MoveIt for IK solutions, which changes nothing), so no environment revision is needed.
@@ -198,3 +210,121 @@ def make_pose_rule(name, env, topology=None, seed=12345, order=None):
                          decisions=decisions)
 
     raise SystemExit(f'unknown pose rule {name!r}; choose from {", ".join(HEURISTIC_RULES + ORACLE_RULES)}')
+
+
+# ───────────── N9p (2026-11-27): the pose oracle under the camera ─────────────
+def plan_only_probe(u, i):
+    """As plan_only_cost (unchanged, N9), plus the planned joint path and the stand-off IK goal:
+    (cost_s, plan_s, traj_s, ok, path, q_stand). Changes nothing in the world."""
+    from moveit_msgs.action import MoveGroup
+    from moveit_msgs.msg import Constraints, JointConstraint
+    import time
+    pose = u._get_candidate_pose(i)
+    qx, qy, qz, qw = u._get_approach_orientation(pose)
+    stand = u._standoff_point(pose) if getattr(u, 'TWO_STAGE', False) else pose
+    sol = u._solve_ik_seeded(stand, qx, qy, qz, qw, timeout_sec=0.6, log_debug=False)
+    if sol is None or (hasattr(u, '_goal_config_valid') and not u._goal_config_valid(sol)):
+        return np.inf, 0.0, 0.0, False, None, None
+    vel = float(getattr(u, 'APPROACH_VEL', 1.0))
+    goal = MoveGroup.Goal()
+    goal.request.group_name = 'ur_manipulator'
+    goal.request.planner_id = u.PLANNER_ID
+    goal.request.num_planning_attempts = u.PLANNING_ATTEMPTS
+    goal.request.allowed_planning_time = u.PLANNING_TIME
+    goal.request.max_velocity_scaling_factor = vel
+    goal.request.max_acceleration_scaling_factor = vel
+    goal.planning_options.plan_only = True
+    cs = Constraints()
+    for name, q in zip(u.JOINT_NAMES, sol):
+        jc = JointConstraint()
+        jc.joint_name, jc.position = name, float(q)
+        jc.tolerance_above = jc.tolerance_below = 0.05
+        jc.weight = 1.0
+        cs.joint_constraints.append(jc)
+    goal.request.goal_constraints.append(cs)
+    t0 = time.time()
+    result, _ = u._move_group_result(goal)
+    if result is None or int(result.error_code.val) != 1:
+        return np.inf, (time.time() - t0), 0.0, False, None, sol
+    plan_s = float(getattr(result, 'planning_time', 0.0) or (time.time() - t0))
+    jt = result.planned_trajectory.joint_trajectory
+    traj_s, path = 0.0, None
+    if jt.points:
+        tfs = jt.points[-1].time_from_start
+        traj_s = float(tfs.sec) + 1e-9 * float(tfs.nanosec)
+        order = [list(jt.joint_names).index(n) for n in u.JOINT_NAMES] if jt.joint_names else list(range(6))
+        path = [[float(p.positions[k]) for k in order] for p in jt.points]
+    return plan_s + traj_s * float(getattr(u, 'REAL_TRAJ_SCALE', 1.0)), plan_s, traj_s, True, path, sol
+
+
+def straight_in_path(u, i, q_stand):
+    """N9p: the straight-in segment of pose i as a joint-space line [q_stand, q_grasp], q_grasp = the IK
+    goal at the grasp pose seeded from the stand-off goal (nearest full-turn equivalent). None when IK
+    fails or lands on another branch (any joint > 0.5 rad away: not the short straight move)."""
+    if q_stand is None:
+        return None
+    pose = u._get_candidate_pose(i)
+    qx, qy, qz, qw = u._get_approach_orientation(pose)
+    sol = u._solve_ik_seeded(pose, qx, qy, qz, qw, timeout_sec=0.6, log_debug=False,
+                             seed_joints=list(map(float, q_stand)))
+    if sol is None:
+        return None
+    q0 = np.asarray(q_stand, float)
+    q1 = np.asarray(sol, float)
+    if hasattr(u, '_nearest_equivalent'):
+        q1 = u._nearest_equivalent(q1, q0)
+    if np.max(np.abs(q1 - q0)) > 0.5:
+        return None
+    return [q0.tolist(), q1.tolist()]
+
+
+def make_camera_oracle(env):
+    """N9p act(obs, mask) for the perception env (see the module docstring). Returns (act, info);
+    info['decisions'] gets one record per pose decision."""
+    import torch
+    u = getattr(env, 'unwrapped', env)
+    if not hasattr(u, 'probe_contacts'):
+        raise SystemExit('[pose oracle] the camera oracle (N9p) needs the perception env (--perception)')
+    decisions = []
+
+    def selector_choice(obs, m):
+        mdl = getattr(u, '_ll_model', None)
+        if mdl is None:
+            return None
+        t = torch.as_tensor(obs, dtype=torch.float32, device=mdl.device).unsqueeze(0)
+        with torch.no_grad():
+            q = mdl.q_net(t).cpu().numpy()[0]
+        q[~np.asarray(m, dtype=bool)] = -1e9
+        return int(np.argmax(q))
+
+    def act(obs, mask):
+        m = np.asarray(mask, dtype=bool)
+        poses = np.flatnonzero(m[:-1])
+        if not len(poses):
+            return int(len(m) - 1)
+        rec = dict(target=None if getattr(u, 'target_idx', None) is None else int(u.target_idx),
+                   legal=[int(i) for i in poses], cost_s=[], eligible=[], firm=[], brush=[], straight_in=[])
+        cost = []
+        for i in poses:
+            c, ps, ts, ok, path, q_stand = plan_only_probe(u, int(i))
+            si = straight_in_path(u, int(i), q_stand) if ok else None
+            pc = u.probe_contacts(path if ok else None, si, u._get_candidate_pose(int(i))) if ok else None
+            elig = bool(ok and pc is not None and not pc['firm'])
+            cost.append(c if elig else np.inf)
+            rec['cost_s'].append(None if not np.isfinite(c) else round(float(c), 3))
+            rec['eligible'].append(elig)
+            rec['firm'].append([] if pc is None else pc['firm'])
+            rec['brush'].append([] if pc is None else pc['brush'])
+            rec['straight_in'].append(si is not None)
+        d = [goal_distance(u, int(i)) for i in poses]
+        short = int(poses[int(np.argmin(d))])
+        cost = np.asarray(cost, float)
+        fallback = not np.isfinite(cost).any()
+        choice = short if fallback else int(poses[int(np.argmin(cost))])
+        rec.update(goal_dist=[None if not np.isfinite(x) else round(float(x), 3) for x in d],
+                   oracle=choice, shortest=short, fallback=bool(fallback), selector=selector_choice(obs, m))
+        decisions.append(rec)
+        return choice
+    return act, dict(rule='oracle', knowledge='camera', tag='[oracle]',
+                     probe='plan_only stand-off + straight-in + envelope, scored on the truth (probe_contacts)',
+                     decisions=decisions)

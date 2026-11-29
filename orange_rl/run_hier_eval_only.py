@@ -154,8 +154,13 @@ _LL_TAG = ('' if os.path.abspath(LOW_LEVEL_CKPT).rstrip('/') in (_LL_DEFAULT, _L
 # --pose-rule (2026-11-10, L1-RQ1h): the pose rule inside every option; non-default = own folder
 from orange_rl.pose_rules import POSE_RULES as _POSE_RULES
 POSE_RULE = sys.argv[sys.argv.index('--pose-rule') + 1] if '--pose-rule' in sys.argv else 'learned'
-if POSE_RULE not in _POSE_RULES:
-    raise SystemExit(f'--pose-rule {POSE_RULE!r}: choose from {", ".join(_POSE_RULES)}')
+# N9p (2026-11-27): --pose-rule oracle = the pose oracle under the CAMERA (pose_rules.make_camera_oracle;
+# [oracle], eval only, NOT a policy). Under full knowledge the oracle is N9 (run_fulltree_diagnostic.py).
+if POSE_RULE == 'oracle' and not PERCEPTION:
+    raise SystemExit('--pose-rule oracle is the CAMERA pose oracle (N9p): add --perception. The full-knowledge '
+                     'oracle (N9) is run_fulltree_diagnostic.py --baseline oracle')
+if POSE_RULE not in _POSE_RULES and POSE_RULE != 'oracle':
+    raise SystemExit(f'--pose-rule {POSE_RULE!r}: choose from {", ".join(_POSE_RULES)} (+ oracle with --perception)')
 # --no-carry-down (S1, 2026-11-17): the drop-rule sensitivity run; fruit to fruit only, own folder
 NO_CARRY_DOWN = '--no-carry-down' in sys.argv
 if NO_CARRY_DOWN and not DIRECT:
@@ -279,6 +284,8 @@ if TEST_TREES:   # only on the test trees: validation records (written without t
     META['trees'] = 'test'
 if SELECTION_TREES:   # only on the selection trees: validation and test records stay valid
     META['trees'] = 'selection'
+if '--ll-revision' in sys.argv:   # 6-R119: a full-knowledge selector from an identical full-knowledge revision
+    META['low_level_revision'] = sys.argv[sys.argv.index('--ll-revision') + 1]
 if POSE_RULE != 'learned':   # only for a heuristic pose rule: learned-pose records stay valid
     META['pose_rule'] = POSE_RULE
 if NO_CARRY_DOWN:   # only for S1: default records (written without the key) stay valid
@@ -727,7 +734,22 @@ def main():
     # ONE env for everything: evaluate() resets on FIXED eval seeds (EVAL_SEED_BASE),
     # so the make_env seed is irrelevant -- all arms see the same held-out trees.
     env = make_env(0, ll_model)
-    if POSE_RULE != 'learned':      # L1-RQ1h: a heuristic pose rule executes inside every option
+    if POSE_RULE == 'oracle':       # N9p: the camera pose oracle; its per-decision log goes into each record
+        from orange_rl.pose_rules import make_camera_oracle
+        _act, _info = make_camera_oracle(env)
+        env.unwrapped._pose_rule = _act
+        _seen = [0]
+        _health_hook = _rh.EVAL_TREE_HOOK
+
+        def _oracle_hook(rec):
+            rec['oracle_decisions'] = list(_info['decisions'][_seen[0]:])
+            _seen[0] = len(_info['decisions'])
+            _health_hook(rec)
+        _rh.EVAL_TREE_HOOK = _oracle_hook
+        print('[pose oracle] [oracle] N9p under the CAMERA, NOT a policy: every legal pose is planned (plan only) '
+              'and scored against the truth (hidden fruit, detected fruit surfaces, unseen wood, backed fruit); '
+              f'firm contacts are not eligible; the selector {META["low_level"]} is only queried', flush=True)
+    elif POSE_RULE != 'learned':    # L1-RQ1h: a heuristic pose rule executes inside every option
         from orange_rl.pose_rules import make_pose_rule
         _act, _info = make_pose_rule(POSE_RULE, env, topology=CONDITION)
         env.unwrapped._pose_rule = _act

@@ -359,6 +359,111 @@ class GlobalCamera:
             frac[i] = 1.0 - blocked.mean()
         return inv, frac
 
+    # N11 (2026-11-27): which wood segments does the camera see? Same ray model as for fruit:
+    # 3 rays per segment, to points at 20 / 50 / 80% of its length on its camera-facing side
+    # (0.8 of the radius toward the camera, as the fruit's 0.8), each blocked by a leaf, another
+    # wood cylinder (not its own: a straight cylinder does not hide itself), a live fruit, or the
+    # arm. Returns the visible share per segment (0 if out of view or outside the depth window).
+    WOOD_RAY_T = (0.2, 0.5, 0.8)
+
+    def wood_visibility(self, segs, wood, foliage=None, fruit=None, fruit_radius=0.0, alive=None,
+                        arm=None, arm_radius=0.07):
+        S = len(segs["r"])
+        frac = np.zeros(S)
+        if S == 0:
+            return frac
+        T = np.asarray(self.WOOD_RAY_T, float)
+        pts = (segs["p0"][:, None, :] + (segs["p1"] - segs["p0"])[:, None, :] * T[None, :, None]).reshape(-1, 3)
+        rr = np.repeat(segs["r"], len(T)); el = np.repeat(segs["elem"], len(T))
+        d = pts - self.c
+        d = d / np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-12)
+        s = pts - d * (0.8 * rr)[:, None]
+        blocked = ~self.in_view(s, 0.0)
+        if wood is not None and len(wood[0]):
+            hitw = seg_seg_dist(self.c, s, wood[0], wood[1]) < np.asarray(wood[2])[None]
+            hitw[np.arange(len(s)), el] = False                     # its own cylinder
+            blocked |= hitw.any(1)
+        if fruit is not None and len(fruit):
+            f = np.asarray(fruit, float).reshape(-1, 3)
+            if alive is not None:
+                f = f[np.asarray(alive, dtype=bool)]
+            if len(f):
+                blocked |= (seg_seg_dist(self.c, s, f, f) < fruit_radius).any(1)
+        if arm is not None and len(arm) > 1:
+            blocked |= (seg_seg_dist(self.c, s, arm[:-1], arm[1:]) < arm_radius).any(1)
+        blocked |= leaves_block(self.c, s, foliage)
+        return 1.0 - blocked.reshape(S, len(T)).mean(1)
+
+    # N8 (2026-11-27, user 2026-11-18: "how much 'green' is there in front of it"): the share of
+    # the crown's pixels in the colour image whose first hit is a leaf. Rays on the D435i colour
+    # pixel grid (848 x 480, every `step` pixels); first hit among leaves (ellipses), wood
+    # (cylinders), fruit (spheres) and the arm, inside the depth window. Crown pixels = first hit
+    # on a leaf, wood or fruit (the rig: pixels inside the tree's depth window); arm pixels and
+    # background are not crown. On the rig: leaf pixels (vegetation index) / crown pixels.
+    IMAGE_WH = (848, 480)
+
+    def green_share(self, wood=None, foliage=None, fruit=None, fruit_radius=0.0, alive=None,
+                    arm=None, arm_radius=0.07, step=8, chunk=600):
+        W, H = self.IMAGE_WH
+        us = np.arange(step / 2, W, step); vs = np.arange(step / 2, H, step)
+        uu, vv = np.meshgrid(us, vs)
+        x = np.tan(self.hfov / 2) * (2 * uu.ravel() / W - 1)
+        y = np.tan(self.vfov / 2) * (2 * vv.ravel() / H - 1)
+        D = self.forward[None] + x[:, None] * self.right[None] + y[:, None] * self.down[None]
+        D = D / np.linalg.norm(D, axis=1, keepdims=True)
+        near, far = self.depth
+        f = None if fruit is None else np.asarray(fruit, float).reshape(-1, 3)
+        if f is not None and alive is not None:
+            f = f[np.asarray(alive, dtype=bool)]
+        kinds = np.full(len(D), -1)                     # -1 none, 0 leaf, 1 wood, 2 fruit, 3 arm
+        for a in range(0, len(D), chunk):
+            d = D[a:a + chunk]
+            best = np.full((len(d), 4), np.inf)
+            if foliage is not None and len(foliage):
+                den = d @ foliage.normal.T
+                num = np.sum((foliage.centre - self.c) * foliage.normal, 1)[None]
+                ok = np.abs(den) > 1e-9
+                t = np.where(ok, num / np.where(ok, den, 1.0), np.inf)
+                rel = self.c[None, None] + d[:, None] * t[..., None] - foliage.centre[None]
+                u_ = np.sum(rel * foliage.major[None], -1) / foliage.a
+                v_ = np.sum(rel * foliage.minor[None], -1) / foliage.b
+                t = np.where((t > 0) & (u_ * u_ + v_ * v_ < 1.0), t, np.inf)
+                best[:, 0] = t.min(1)
+            caps = []
+            if wood is not None and len(wood[0]):
+                caps.append((1, wood[0], wood[1], wood[2]))
+            if arm is not None and len(arm) > 1:
+                caps.append((3, arm[:-1], arm[1:], np.full(len(arm) - 1, arm_radius)))
+            for col, q0, q1, rad in caps:
+                # ray (as a segment of length `far`) vs capsule: closest approach, then back off
+                e = self.c[None] + d * far
+                dist = segs_dist(np.repeat(self.c[None], len(d), 0), e, q0, q1)       # (n, m)
+                w0 = self.c[None, None] - np.asarray(q0)[None]                         # (1, m, 3)
+                ax = (np.asarray(q1) - np.asarray(q0))[None]
+                # parameter along the ray of the closest approach (infinite-line approximation)
+                aa = 1.0; bb = np.sum(d[:, None] * ax, -1); cc = np.sum(ax * ax, -1)
+                dd = np.sum(d[:, None] * w0, -1); ee = np.sum(ax * w0, -1)
+                den = aa * cc - bb * bb
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    sc = np.where(den > 1e-12, (bb * ee - cc * dd) / den, -dd)
+                rad = np.asarray(rad, float)[None]
+                t = sc - np.sqrt(np.maximum(rad * rad - dist * dist, 0.0))
+                best[:, col] = np.where(dist < rad, np.maximum(t, 0.0), np.inf).min(1)
+            if f is not None and len(f):
+                w = f[None] - self.c[None, None]
+                b = np.sum(w * d[:, None], -1)
+                disc = b * b - (np.sum(w * w, -1) - fruit_radius ** 2)
+                t = np.where(disc >= 0, b - np.sqrt(np.maximum(disc, 0.0)), np.inf)
+                best[:, 2] = np.where(t > 0, t, np.inf).min(1)
+            tmin = best.min(1)
+            k = best.argmin(1)
+            kinds[a:a + chunk] = np.where((tmin > near) & (tmin < far), k, -1)
+        crown = np.isin(kinds, (0, 1, 2))
+        n_crown, n_leaf = int(crown.sum()), int((kinds == 0).sum())
+        return dict(green_share=(n_leaf / n_crown) if n_crown else float("nan"), crown_rays=n_crown,
+                    leaf_rays=n_leaf, wood_rays=int((kinds == 1).sum()), fruit_rays=int((kinds == 2).sum()),
+                    arm_rays=int((kinds == 3).sum()), rays=len(D), step_px=int(step))
+
 
 # ───────────────────────────────── detection ────────────────────────────────
 # Probability that the detector reports a fruit, by its visible share. PROVISIONAL shape
@@ -408,13 +513,130 @@ def tree_geometry(env):
     p0 = [a for a, _ in scaff] + [a for a, _ in lat]
     p1 = [b for _, b in scaff] + [b for _, b in lat]
     r = [env.PRIMARY_RADIUS] * len(scaff) + [env.FEEDER_RADIUS] * len(lat)
+    # N11 (2026-11-27): the name and kind of each wood cylinder, in the same order (0 trunk,
+    # 1 scaffold, 2 lateral); additive keys, the existing ones are unchanged
+    names = ([p.get("name", f"primary_{k}") for k, p in enumerate(getattr(env, "primary_branches", []))]
+             + [b.get("name", f"feeder_{k}") for k, b in enumerate(getattr(env, "branches", [])) if "base" in b])
+    kind = [1] * len(scaff) + [2] * len(lat)
     trunk = getattr(env, "trunk", None)
     if trunk is not None:
         p0.append(np.asarray(trunk["base"], float)); p1.append(np.asarray(trunk["top"], float))
         r.append(float(trunk["radius"]))
+        names.append(trunk.get("name", "trunk")); kind.append(0)
     wood = (np.array(p0, float).reshape(-1, 3), np.array(p1, float).reshape(-1, 3), np.array(r, float))
     fruit = np.array([o["pos"] for o in env.oranges], dtype=float).reshape(-1, 3)
-    return dict(laterals=lat, scaffolds=scaff, wood=wood, fruit=fruit)
+    return dict(laterals=lat, scaffolds=scaff, wood=wood, fruit=fruit,
+                wood_names=names, wood_kind=np.array(kind, dtype=int))
+
+
+# ───────────── N11 (2026-11-27): hidden wood, as segments the camera may or may not see ─────────────
+WOOD_SEG_LEN = 0.05        # m; each wood cylinder is cut into pieces of at most this length
+
+
+def segs_dist(a0, a1, b0, b1):
+    """(n, m) minimum distance between segments [a0_i, a1_i] and [b0_j, b1_j]."""
+    a0 = np.atleast_2d(np.asarray(a0, float)); a1 = np.atleast_2d(np.asarray(a1, float))
+    b0 = np.atleast_2d(np.asarray(b0, float)); b1 = np.atleast_2d(np.asarray(b1, float))
+    d1 = (a1 - a0)[:, None, :]
+    d2 = (b1 - b0)[None, :, :]
+    r = a0[:, None, :] - b0[None, :, :]
+    a = np.sum(d1 * d1, -1); e = np.sum(d2 * d2, -1); f = np.sum(d2 * r, -1)
+    b = np.sum(d1 * d2, -1); c = np.sum(d1 * r, -1)
+    den = a * e - b * b
+    with np.errstate(divide="ignore", invalid="ignore"):
+        s = np.where(den > 1e-12, np.clip((b * f - c * e) / den, 0.0, 1.0), 0.0)
+        t = np.clip((b * s + f) / np.maximum(e, 1e-12), 0.0, 1.0)
+        s = np.clip((b * t - c) / np.maximum(a, 1e-12), 0.0, 1.0)
+    diff = (a0[:, None, :] + d1 * s[..., None]) - (b0[None, :, :] + d2 * t[..., None])
+    return np.linalg.norm(diff, axis=-1)
+
+
+def wood_segments(wood, names, kind, seg_len=WOOD_SEG_LEN):
+    """Cut every wood cylinder (p0, p1, r) into pieces of at most seg_len. Returns dict(p0, p1, r,
+    elem (index of the cylinder), name, kind) with one row per piece."""
+    P0, P1, R, E = [], [], [], []
+    for k, (a, b, rad) in enumerate(zip(wood[0], wood[1], wood[2])):
+        n = max(1, int(np.ceil(np.linalg.norm(b - a) / seg_len)))
+        for j in range(n):
+            P0.append(a + (b - a) * j / n); P1.append(a + (b - a) * (j + 1) / n)
+            R.append(float(rad)); E.append(k)
+    E = np.array(E, dtype=int)
+    return dict(p0=np.array(P0, float).reshape(-1, 3), p1=np.array(P1, float).reshape(-1, 3),
+                r=np.array(R, float), elem=E, name=[names[k] for k in E],
+                kind=np.asarray(kind, dtype=int)[E] if len(E) else np.zeros(0, dtype=int))
+
+
+def path_min_dist_segs(path, p0, p1, max_step=0.05):
+    """(S,) smallest distance from the arm's centre-line to each segment [p0_s, p1_s] anywhere
+    along a joint path (re-sampled as path_min_dist). inf where there is no path or no segment."""
+    p0 = np.asarray(p0, float).reshape(-1, 3); p1 = np.asarray(p1, float).reshape(-1, 3)
+    best = np.full(len(p0), np.inf)
+    if len(p0) == 0 or not path:
+        return best
+    path = [np.asarray(q, dtype=float) for q in path]
+    for q0, q1 in zip(path[:-1], path[1:]) if len(path) > 1 else [(path[0], path[0])]:
+        n = max(1, int(np.ceil(np.max(np.abs(q1 - q0)) / max_step)))
+        for k in range(n + 1):
+            sk = ur5e_skeleton(q0 + (q1 - q0) * k / n)
+            best = np.minimum(best, segs_dist(sk[:-1], sk[1:], p0, p1).min(0))
+    return best
+
+
+def path_closest(path, points, max_step=0.05):
+    """N12: as path_min_dist, plus the arm centre-line point closest to each of `points`.
+    Returns (dist (K,), closest (K, 3)); closest is nan where there is no path."""
+    points = np.asarray(points, dtype=float).reshape(-1, 3)
+    best = np.full(len(points), np.inf)
+    where = np.full((len(points), 3), np.nan)
+    if len(points) == 0 or not path:
+        return best, where
+    path = [np.asarray(q, dtype=float) for q in path]
+    for q0, q1 in zip(path[:-1], path[1:]) if len(path) > 1 else [(path[0], path[0])]:
+        n = max(1, int(np.ceil(np.max(np.abs(q1 - q0)) / max_step)))
+        for k in range(n + 1):
+            sk = ur5e_skeleton(q0 + (q1 - q0) * k / n)
+            for p0, p1 in zip(sk[:-1], sk[1:]):
+                ab = p1 - p0
+                t = np.clip(((points - p0) @ ab) / max(ab @ ab, 1e-12), 0.0, 1.0)
+                c = p0 + t[:, None] * ab
+                d = np.linalg.norm(points - c, axis=1)
+                better = d < best
+                best = np.where(better, d, best)
+                where[better] = c[better]
+    return best, where
+
+
+def first_hit_along(c, u, length, wood, radius, step=0.001):
+    """N12: a sphere of `radius` centred at c moves by up to `length` along unit u. Returns the
+    travel at which it first touches a wood cylinder (p0, p1, r) and the cylinder's index, or
+    (inf, -1). Sampled every `step` (1 mm); already touching at the start counts as 0."""
+    if wood is None or not len(wood[0]) or not length > 0:
+        return np.inf, -1
+    ts = np.arange(0.0, float(length) + step / 2, step)
+    pts = np.asarray(c, float)[None] + ts[:, None] * np.asarray(u, float)[None]
+    d = segs_dist(pts, pts, wood[0], wood[1]) - (np.asarray(wood[2])[None] + radius)   # (T, M)
+    hit = (d < 0).any(1)
+    if not hit.any():
+        return np.inf, -1
+    k = int(np.argmax(hit))
+    return float(ts[k]), int(np.argmax(d[k] < 0))
+
+
+def first_hit_sphere(c, u, length, centres, radius):
+    """N12: sphere (radius) at c moving along unit u by up to `length` against spheres of the same
+    radius at `centres`. Returns (travel, index) of the first contact, or (inf, -1). Analytic."""
+    centres = np.asarray(centres, float).reshape(-1, 3)
+    if not len(centres) or not length > 0:
+        return np.inf, -1
+    w = centres - np.asarray(c, float)[None]
+    b = w @ np.asarray(u, float)
+    disc = b * b - (np.sum(w * w, 1) - (2 * radius) ** 2)
+    with np.errstate(invalid="ignore"):
+        t = np.where(disc >= 0, b - np.sqrt(np.maximum(disc, 0.0)), np.inf)
+    t = np.where(np.sum(w * w, 1) < (2 * radius) ** 2, 0.0, t)       # already touching
+    t = np.where((t >= 0) & (t <= length), t, np.inf)
+    k = int(np.argmin(t))
+    return (float(t[k]), k) if np.isfinite(t[k]) else (np.inf, -1)
 
 
 # ───────────────────── arm skeleton (for occlusion and contact) ─────────────
@@ -454,6 +676,119 @@ def ur5e_skeleton(q):
            o[4], o[5], o[6],                                           # wrist 1, 2, 3 (tool0)
            o[6] + frames[6][:3, 2] * GRIPPER_LEN]                      # gripper tip
     return np.array(pts, dtype=float)
+
+
+# ── 6-R119 unified contact geometry (user 2026-11-27, "Unify now"): the GRIPPER as the box MoveIt
+# attaches to tool0 (0.090 x 0.071 x 0.144 m, from tool0 along its z), the arm BEHIND it (the skeleton up
+# to tool0) as the centre-line proxy. tool0 = DH frame 6 (checked against the URDF chain to 1e-9 m).
+GRIPPER_BOX_LO = np.array([-0.045, -0.0355, 0.0])
+GRIPPER_BOX_HI = np.array([0.045, 0.0355, GRIPPER_LEN])
+
+
+def ur5e_tool0(q):
+    """(origin (3,), R (3, 3)) of tool0 in base_link (DH frame 6, as in ur5e_skeleton)."""
+    d = [0.1625, 0, 0, 0.1333, 0.0997, 0.0996]
+    a = [0, -0.425, -0.3922, 0, 0, 0]
+    al = [np.pi / 2, 0, 0, np.pi / 2, -np.pi / 2, 0]
+    t = np.diag([-1.0, -1.0, 1.0, 1.0])
+    for i in range(6):
+        ct, st, ca, sa = np.cos(q[i]), np.sin(q[i]), np.cos(al[i]), np.sin(al[i])
+        t = t @ np.array([[ct, -st * ca, st * sa, a[i] * ct], [st, ct * ca, -ct * sa, a[i] * st],
+                          [0, sa, ca, d[i]], [0, 0, 0, 1]])
+    return t[:3, 3].copy(), t[:3, :3].copy()
+
+
+def _box_closest(points, origin, R):
+    """Closest points on the gripper box (world) and distances (0 inside) for world `points` (K, 3)."""
+    loc = (points - origin) @ R                                  # into the tool0 frame
+    c = np.clip(loc, GRIPPER_BOX_LO, GRIPPER_BOX_HI)
+    return origin + c @ R.T, np.linalg.norm(loc - c, axis=1)
+
+
+def _resample(path, max_step):
+    path = [np.asarray(q, dtype=float) for q in path]
+    for q0, q1 in zip(path[:-1], path[1:]) if len(path) > 1 else [(path[0], path[0])]:
+        n = max(1, int(np.ceil(np.max(np.abs(q1 - q0)) / max_step)))
+        for k in range(n + 1):
+            yield q0 + (q1 - q0) * k / n
+
+
+def arm_scan(path, points, max_step=0.025):
+    """Per point, along a joint path: the smallest distance to the arm's centre-line BEHIND the gripper
+    (skeleton up to tool0) and to the gripper box, each with the closest arm / box point. Returns
+    dict(d_arm, near_arm, d_box, near_box); inf / nan where there is no path."""
+    P = np.asarray(points, dtype=float).reshape(-1, 3)
+    out = dict(d_arm=np.full(len(P), np.inf), near_arm=np.full((len(P), 3), np.nan),
+               d_box=np.full(len(P), np.inf), near_box=np.full((len(P), 3), np.nan))
+    if not len(P) or not path:
+        return out
+    for q in _resample(path, max_step):
+        sk = ur5e_skeleton(q)
+        for p0, p1 in zip(sk[:-2], sk[1:-1]):                    # up to tool0 (not tool0 -> tip)
+            ab = p1 - p0
+            t = np.clip(((P - p0) @ ab) / max(ab @ ab, 1e-12), 0.0, 1.0)
+            c = p0 + t[:, None] * ab
+            d = np.linalg.norm(P - c, axis=1)
+            b = d < out["d_arm"]
+            out["d_arm"][b], out["near_arm"][b] = d[b], c[b]
+        o, R = ur5e_tool0(q)
+        c, d = _box_closest(P, o, R)
+        b = d < out["d_box"]
+        out["d_box"][b], out["near_box"][b] = d[b], c[b]
+    return out
+
+
+def arm_scan_segs(path, p0, p1, max_step=0.025, sample=0.01):
+    """Per segment [p0_s, p1_s], along a joint path: the smallest distance to the arm's centre-line behind
+    the gripper (exact segment-segment) and to the gripper box (the segment sampled every <= `sample`).
+    Returns (d_arm (S,), d_box (S,)); inf where there is no path."""
+    p0 = np.asarray(p0, float).reshape(-1, 3); p1 = np.asarray(p1, float).reshape(-1, 3)
+    d_arm = np.full(len(p0), np.inf); d_box = np.full(len(p0), np.inf)
+    if not len(p0) or not path:
+        return d_arm, d_box
+    n = max(2, int(np.ceil(np.max(np.linalg.norm(p1 - p0, axis=1)) / sample)) + 1)
+    t = np.linspace(0.0, 1.0, n)
+    pts = (p0[:, None, :] + (p1 - p0)[:, None, :] * t[None, :, None]).reshape(-1, 3)
+    for q in _resample(path, max_step):
+        sk = ur5e_skeleton(q)
+        d_arm = np.minimum(d_arm, segs_dist(sk[:-2], sk[1:-1], p0, p1).min(0))
+        o, R = ur5e_tool0(q)
+        _, d = _box_closest(pts, o, R)
+        d_box = np.minimum(d_box, d.reshape(len(p0), n).min(1))
+    return d_arm, d_box
+
+
+def held_scan(path, points, offset, max_step=0.025):
+    """The HELD fruit on a retreat / carry path: a sphere whose centre is fixed in tool0's frame at
+    `offset` (a 3-vector in tool0 coordinates; the env passes the TRUE centre at the grasp config, so the
+    sphere starts where the fruit really hangs). Per point: (smallest centre distance (K,), the held centre
+    then (K, 3))."""
+    off = np.asarray(offset, float).reshape(3)
+    P = np.asarray(points, dtype=float).reshape(-1, 3)
+    d = np.full(len(P), np.inf); near = np.full((len(P), 3), np.nan)
+    if not len(P) or not path:
+        return d, near
+    for q in _resample(path, max_step):
+        o, R = ur5e_tool0(q)
+        c = o + R @ off
+        dk = np.linalg.norm(P - c, axis=1)
+        b = dk < d
+        d[b], near[b] = dk[b], c
+    return d, near
+
+
+def held_scan_segs(path, p0, p1, offset, max_step=0.025):
+    """As held_scan for wood segments: smallest distance from the held fruit's centre to each axis (S,)."""
+    off = np.asarray(offset, float).reshape(3)
+    p0 = np.asarray(p0, float).reshape(-1, 3); p1 = np.asarray(p1, float).reshape(-1, 3)
+    d = np.full(len(p0), np.inf)
+    if not len(p0) or not path:
+        return d
+    for q in _resample(path, max_step):
+        o, R = ur5e_tool0(q)
+        c = o + R @ off
+        d = np.minimum(d, segs_dist([c], [c], p0, p1)[0])
+    return d
 
 
 def path_min_dist(path, points, max_step=0.05):

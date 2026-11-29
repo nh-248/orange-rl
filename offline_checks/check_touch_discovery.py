@@ -163,17 +163,19 @@ show("a fruit touched on the carry is counted, the pick stands, and the fruit is
 # ── severity: brush (depth <= stem) vs firm (depth > stem) ──
 ClusterFullTreeEnv._execute_approach = fake_exec
 path = [q_start.tolist(), q_goal.tolist()]
-d_mid = vm.path_min_dist(path, [tip_mid])[0]
-side = np.cross(tip_end - vm.ur5e_skeleton(q_start)[-1], [0, 0, 1.0]); side /= np.linalg.norm(side)
+# 6-R119 unified contact geometry: depth = the env's own _fruit_depths (arm behind the gripper as the
+# proxy, the gripper as its box); the test fruit sit beside the forearm end (the proxy part)
+arm_mid = vm.ur5e_skeleton((q_start + q_goal) / 2)[5]
+side = np.cross(arm_mid - vm.ur5e_skeleton(q_start)[5], [0, 0, 1.0]); side /= np.linalg.norm(side)
 def fruit_at_depth(depth, stem):
-    """a hidden fruit whose closest distance to the arm gives this contact depth"""
-    target_d = m.CONTACT_CLEARANCE - depth
+    """a hidden fruit whose contact depth (the env's own rule) is just below `depth`"""
+    dep = lambda p: float(PEnv._fruit_depths(m, path, [p])[0][0])
     for s_ in np.linspace(0.0, 0.2, 2001):
-        p = tip_mid + side * s_
-        if vm.path_min_dist(path, [p])[0] >= target_d:
+        p = arm_mid + side * s_
+        if dep(p) <= depth:
             o = mk("orange_x", p.astype(np.float32)); o["true_pos"] = o["pos"].copy()
             o.update(unknown=True, seen_frac=0.0, missed=False, stem=stem, brushes=0, brush_max=0.0)
-            return o, float(m.CONTACT_CLEARANCE - vm.path_min_dist(path, [p])[0])
+            return o, dep(o["true_pos"])
     raise RuntimeError("no point found")
 def reset_m(o):
     m.oranges = [m.oranges[0], o]

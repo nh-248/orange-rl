@@ -47,6 +47,12 @@ OUTCOMES THAT ONLY EXIST HERE
                                felt: the fruit becomes KNOWN at its true position plus a fixed
                                touch error (TOUCH_POS_SIGMA), joins the planning scene at once and
                                becomes selectable; a later camera look refines it.
+           CONTACT GEOMETRY (6-R119, user 2026-11-27 "Unify now"): the arm BEHIND the gripper (up to
+           tool0) is the centre-line proxy (depth = CONTACT_CLEARANCE - distance); the GRIPPER is the box
+           MoveIt attaches to tool0, placed by FK along the motion (depth = fruit radius - distance); the
+           held fruit on the retreat / carry is a sphere (depth = 2 radii - centre distance). Scored on the
+           stand-off move AND the straight-in, then the grasp envelope (R56). Before 6-R119 the whole
+           skeleton incl. tool0 -> tip was the proxy, on the stand-off move only.
            The stem-length threshold is PROVISIONAL until the real-rig contact test (run queue
            Q21). CONTACT_RULE: "severity" (default) | "felt" (every contact is firm) | "old" (a
            contact fails the attempt, the fruit stays unknown; R34-R37 were made with "old").
@@ -59,8 +65,10 @@ OUTCOMES THAT ONLY EXIST HERE
            same estimate would miss again -- refining it is the wrist camera's job).
 
 STAGE-1 ASSUMPTIONS (stated in docs/FOLIAGE_PROPOSAL.md)
-  - Wood (trunk, scaffolds, laterals) is known to the planner. Next step: only the wood
-    the camera has seen.
+  - Wood (trunk, scaffolds, laterals) is known to the planner. REPLACED 2026-11-27 by N11
+    (HIDDEN_WOOD, revision 6-R119): the planner knows only the wood the camera has seen, as 5 cm
+    segments; an unseen segment on the executed path is a FIRM contact (wood does not swing aside):
+    the attempt fails and the touched segments become known. HIDDEN_WOOD = False restores stage 1.
   - Leaves block the camera, not the arm.
   - Fruit are visual-only in Gazebo here, so an unseen fruit cannot jam the simulated arm;
     contacts are detected geometrically from the executed path.
@@ -72,13 +80,39 @@ STAGE-1 ASSUMPTIONS (stated in docs/FOLIAGE_PROPOSAL.md)
     whenever its estimate changes. The truth census remains for SCORING only.
   - Scoring is against the TRUE reachable fruit: fruit never detected count as not picked.
 """
+import re
+import time
+
 import numpy as np
 
 from gazebo_msgs.srv import SpawnEntity
 import rclpy
+try:                                    # MoveIt messages (absent in some offline checks)
+    from moveit_msgs.msg import PlanningScene, CollisionObject
+    from geometry_msgs.msg import Pose
+    from shape_msgs.msg import SolidPrimitive
+except ImportError:                     # pragma: no cover
+    PlanningScene = CollisionObject = Pose = SolidPrimitive = None
 
 from orange_rl import vision_model as vm
 from orange_rl.cluster_full_tree_hier_env import ClusterFullTreeHierEnv
+
+
+class _VisualOnlySpawn:
+    """N11: wraps the Gazebo spawn client so that wood spawned while env._strip_collision is set
+    has no <collision> element (visual only, as the fruit here). Without it the simulated arm
+    would jam on a branch the planner was not told about; contacts are geometric (_wood_contact)."""
+
+    def __init__(self, client, env):
+        self._c, self._env = client, env
+
+    def call_async(self, req):
+        if getattr(self._env, "_strip_collision", False):
+            req.xml = re.sub(r"<collision\b.*?</collision>", "", req.xml, flags=re.S)
+        return self._c.call_async(req)
+
+    def __getattr__(self, k):
+        return getattr(self._c, k)
 
 
 class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
@@ -105,18 +139,51 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
                                         # the 28-dim observation every other selector has
     FINAL_LOOK_FROM_PARK = True         # direct only: park + look again before ending (step());
                                         # park, not a retrace: a retrace leaves ~14% hidden (R45)
+    # N11 (2026-11-27, revision 6-R119; user 2026-11-19: "yes, def worth fixing before camera runs"):
+    # HIDDEN WOOD. The wood is cut into segments of vm.WOOD_SEG_LEN (5 cm); a segment is KNOWN once
+    # a look sees at least WOOD_SEEN_FRAC of its rays (GlobalCamera.wood_visibility), or once the arm
+    # touches it. Only known segments are in MoveIt's scene, in the corridor check, the decision
+    # census and the woody-distance feature. An unseen segment within WOOD_ARM_CLEARANCE + its radius
+    # of the arm's centre-line on an executed path is a FIRM contact. PROVISIONAL values (no rig
+    # measurement): WOOD_SEEN_FRAC (deterministic, no detection draw), the arm proxy (as the fruit's).
+    HIDDEN_WOOD = True
+    WOOD_SEEN_FRAC = 0.5
+    WOOD_ARM_CLEARANCE = 0.05           # m; arm centre-line half-thickness (as in CONTACT_CLEARANCE)
+    WOOD_VISUAL_ONLY = True             # wood has no collision in Gazebo here (see _VisualOnlySpawn)
+    # N12 (2026-11-27, thresholds of 2026-11-23, PROVISIONAL estimates, rule (b')): a fruit pushed by
+    # depth d is BACKED if true wood is within d behind it along the push, or if a neighbouring fruit
+    # is within g1 < d and that neighbour, pushed d - g1 along the centre line, reaches true wood (one
+    # level). Backed contacts are always FIRM; free-hanging ones keep the stem rule. Every contact is
+    # logged with its depth and gaps (percept contact_log).
+    BACKED_FRUIT = True
+    # N8 (2026-11-27, user 2026-11-18): the occlusion grade's measure, recorded once per tree at the
+    # first look (output only: no decision reads it). green_share = leaf pixels / crown pixels on the
+    # D435i colour grid (GlobalCamera.green_share). The grade (light / medium / dense) is assigned in
+    # the analysis from the tertiles of green_share over the evaluation's trees (fixed before outcomes).
+    GREEN_SHARE = True
+    SCENE_TREE_PREFIXES = ClusterFullTreeHierEnv.SCENE_TREE_PREFIXES + ("col_wseg_",)
 
     # ── lifecycle ────────────────────────────────────────────────
     def reset(self, seed=None, options=None):
+        self._wseg = None                             # N11: the truth census (below) sees ALL wood
         _obs, info = super().reset(seed=seed, options=options)   # tree, census on the TRUTH
         self._init_perception()
         info["known"] = self.percept["detected"]
         return self._get_observation(), info
 
+    def _hidden_wood_on(self):
+        return bool(self.HIDDEN_WOOD) and getattr(self, "_wseg", None) is not None
+
     def _init_perception(self):
         g = vm.tree_geometry(self)                    # o["pos"] is still the truth here
         truth = g["fruit"]
         self._wood = g["wood"]
+        self._wood_names = g.get("wood_names")
+        self._wseg = None
+        if self.HIDDEN_WOOD:                          # N11: every segment starts unknown
+            self._wseg = vm.wood_segments(g["wood"], g["wood_names"], g["wood_kind"])
+            self._wseg["known"] = np.zeros(len(self._wseg["r"]), dtype=bool)
+            self._wood_whole_removed = False
         # leaves and detector depend only on the tree itself -> same tree, same leaves
         tree_seed = int(np.abs(np.round(truth * 1e4)).sum()) % (2 ** 31 - 1) if len(truth) else 0
         self._foliage = vm.generate_foliage(g["laterals"], g["scaffolds"], truth,
@@ -139,14 +206,35 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
                             carry_contacts=0, misses=0, touch_discovered=0, brushes=0,
                             contacts_detected=0, brushes_detected=0, carry_contacts_detected=0,   # Q20
                             brush_depths=[], leaves=len(self._foliage))
+        if self._wseg is not None:                    # N11 counters
+            self.percept.update(wood_segments=int(len(self._wseg["r"])), wood_known=0, wood_known_at_start=0,
+                                wood_contacts=0, carry_wood_contacts=0, wood_touch_discovered=0,
+                                known_wood_proxy_hits=0, wood_contact_log=[])
+        if self.BACKED_FRUIT:                         # N12 counters
+            self.percept.update(backed_contacts=0, contact_log=[])
         for o in self.oranges:
             o["brushes"], o["brush_max"] = 0, 0.0
+        self._first_look_green()                      # N8: the first look's view, arm where it is
         self._observe()
         self.percept["detected_at_start"] = self.percept["detected"]
+        if self._wseg is not None:
+            self.percept["wood_known_at_start"] = int(self._wseg["known"].sum())
         self._update_planning_scene()                 # drop undetected fruit from the scene
         self._access_key = None
 
     # ── sensing ──────────────────────────────────────────────────
+    def _first_look_green(self):
+        """N8: how much green the camera sees in front of the tree at the first look (output only)."""
+        if not self.GREEN_SHARE or not self.oranges:
+            return
+        truth = np.array([o["true_pos"] for o in self.oranges], dtype=float)
+        arm = vm.ur5e_skeleton(np.asarray(self._joint_positions, dtype=float))
+        g = self._camera.green_share(self._wood, self._foliage, truth, self.ORANGE_RADIUS, arm=arm,
+                                     arm_radius=self.ARM_VIEW_RADIUS)
+        self.percept.update(green_share=(None if not np.isfinite(g["green_share"]) else round(float(g["green_share"]), 4)),
+                            green_crown_rays=g["crown_rays"], green_leaf_rays=g["leaf_rays"],
+                            green_arm_rays=g["arm_rays"], green_rays=g["rays"])
+
     def _observe(self):
         """One look from the global camera with the arm where it is now. Fruit detected
         for the first time join the fruit map; a fruit seen better than before gets its
@@ -173,10 +261,240 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
                 changed = True
         self.percept["looks"] += 1
         self.percept["detected"] = sum(1 for o in self.oranges if not o["unknown"])
+        if self._hidden_wood_on():                    # N11: which wood does this look show?
+            w = self._wseg
+            seen = self._camera.wood_visibility(w, self._wood, foliage=self._foliage, fruit=truth,
+                                                fruit_radius=self.ORANGE_RADIUS, alive=alive, arm=arm,
+                                                arm_radius=self.ARM_VIEW_RADIUS) >= self.WOOD_SEEN_FRAC
+            new = seen & ~w["known"]
+            if new.any():
+                w["known"] |= new
+                self._wood_changed()
+                changed = True
+            self.percept["wood_known"] = int(w["known"].sum())
         if changed:
             self._scene_version += 1                  # the planning problem changed
             self._access_key = None
         return changed
+
+    # ── N11: what the robot knows about the wood ────────────────
+    def _wood_changed(self):
+        """New wood became known: every detected fruit's decision-side accessibility (IK against
+        the scene + the wood-clear corridor) is re-checked, and the masks recompute."""
+        for o in self.oranges:
+            if not o.get("unknown") and not o["picked"]:
+                o["dec_stale"] = True
+        self._access_key = None
+        self._mask_config = None
+
+    def _known_segs(self, kinds=None):
+        w = self._wseg
+        m = w["known"].copy()
+        if kinds is not None:
+            m &= np.isin(w["kind"], kinds)
+        return np.where(m)[0]
+
+    def _corridor_clear(self, pose, include_fruit=True):
+        """N11: as ClusterFullTreeEnv._corridor_clear, against the KNOWN wood segments only (the
+        truth census at reset, before _init_perception, still sees all wood). Same corridor, same
+        sampled distance, same clearances (WRIST_RADIUS + the cylinder's radius), same fruit part."""
+        if not self._hidden_wood_on():
+            return super()._corridor_clear(pose, include_fruit)
+        if self.orange_position is None:
+            return True
+        a = (self._standoff_point(pose) if self.TWO_STAGE
+             else np.asarray(pose[:3], dtype=np.float32))
+        b = np.asarray(self.orange_position, dtype=np.float32)
+        k = self._known_segs()
+        if self.CORRIDOR_SKIP_OWN_BRANCHES and self.target_idx is not None \
+                and 0 <= self.target_idx < len(self.oranges):
+            own = {self.oranges[self.target_idx].get("parent_primary"),
+                   self.oranges[self.target_idx].get("parent_feeder")} - {None}
+            k = np.array([j for j in k if self._wseg["name"][j] not in own], dtype=int)
+        if len(k):
+            # the parent's metric (_seg_seg_dist): 8 points along the corridor, each to the wood axis;
+            # a point's distance to a cut cylinder is its distance to the nearest piece, so with all
+            # wood known this is the parent's check exactly
+            pts = a[None] + np.linspace(0.0, 1.0, 8)[:, None] * (b - a)[None]
+            d = vm.segs_dist(pts, pts, self._wseg["p0"][k], self._wseg["p1"][k]).min(0)
+            if np.any(d < self.WRIST_RADIUS + self._wseg["r"][k]):
+                return False
+        if not include_fruit:
+            return True
+        cur = self._current_orange()
+        others = [o["pos"] for o in self.oranges
+                  if not (o["picked"] or o is cur or o.get("unknown"))]
+        return not np.any(self._fruit_blocks(pose, b, others))
+
+    def _nearest_woody_dist(self, pos):
+        """N11: distance to the nearest KNOWN trunk / scaffold segment (as the seqbias feature)."""
+        if not self._hidden_wood_on():
+            return super()._nearest_woody_dist(pos)
+        k = self._known_segs(kinds=(0, 1))
+        if not len(k):
+            return np.inf
+        p = np.asarray(pos, float)
+        return float(vm.segs_dist([p], [p], self._wseg["p0"][k], self._wseg["p1"][k])[0].min())
+
+    # MoveIt: the whole-cylinder wood objects are replaced by the KNOWN segments, one diff
+    def _add_branch_to_scene(self, *a, **k):
+        if getattr(self, "_scene_wood_off", False):
+            return None
+        return super()._add_branch_to_scene(*a, **k)
+
+    def _add_primary_to_scene(self, *a, **k):
+        if getattr(self, "_scene_wood_off", False):
+            return None
+        return super()._add_primary_to_scene(*a, **k)
+
+    def _add_trunk_to_scene(self, *a, **k):
+        if getattr(self, "_scene_wood_off", False):
+            return None
+        return super()._add_trunk_to_scene(*a, **k)
+
+    def _update_planning_scene(self):
+        if not self._hidden_wood_on():
+            return super()._update_planning_scene()
+        self._scene_wood_off = True
+        try:
+            super()._update_planning_scene()          # fruit, gripper, ground, basket, net, camera
+        finally:
+            self._scene_wood_off = False
+        self._publish_known_wood()
+
+    def _publish_known_wood(self):
+        """One PlanningScene diff: the whole wood cylinders are removed (once per tree) and every
+        known segment is added (radius + WOOD_MARGIN, length + 2 WOOD_MARGIN, as the cylinders)."""
+        if PlanningScene is None or getattr(self, "_scene_pub", None) is None:
+            return
+        scene = PlanningScene()
+        scene.is_diff = True
+        if not getattr(self, "_wood_whole_removed", False):
+            ids = ([f"col_{b['name']}" for b in self.branches if "base" in b]
+                   + [f"col_{p['name']}" for p in self.primary_branches]
+                   + (["col_trunk"] if self.trunk is not None else []))
+            for i in ids:
+                obj = CollisionObject()
+                obj.header.frame_id = "base_link"
+                obj.id = i
+                obj.operation = CollisionObject.REMOVE
+                scene.world.collision_objects.append(obj)
+            self._wood_whole_removed = True
+        w, m = self._wseg, float(self.WOOD_MARGIN)
+        for j in self._known_segs():
+            a, b = w["p0"][j], w["p1"][j]
+            axis = b - a
+            L = float(np.linalg.norm(axis))
+            obj = CollisionObject()
+            obj.header.frame_id = "base_link"
+            obj.id = f"col_wseg_{j}"
+            shape = SolidPrimitive()
+            shape.type = SolidPrimitive.CYLINDER
+            shape.dimensions = [L + 2 * m, float(w["r"][j]) + m]
+            p = Pose()
+            p.position.x, p.position.y, p.position.z = map(float, (a + b) / 2)
+            p.orientation.x, p.orientation.y, p.orientation.z, p.orientation.w = \
+                map(float, self._quat_for_axis(axis / max(L, 1e-9)))
+            obj.primitives.append(shape)
+            obj.primitive_poses.append(p)
+            obj.operation = CollisionObject.ADD
+            scene.world.collision_objects.append(obj)
+        self._scene_pub.publish(scene)
+        time.sleep(0.15)
+
+    # Gazebo: wood without collision here (see _VisualOnlySpawn)
+    def _visual_only(self, fn, *a, **k):
+        if not (self.HIDDEN_WOOD and self.WOOD_VISUAL_ONLY) or getattr(self, "_spawn_client", None) is None:
+            return fn(*a, **k)
+        if not isinstance(self._spawn_client, _VisualOnlySpawn):
+            self._spawn_client = _VisualOnlySpawn(self._spawn_client, self)
+        self._strip_collision = True
+        try:
+            return fn(*a, **k)
+        finally:
+            self._strip_collision = False
+
+    def _spawn_trunk(self, *a, **k):
+        return self._visual_only(super()._spawn_trunk, *a, **k)
+
+    def _spawn_primary(self, *a, **k):
+        return self._visual_only(super()._spawn_primary, *a, **k)
+
+    def _spawn_branch(self, *a, **k):
+        return self._visual_only(super()._spawn_branch, *a, **k)
+
+    def _wood_hits(self, path, held=False):
+        """N11, PURE: per wood segment, how deep the executed `path` reaches into it under the unified
+        contact rule (6-R119): the arm behind the gripper as the centre-line proxy (WOOD_ARM_CLEARANCE +
+        radius), the gripper as its box (radius). Returns depth (S,) (> 0 = contact)."""
+        w = self._wseg
+        d_arm, d_box = vm.arm_scan_segs(path, w["p0"], w["p1"])
+        dep = np.maximum(self.WOOD_ARM_CLEARANCE + w["r"] - d_arm, w["r"] - d_box)
+        if held:                                       # the fruit in the gripper (retreat / carry)
+            dep = np.maximum(dep, self.ORANGE_RADIUS + w["r"] - vm.held_scan_segs(path, w["p0"], w["p1"], self._held_offset(path)))
+        return dep
+
+    def _wood_envelope_hits(self, pose):
+        """N11, PURE: depth of each wood segment in the grasp ENVELOPE (R56 body + fingers swept along
+        the straight-in), the wood sampled every <= 1 cm as spheres of its radius. (S,) (> 0 = contact)."""
+        from orange_rl.gripper_model import envelope_distance
+        w = self._wseg
+        out = np.full(len(w["r"]), -np.inf)
+        if pose is None or getattr(self, "orange_position", None) is None:
+            return out
+        target = np.asarray(self.orange_position, dtype=float)
+        u = target - np.asarray(pose[:3], dtype=float)
+        if np.linalg.norm(u) < 1e-9:
+            return out
+        u = u / np.linalg.norm(u)
+        reach = self.ORANGE_RADIUS + self.GRASP_INSET + self.GRIPPER_LEN + \
+            (self.STANDOFF_DIST if self.TWO_STAGE else 0.0) + 0.1
+        near = vm.segs_dist([target], [target], w["p0"], w["p1"])[0] < reach
+        kw = dict(tip_offset=self.ORANGE_RADIUS + self.GRASP_INSET, length=self.GRIPPER_LEN,
+                  standoff=(self.STANDOFF_DIST if self.TWO_STAGE else 0.0))
+        for j in np.where(near)[0]:
+            n = max(2, int(np.ceil(np.linalg.norm(w["p1"][j] - w["p0"][j]) / 0.01)) + 1)
+            pts = w["p0"][j][None] + (w["p1"][j] - w["p0"][j])[None] * np.linspace(0, 1, n)[:, None]
+            d = np.asarray(envelope_distance(target, u, pts, self.ORANGE_RADIUS, **kw), float)
+            out[j] = float(w["r"][j] - d.min())
+        return out
+
+    def _wood_contact(self, path, where, pose=None, held=False):
+        """N11: unseen wood segments the executed `path` (and, with `pose`, the grasp envelope) touch.
+        Logs the contact; also counts KNOWN segments inside the same rule (MoveIt kept clear of those: a
+        check of the contact geometry against MoveIt's)."""
+        if not self._hidden_wood_on() or (not path and pose is None):
+            return []
+        w = self._wseg
+        depth = self._wood_hits(path, held=held) if path else np.full(len(w["r"]), -np.inf)
+        if pose is not None and getattr(self, "GRIPPER_ENVELOPE", False):
+            depth = np.maximum(depth, self._wood_envelope_hits(pose))
+        inside = depth > 0
+        known_hits = inside & w["known"]
+        if known_hits.any():
+            self.percept["known_wood_proxy_hits"] = self.percept.get("known_wood_proxy_hits", 0) + int(known_hits.sum())
+        hit = np.where(inside & ~w["known"])[0]
+        if len(hit):
+            self.percept.setdefault("wood_contact_log", []).append(dict(
+                where=where, segments=int(len(hit)), kinds=sorted({int(x) for x in w["kind"][hit]}),
+                depth_max=round(float(depth[hit].max()), 4)))
+        return [int(j) for j in hit]
+
+    def _discover_wood(self, segs):
+        """N11: touched wood is felt -> known, into the scene at once (as _discover_by_touch)."""
+        if not segs:
+            return 0
+        w = self._wseg
+        new = [j for j in segs if not w["known"][j]]
+        if not new:
+            return 0
+        w["known"][new] = True
+        self.percept["wood_touch_discovered"] = self.percept.get("wood_touch_discovered", 0) + len(new)
+        self.percept["wood_known"] = int(w["known"].sum())
+        self._wood_changed()
+        self._scene_version += 1
+        self._update_planning_scene()
+        return len(new)
 
     # ── decision-side accessibility: only from what the robot knows ──
     def _refresh_decision_census(self):
@@ -312,20 +630,50 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
     def _unknown_fruit(self):
         return [(i, o) for i, o in enumerate(self.oranges) if not o["picked"] and o.get("unknown")]
 
-    def _classify_contacts(self, path, unk):
+    def _held_offset(self, path):
+        """The held fruit's centre in tool0's frame: its TRUE centre at the grasp config (the first config of
+        the retreat / carry path; agri-ws-e1 review). The tool went to the REPORTED position, 4-12 mm off,
+        but the fingers close on the real fruit. Falls back to the nominal centre (GRIPPER_LEN + radius +
+        GRASP_INSET along tool z) when the held fruit is not known."""
+        nominal = np.array([0.0, 0.0, float(self.GRIPPER_LEN + self.ORANGE_RADIUS + self.GRASP_INSET)])
+        i = getattr(self, "_held_idx", None)
+        if not path or i is None or not (0 <= i < len(self.oranges)):
+            return nominal
+        o_g, R_g = vm.ur5e_tool0(np.asarray(path[0], float))
+        return R_g.T @ (np.asarray(self.oranges[i]["true_pos"], float) - o_g)
+
+    def _fruit_depths(self, path, centres, held=False):
+        """6-R119 unified contact rule, PURE: how deep a joint path reaches into fruit at `centres`:
+        max(CONTACT_CLEARANCE - distance to the arm's centre-line behind the gripper, fruit radius -
+        distance to the gripper box). Returns (depth (K,), near (K, 3)): near = the arm / box point of the
+        part that gives that depth (the push origin for N12)."""
+        sc = vm.arm_scan(path, centres)
+        da = self.CONTACT_CLEARANCE - sc["d_arm"]
+        db = self.ORANGE_RADIUS - sc["d_box"]
+        use = db > da
+        dep, near = np.where(use, db, da), np.where(use[:, None], sc["near_box"], sc["near_arm"])
+        if held:                                       # the fruit in the gripper (retreat / carry)
+            dh, nh = vm.held_scan(path, centres, self._held_offset(path))
+            hh = 2 * self.ORANGE_RADIUS - dh
+            use = hh > dep
+            dep, near = np.where(use, hh, dep), np.where(use[:, None], nh, near)
+        return dep, near
+
+    def _classify_contacts(self, path, unk, held=False):
         """Q17 severity rule. unk = [(index, orange)] of undetected fruit; path = executed joint
         path. Returns (firm, brush): indices of firm contacts and of brushes. Brushes are
         counted here (bruising risk); firm contacts are left to the caller."""
         if not unk or not path:
             return [], []
-        d = vm.path_min_dist(path, [o["true_pos"] for _, o in unk])
+        dep, near = self._fruit_depths(path, [o["true_pos"] for _, o in unk], held=held)
         firm, brush = [], []
-        for (i, o), di in zip(unk, d):
-            if not di < self.CONTACT_CLEARANCE:
+        for k, ((i, o), dk) in enumerate(zip(unk, dep)):
+            if not dk > 0:
                 continue
-            depth = float(self.CONTACT_CLEARANCE - di)
+            depth = float(dk)
             stem = float(o.get("stem", self.FIRM_DEPTH_DEFAULT))
-            if self.CONTACT_RULE != "severity" or depth > stem:
+            backed = self._backed(i, o, None if near is None else near[k], depth, "path", detected=False)
+            if self.CONTACT_RULE != "severity" or depth > stem or backed:
                 firm.append(i)
             else:
                 brush.append(i)
@@ -352,14 +700,16 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
         return [(i, o) for i, o in enumerate(self.oranges)
                 if not o["picked"] and not o.get("unknown") and i != exclude]
 
-    def _severity(self, items, depths):
-        """(firm, brush) from [(i, o)] and their contact depths (<= 0: no contact); brushes counted."""
+    def _severity(self, items, depths, near=None, src="path"):
+        """(firm, brush) from [(i, o)] and their contact depths (<= 0: no contact); brushes counted.
+        near: (K, 3) the arm point each fruit is pushed from (N12; None = no backing test)."""
         firm, brush = [], []
-        for (i, o), depth in zip(items, depths):
+        for k, ((i, o), depth) in enumerate(zip(items, depths)):
             if not depth > 0:
                 continue
             stem = float(o.get("stem", self.FIRM_DEPTH_DEFAULT))
-            if self.CONTACT_RULE != "severity" or depth > stem:
+            backed = self._backed(i, o, None if near is None else near[k], float(depth), src, detected=True)
+            if self.CONTACT_RULE != "severity" or depth > stem or backed:
                 firm.append(i)
             else:
                 brush.append(i)
@@ -370,14 +720,13 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
                 self.percept.setdefault("brush_depths", []).append(float(depth))
         return firm, brush
 
-    def _classify_detected(self, path, det):
+    def _classify_detected(self, path, det, held=False):
         """Q20 along an executed joint path: (firm, brush) among detected fruit `det`."""
         if not det or not path or not self.DETECTED_CONTACTS:
             return [], []
-        C = self.CONTACT_CLEARANCE
-        d_true = vm.path_min_dist(path, [o["true_pos"] for _, o in det])
-        d_rep = vm.path_min_dist(path, [o["pos"] for _, o in det])
-        return self._severity(det, np.maximum(0.0, C - d_true) - np.maximum(0.0, C - d_rep))
+        dep_t, near = self._fruit_depths(path, [o["true_pos"] for _, o in det], held=held)
+        dep_r, _ = self._fruit_depths(path, [o["pos"] for _, o in det], held=held)
+        return self._severity(det, np.maximum(0.0, dep_t) - np.maximum(0.0, dep_r), near, "path")
 
     def _classify_envelope_detected(self, pose, det):
         """Q20 for the GRASP: the gripper envelope around the reported target against detected
@@ -394,7 +743,9 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
         R = self.ORANGE_RADIUS
         d_true = np.asarray(envelope_distance(target, u / np.linalg.norm(u), [o["true_pos"] for _, o in det], R, **kw), float)
         d_rep = np.asarray(envelope_distance(target, u / np.linalg.norm(u), [o["pos"] for _, o in det], R, **kw), float)
-        return self._severity(det, np.maximum(0.0, R - d_true) - np.maximum(0.0, R - d_rep))
+        near = (self._envelope_push_from(target, u / np.linalg.norm(u), [o["true_pos"] for _, o in det])
+                if self.BACKED_FRUIT else None)
+        return self._severity(det, np.maximum(0.0, R - d_true) - np.maximum(0.0, R - d_rep), near, "envelope")
 
     def _count_detected_contact(self, firm):
         self.percept["contacts_detected"] = self.percept.get("contacts_detected", 0) + 1
@@ -415,13 +766,16 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
         d = envelope_distance(target, u / np.linalg.norm(u), [o["true_pos"] for _, o in unk],
                               self.ORANGE_RADIUS, tip_offset=self.ORANGE_RADIUS + self.GRASP_INSET,
                               length=self.GRIPPER_LEN, standoff=(self.STANDOFF_DIST if self.TWO_STAGE else 0.0))
+        near = (self._envelope_push_from(target, u / np.linalg.norm(u), [o["true_pos"] for _, o in unk])
+                if self.BACKED_FRUIT else None)
         firm, brush = [], []
-        for (i, o), di in zip(unk, d):
+        for k, ((i, o), di) in enumerate(zip(unk, d)):
             if not di < self.ORANGE_RADIUS:
                 continue
             depth = float(self.ORANGE_RADIUS - di)
             stem = float(o.get("stem", self.FIRM_DEPTH_DEFAULT))
-            if self.CONTACT_RULE != "severity" or depth > stem:
+            backed = self._backed(i, o, None if near is None else near[k], depth, "envelope", detected=False)
+            if self.CONTACT_RULE != "severity" or depth > stem or backed:
                 firm.append(i)
             else:
                 brush.append(i)
@@ -430,6 +784,133 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
                 self.percept["brushes"] = self.percept.get("brushes", 0) + 1
                 self.percept.setdefault("brush_depths", []).append(depth)
         return firm, brush
+
+    # ── N12: backed fruit (rule (b'), PROVISIONAL thresholds of 2026-11-23) ──
+    def _envelope_push_from(self, target, u, centres):
+        """For a grasp-envelope contact: the point each fruit is pushed from, taken on the gripper's
+        axis (the straight-in line through the target along u, from the stand-off to the fingertips)."""
+        L = self.ORANGE_RADIUS + self.GRASP_INSET + self.GRIPPER_LEN + (self.STANDOFF_DIST if self.TWO_STAGE else 0.0)
+        a0 = np.asarray(target, float) - u * L
+        c = np.asarray(centres, float).reshape(-1, 3)
+        t = np.clip((c - a0) @ u, 0.0, L)
+        return a0[None] + t[:, None] * u[None]
+
+    def _backing(self, i, o, near, depth):
+        """N12 (b'), PURE (no counters, no log): is fruit i (dict o), pushed by `depth` away from the arm point
+        `near`, BACKED?
+          - true wood (all of it, incl. wood the planner does not know) within `depth` behind it along
+            the push (the fruit, a sphere, swept along the push touches a wood cylinder), or
+          - another un-picked fruit B (true position) within g1 < depth: B is pushed depth - g1 along the
+            centre line at contact, and A is backed only if B, swept that far, touches true wood.
+        One level only, no margin. Returns dict(backed, via, gap_wood, gap_fruit, neighbour, gap_chain)."""
+        out = dict(backed=False, via=None, gap_wood=np.inf, gap_fruit=np.inf, neighbour=None, gap_chain=np.inf)
+        if not self.BACKED_FRUIT or near is None or not np.all(np.isfinite(near)):
+            return out
+        cA = np.asarray(o["true_pos"], float)
+        u = cA - np.asarray(near, float)
+        n = np.linalg.norm(u)
+        if n < 1e-9:
+            return out
+        u = u / n
+        R = float(self.ORANGE_RADIUS)
+        wood = getattr(self, "_wood", None)
+        out["gap_wood"], _kw = vm.first_hit_along(cA, u, depth, wood, R)
+        fl = getattr(self, "oranges", None) or []
+        others = [j for j, p in enumerate(fl) if j != i and p is not o and not p.get("picked")]
+        g_f, jj = vm.first_hit_sphere(cA, u, depth, [fl[j]["true_pos"] for j in others], R)
+        out["gap_fruit"] = g_f
+        if out["gap_wood"] < depth:
+            out["via"] = "wood"
+        elif g_f < depth:
+            nb = others[jj]
+            out["neighbour"] = int(nb)
+            cB = np.asarray(fl[nb]["true_pos"], float)
+            v = cB - (cA + g_f * u)
+            v = v / max(np.linalg.norm(v), 1e-9)
+            out["gap_chain"], _ = vm.first_hit_along(cB, v, depth - g_f, wood, R)
+            if out["gap_chain"] < depth - g_f:
+                out["via"] = "fruit"
+        out["backed"] = out["via"] is not None
+        return out
+
+    def _backed(self, i, o, near, depth, src, detected):
+        """N12: _backing for a contact that HAPPENED: logged (percept contact_log: depth, stem, gaps,
+        via, firm) and counted (backed_contacts). Returns bool."""
+        if not self.BACKED_FRUIT:
+            return False
+        b = self._backing(i, o, near, depth)
+        stem = float(o.get("stem", self.FIRM_DEPTH_DEFAULT))
+        fin = lambda x: None if not np.isfinite(x) else round(float(x), 4)
+        self.percept.setdefault("contact_log", []).append(dict(
+            src=src, fruit=int(i), detected=bool(detected), depth=round(float(depth), 4), stem=round(stem, 4),
+            backed=bool(b["backed"]), via=b["via"], gap_wood=fin(b["gap_wood"]), gap_fruit=fin(b["gap_fruit"]),
+            neighbour=b["neighbour"], gap_chain=fin(b["gap_chain"]),
+            firm=bool(b["backed"] or depth > stem or self.CONTACT_RULE != "severity")))
+        if b["backed"]:
+            self.percept["backed_contacts"] = self.percept.get("backed_contacts", 0) + 1
+        return bool(b["backed"])
+
+    # ── N9p: score a PROBED (not executed) approach against the truth, without side effects ──
+    def probe_contacts(self, path, straight, pose):
+        """What the env's contact checks would say if the arm took `path` (planned stand-off move) and
+        `straight` (the straight-in; None = not available) and then grasped at `pose`. EXACTLY the
+        executed checks of _execute_approach (6-R119 unified geometry: the arm behind the gripper as the
+        proxy, the gripper box along stand-off + straight-in, then the grasp envelope; hidden fruit, Q20
+        detected fruit, N11 unseen wood, N12 backing), through the same pure helpers, but counts nothing
+        and changes nothing. Returns dict(firm=[[check, kind, index, depth]], brush=[...])."""
+        firm, brush = [], []
+
+        def sev(check, kind, i, o, depth, near):
+            stem = float(o.get("stem", self.FIRM_DEPTH_DEFAULT))
+            b = self._backing(i, o, near, float(depth)) if self.BACKED_FRUIT else dict(backed=False)
+            rec = [check, kind + ("_backed" if b["backed"] else ""), int(i), round(float(depth), 4)]
+            (firm if (self.CONTACT_RULE != "severity" or depth > stem or b["backed"]) else brush).append(rec)
+
+        full = list(path or []) + list(straight or [])
+        unk = self._unknown_fruit()
+        det = self._detected_fruit(exclude=self.target_idx)
+        if self._hidden_wood_on():
+            w = self._wseg
+            dep = self._wood_hits(full) if full else np.full(len(w["r"]), -np.inf)
+            env_dep = (self._wood_envelope_hits(pose) if getattr(self, "GRIPPER_ENVELOPE", False)
+                       else np.full(len(w["r"]), -np.inf))
+            for j in np.where(((dep > 0) | (env_dep > 0)) & ~w["known"])[0]:
+                firm.append(["path" if dep[j] >= env_dep[j] else "envelope", "unseen_wood", int(j),
+                             round(float(max(dep[j], env_dep[j])), 4)])
+        if full and unk:
+            dk, near = self._fruit_depths(full, [o["true_pos"] for _, o in unk])
+            for k, ((i, o), d) in enumerate(zip(unk, dk)):
+                if d > 0:
+                    sev("path", "hidden_fruit", i, o, d, near[k])
+        if full and det and self.DETECTED_CONTACTS:
+            dt, near = self._fruit_depths(full, [o["true_pos"] for _, o in det])
+            dr, _ = self._fruit_depths(full, [o["pos"] for _, o in det])
+            for k, ((i, o), d) in enumerate(zip(det, np.maximum(0.0, dt) - np.maximum(0.0, dr))):
+                if d > 0:
+                    sev("path", "detected_fruit", i, o, d, near[k])
+        if getattr(self, "GRIPPER_ENVELOPE", False) and pose is not None and getattr(self, "orange_position", None) is not None:
+            from orange_rl.gripper_model import envelope_distance
+            target = np.asarray(self.orange_position, dtype=float)
+            u = target - np.asarray(pose[:3], dtype=float)
+            if np.linalg.norm(u) > 1e-9:
+                u = u / np.linalg.norm(u)
+                R = float(self.ORANGE_RADIUS)
+                kw = dict(tip_offset=R + self.GRASP_INSET, length=self.GRIPPER_LEN,
+                          standoff=(self.STANDOFF_DIST if self.TWO_STAGE else 0.0))
+                if unk:
+                    d = np.asarray(envelope_distance(target, u, [o["true_pos"] for _, o in unk], R, **kw), float)
+                    near = self._envelope_push_from(target, u, [o["true_pos"] for _, o in unk])
+                    for k, ((i, o), di) in enumerate(zip(unk, d)):
+                        if di < R:
+                            sev("envelope", "hidden_fruit", i, o, R - di, near[k])
+                if det and self.DETECTED_CONTACTS:
+                    d_t = np.asarray(envelope_distance(target, u, [o["true_pos"] for _, o in det], R, **kw), float)
+                    d_r = np.asarray(envelope_distance(target, u, [o["pos"] for _, o in det], R, **kw), float)
+                    near = self._envelope_push_from(target, u, [o["true_pos"] for _, o in det])
+                    for k, ((i, o), dk_) in enumerate(zip(det, np.maximum(0.0, R - d_t) - np.maximum(0.0, R - d_r))):
+                        if dk_ > 0:
+                            sev("envelope", "detected_fruit", i, o, dk_, near[k])
+        return dict(firm=firm, brush=brush)
 
     def _discover_by_touch(self, idxs):
         """Q17: fruit the arm touched are now known (true position + the fixed touch error),
@@ -462,14 +943,26 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
         return new
 
     def _execute_approach(self, pose):
+        self._last_cart_path = None                    # N11: this attempt's straight-in path only
         ok, collision = super()._execute_approach(pose)
         ex = self._last_exec or {}
         if ex.get("error_code") != 1:                  # nothing was executed
             return ok, collision
+        # 0. N11: did the executed path (stand-off move + straight-in) run into wood the planner did
+        #    not know about? Wood does not swing aside: always FIRM; the touched segments are felt.
+        path = list(ex.get("path") or []) + list(getattr(self, "_last_cart_path", None) or [])
+        if self._hidden_wood_on():
+            hit = self._wood_contact(path, "approach", pose=pose if ok else None)
+            if hit:
+                self.percept["contacts"] += 1
+                self.percept["wood_contacts"] = self.percept.get("wood_contacts", 0) + 1
+                ex["exec_s"] = ex.get("traj_s", 0.0)   # the motion happened: charge its time
+                self._discover_wood(hit)
+                return False, True                     # the attempt ends as a CONTACT
         # 1. did the executed path touch a fruit the planner did not know about?
         unk = self._unknown_fruit()
-        if unk and ex.get("path"):
-            firm, _brush = self._classify_contacts(ex["path"], unk)   # brushes: counted, no effect
+        if unk and path:                               # 6-R119: stand-off move + straight-in
+            firm, _brush = self._classify_contacts(path, unk)   # brushes: counted, no effect
             if firm:
                 self.percept["contacts"] += 1
                 self._last_contact = firm
@@ -478,8 +971,8 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
                 return False, True                     # the attempt ends as a CONTACT
         # 1a. Q20: ...or the TRUE surface of a fruit the planner knew only at its camera estimate?
         det = self._detected_fruit(exclude=self.target_idx)
-        if det and ex.get("path"):
-            firm, _brush = self._classify_detected(ex["path"], det)
+        if det and path:
+            firm, _brush = self._classify_detected(path, det)
             if firm:
                 self.percept["contacts"] += 1
                 self._count_detected_contact(firm)
@@ -518,22 +1011,29 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
         return ok, collision
 
     def _after_pick(self):
+        self._held_idx = self.target_idx               # the fruit now in the gripper (held-fruit contacts)
         self._last_move_path = None
         self._last_cart_path = None
         super()._after_pick()                          # retreat + carry to the basket
         unk = self._unknown_fruit()
         path = (getattr(self, "_last_cart_path", None) or []) + (getattr(self, "_last_move_path", None) or [])
-        if unk and path:
-            firm, _brush = self._classify_contacts(path, unk)       # brushes: counted, no effect
+        if unk and path:                               # 6-R119: the held fruit counts too
+            firm, _brush = self._classify_contacts(path, unk, held=True)   # brushes: counted, no effect
             if firm:
                 self.percept["carry_contacts"] += 1    # counted; the pick stands
                 self._discover_by_touch(firm)          # felt -> known (Q17)
         det = self._detected_fruit()                   # Q20: detected fruit on the way out
         if det and path:
-            firm, _brush = self._classify_detected(path, det)
+            firm, _brush = self._classify_detected(path, det, held=True)
             if firm:
                 self.percept["carry_contacts"] += 1    # counted; the pick stands
                 self.percept["carry_contacts_detected"] = self.percept.get("carry_contacts_detected", 0) + 1
+        if path and self._hidden_wood_on():            # N11: unseen wood on the way out
+            hit = self._wood_contact(path, "carry", held=True)
+            if hit:
+                self.percept["carry_contacts"] += 1    # counted; the pick stands (as for fruit)
+                self.percept["carry_wood_contacts"] = self.percept.get("carry_wood_contacts", 0) + 1
+                self._discover_wood(hit)
 
     def _primitive_dt(self, picked):
         dt = super()._primitive_dt(picked)

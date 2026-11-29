@@ -56,7 +56,7 @@ def env(fruit_xyz, carry_down=None):
     return e
 
 
-show(f"revision {ENV_REVISION} unchanged (6-R88): the switch is off by default, no bump", ENV_REVISION == "6-R88")
+show(f"revision {ENV_REVISION}: the switch is off by default, no bump of its own (6-R88; 6-R119 = N11 + N12, camera only)", ENV_REVISION in ("6-R88", "6-R119"))
 show("CARRY_DOWN defaults to True (the R85 rule)", E.CARRY_DOWN is True)
 
 z = E.CATCH_NET_TOP + E.ORANGE_RADIUS + 0.45

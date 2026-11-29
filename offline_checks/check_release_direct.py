@@ -54,7 +54,7 @@ def env(fruit_xyz, valid=lambda dz: True, carry_ok=True, topology="direct"):
     return e
 
 
-show(f"revision {ENV_REVISION} (R85 release; current 6-R88); MAX_DROP 0.30 m", ENV_REVISION in ("6-R85", "6-R88") and E.MAX_DROP == 0.30)
+show(f"revision {ENV_REVISION} (R85 release; then 6-R88; current 6-R119 = N11 + N12, camera only); MAX_DROP 0.30 m", ENV_REVISION in ("6-R85", "6-R88", "6-R119") and E.MAX_DROP == 0.30)
 
 # held fruit geometry
 e = env([0.0, 0.6, 0.70])
