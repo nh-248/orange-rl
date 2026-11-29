@@ -84,7 +84,13 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
   - Pre-set reading: the hypothesis is CONFIRMED if A or C shows holding-error episodes > 0.02 rad and B shows none.
   - Safety net detail: no fixed window. Go at once if the latest |v| < 0.01 rad/s and |err| < 0.005 rad; else wait (≤ ≈ 3 s), re-send the hold, check again. Counters settle_checks / settle_waits / settle_wait_s / settle_failed per run.
   - The new revision touches the full-knowledge path, so FULL_KNOWLEDGE_SAME_AS must not list 6-R88 / 6-R119 for it.
-  - OPEN (user, with the patch): re-EVALUATE the 6-R88 policies in the new revision (an evaluation-only list, e.g. POLICIES_VALID_FROM, never for training or resuming; recorded in META), or retrain.
+  - DECIDED 2026-11-29 (user: "Re-evaluate, don't retrain"): the 6-R88 policies (pose selectors, V6 / V7 sequencers) are re-EVALUATED in the new revision.
+    - Allowed through an explicit evaluation-only list (`env_revision.POLICIES_VALID_FROM = ("6-R88",)` + `--policies-from 6-R88`), never for training or resuming, and recorded in META.
+    - Retrain only if the re-evaluated learned arms move relative to nearest-first by more than the R114 noise floor.
+  - DECIDED 2026-11-29 (user: "Rules + headline learned"): the full-knowledge re-run in the new revision.
+    - All order rules (V1 basket, V2 fruit to fruit) + the V7w winners and the end models of both seeds, on the 30 validation trees, both cycles.
+    - About 12–16 h, before the camera block.
+  - R123: the spawn / delete trigger is NOT confirmed, so there is no "stop deleting fruit" change; the safety net is the fix.
 - (0c) R121 outcome, DECIDED 2026-11-29. The rule says fix both conditions and re-run the full-knowledge headline arms. The cause is unknown, so first a DIAGNOSTIC simulator run (user in agri-ws-e1's session: "yes"; confirmed here: "Yes, launch it"):
   - replay [direct] [full knowledge] trees 9000–9008 (tree 9008 = R109's glitch) with `hier_v9ifd_seed0` (save-best), the 6-R88 models and selector, on the current install (the full-knowledge code is unchanged);
   - log /joint_states at full rate, the controller state, and Gazebo contacts;
