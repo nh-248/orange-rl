@@ -193,6 +193,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | measured | environment | use for the thesis | notes |
 |---|---|---|---|---|
+| R124 | 2026-11-29 | **6-R124 definition (both conditions): camera reverse-out after a firm contact (stop where it becomes firm, then map) + the settle safety net + the onset diagnostic; 6-R88 policies re-evaluated via --policies-from** (user decisions 2026-11-29; reviewed by agri-ws-e1) | DEFINITION (in force from 4b18f61) | every result from now on is 6-R124 (folder env6-R124/); full-knowledge headline re-run (chain_fk_r124) then the camera block |
 | R123 | 2026-11-29 | simulator harness (installed ef5c590), **[full knowledge] DIAGNOSTIC: does Gazebo spawn / delete make the held arm oscillate?** (arm at HOME; 100 single + 10 × 40 spawn/delete vs controls) | VALID (diagnostic); **hypothesis NOT confirmed** | 0 holding-error windows in every phase (max error 0.0001 rad); the trigger stays unknown; the safety net is the fix |
 | R122 | 2026-11-29 | env-v6 (full-knowledge code of 6-R88, installed ef5c590), **[direct] [full knowledge] DIAGNOSTIC simulator run: why the start-state failures happen** (trees 9000–9008, nearest + save-best, rosbag + contacts) | VALID (diagnostic) | the simulated arm OSCILLATES while holding (up to 17.9 rad/s, 6.2 rad peak-to-peak; 6.6% of holding windows); no contact, no CPU starvation; trigger hypothesis: Gazebo spawn/delete disturbing the position interface |
 | R121 | 2026-11-29 | env-v6 (6-R88), **[basket] + [direct] [full knowledge] start-state failures: their cost** (offline, all 6-R88 full-knowledge evaluations) | VALID (diagnostic); rule (1) FAIL, (2) PASS → **fix in both conditions + re-run the full-knowledge headline arms**; cause not identified | −2.8 / −4.5 fruit/h per failure; worst arm 3.6% / 3.7% of time; spread 5.4 / 7.2 within noise; simulator randomness, bursty; R109's tree 9008 is this glitch |
@@ -347,6 +348,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | Result | Status |
 |---|---|---|
+| R124 | **6-R124 (both conditions): after a firm contact the camera env stops the arm where the contact becomes firm, reverses out, then maps the object; in both conditions the simulated arm must be still before every move (wall time only); an onset diagnostic records any oscillation.** 6-R88 policies are re-evaluated, not retrained. | DEFINITION |
 | R123 | **[full knowledge] Spawning and deleting fruit-like models in Gazebo does not disturb the held arm (0 holding-error windows in 925 test windows vs 0 in 240 control windows).** R122's trigger hypothesis is rejected; the cause stays unknown; the safety net (wait until still) is the fix. | VALID (diagnostic) |
 | R122 | **[direct] [full knowledge] The start-state failures are a simulator artefact: the simulated arm oscillates while holding still (all 18 deviation events, 0.16–17.9 rad/s, 3–5 s after a finished move), with no contact and the real-time factor at 1.00.** Suspected trigger: Gazebo deleting / spawning models (the picked fruit, the tree reset). | VALID (diagnostic) |
 | R121 | **[basket] + [direct] [full knowledge] Start-state failures (the arm "in collision" or off its trajectory start, then instant plan failures) cost about 3 / 4.5 fruit/h per failure, up to 3.6% / 3.7% of an arm's time; random, not policy; nearest-first is barely hit.** By the pre-set rule: fix in both conditions, re-run the full-knowledge headline arms. Cause not identified (contact in Gazebo vs settling). R109's save-best gap is this glitch. | VALID (diagnostic) |
@@ -507,6 +509,57 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 **Every entry in this part is measured in the current environment:** env-v6 at revision 6-R88 = 6-R61 + the catch net (R79) + the release rule and the stepped net with its low apron (R85) + the state-validity check that sees the attached gripper (R88), with the camera side completed at 6-R79 (R81). Results folder `~/agri_ws/experiment_results/env6-R88/`, code tag `env6-R88`. These are the numbers to quote, each with its cycle and knowledge tag. Newest first.
 
+
+## R124. [basket] + [direct] [full knowledge] + [camera] Definition: revision 6-R124 = camera reverse-out after a firm contact + the settle safety net in both conditions + the onset diagnostic; 6-R88 policies re-evaluated, not retrained (2026-11-29)
+
+**Setting.**
+- Environment definition (no measurement). New revision **6-R124** (from 6-R119, which kept no result); results folder `experiment_results/env6-R124/`.
+- Applies to **both knowledge levels and both cycles.**
+- User decisions 2026-11-29:
+  - R120: "Reverse out, then map", stopping "where it becomes firm";
+  - R121: the pre-set rule → fix both conditions; "Rules + headline learned";
+  - R122: "Yes, add it" (safety net) and "Yes, run the test" (R123);
+  - "Re-evaluate, don't retrain";
+  - "can we add a diagnostic … to try and find out what it is";
+  - go: "yes".
+- Reviewed by agri-ws-e1 (the earliest-firm stop, the truncation, the sequencer gate). Patch `env6-R88/supervise/r124_reverse_settle.patch` (sha256 5779af81c7eebcf4…), applied by `apply_r124.sh`.
+
+**Status: DEFINITION** (in force from commit 4b18f61).
+
+1. **Camera: reverse out after a firm contact (R120).**
+   - On the executed approach (stand-off move + straight-in), the arm stops at the EARLIEST configuration where any contact becomes firm:
+     - unseen wood: the first touch;
+     - a hidden fruit: depth > its stem, or backed (N12);
+     - a detected fruit (Q20): the error-caused depth over the path so far > its stem, or backed;
+     - the grasp envelope: the end of the straight-in.
+   - Brushes and touches are counted only up to the stop.
+   - The simulated arm is reversed along its executed path to the attempt's start, and ONLY THEN are the touched objects mapped. Before, they entered the planner's map with the arm against them, and every next plan failed (R120).
+   - **Time charged:** the motion to the stop + the same motion back (before: the whole path, no reverse). So the time per contact changes, as intended for realism.
+   - Logged per contact (`contact_stop_log`): kind, t_first_touch, t_stop, traj_s, charged_s, simulated reverse time, reverse ok.
+   - Left out, PROVISIONAL: stopping distance (overshoot) and protective-stop recovery. The robot is assumed to use its own wrist force limit, below the protective stop, so no reset delay is charged.
+2. **Both conditions: the settle SAFETY NET (R121–R123).**
+   - The simulated arm sometimes oscillates while it should hold still: a simulator artefact (R122), trigger unknown (R123).
+   - Before every MoveIt plan / execution, every Cartesian plan and every retrace, the arm must be STILL (< 0.01 rad/s over the last 0.1 s of joint states). If it is, it goes at once. Otherwise it waits ≤ 3 s, re-sends a hold at the recent median, and waits again.
+   - The Cartesian request plans from the arm's actual state (is_diff, so the attached gripper is kept).
+   - **Wall time only: the modelled time is unchanged** (a real UR5e does not shake).
+   - Counters: settle_checks / settle_waits / settle_wait_ms / settle_rehold / settle_failed.
+3. **Onset diagnostic (recording only).**
+   - A journal of every command to the simulator.
+   - Any motion while the arm should be holding writes one line to `<results>/shake_onsets.jsonl`: the last 10 s of commands, per-joint motion, pose, time since the last motion. Counter shake_onsets.
+   - Analysed after the full-knowledge re-run, to find the trigger.
+4. **Policies.**
+   - `FULL_KNOWLEDGE_SAME_AS = ()`: item 2 changes the full-knowledge simulation.
+   - `POLICIES_VALID_FROM = ("6-R88",)` with `--policies-from 6-R88`: the 6-R88 pose selectors (full knowledge only) and sequencers (save-best, final, snapshots) are **evaluated** in 6-R124, never trained on or resumed (refused in the trainer), and recorded in META (`policies_from`). Gates: the selector (make_env), the finished seeds, the sequencer sidecar (`_require_revision`).
+   - Retraining only if the re-evaluated learned arms move relative to nearest-first by more than the R114 noise floor.
+
+**Code.** Commit 4b18f61. Full offline suite PASS in src after the apply (72 python checks + check_supervise.sh; `apply_r124.sh`, 2026-11-29 17:44).
+- New checks: check_contact_reverse, check_settle_net, check_policies_from.
+- check_hidden_wood_backed now checks the historical 6-R119 claim (that commit vs the 6-R88 base).
+- Note: check_dqfd_finetune is flaky (agreement 0.89–0.91 against its margin); it passes on re-runs, on HEAD and on the patch.
+
+**Consequences.**
+- **Every result from now on is 6-R124**, never pooled with 6-R88 or 6-R119. The 6-R88 full-knowledge results stay as the record. They are re-measured in 6-R124 by **chain_fk_r124**: all rules (V1, V2) + the V7w winners and end models, both seeds, both cycles, on the 30 validation trees (≈ 20 h). Then the camera block, chain_cam1_r124.
+- R121's start-state cost is expected to fall to the safety net's residual, visible in its counters.
 
 ## R123. [full knowledge] DIAGNOSTIC: Gazebo spawning / deleting models does NOT make the held arm oscillate; the trigger hypothesis of R122 is rejected (2026-11-29)
 
