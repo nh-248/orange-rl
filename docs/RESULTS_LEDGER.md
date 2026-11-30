@@ -521,7 +521,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 - **[basket] [full knowledge]**; `hier_v9if` **seed 0**: save-best, end, and the R111 winner s0@3000. Validation trees 9000–9029.
 - 6-R88 records (`env6-R88/`) vs the 6-R124 re-run (`env6-R124/`, R125). Fruit/h at τ 30 s.
 - Shift = (model − nearest)_6-R124 − (model − nearest)_6-R88, as a paired bootstrap over trees (20,000), which carries the per-tree noise of all four runs. Also with the 6-R88 nearest replicate (R114) as the baseline.
-- Script `env6-R124/analysis/lead_shift_r88_r124.py` (sha256 00304c9f4b66…, agri-ws-e1), output `lead_shift_r88_r124.txt`. Re-run by agri-ws-17: identical.
+- Script `env6-R124/analysis/lead_shift_r88_r124.py` (sha256 2d862b2d9504…, agri-ws-e1; the earlier 00304c9f4b66… lacked the Bonferroni lines, and its 95% lines are unchanged), output `lead_shift_r88_r124.txt`. Re-run by agri-ws-17: identical.
 
 **Status: VALID** (diagnostic). **Reading: R125's trigger is a mis-specified threshold, crossed by the letter of the rule, not by the evidence.** The retrain decision stays with the user.
 
@@ -536,7 +536,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 - **The baseline did not move:** nearest-first is 166.6 / 166.9 (6-R88 and its replicate) vs 167.4 (6-R124).
 - **Opposite signs** (two down, one up): not a common effect of the fix.
 - **The threshold was mis-specified.** The pre-set 6.2 fruit/h is the 95% half-width of a TWO-run difference (R114). A shift of a lead is a FOUR-run quantity; its intervals here have half-widths of ≈ 7–8.
-- With a Bonferroni correction for the 3 tests (agri-ws-e1; not printed by the script), no shift excludes 0. Unadjusted, the end model's 95% interval only just does.
+- With a Bonferroni correction for the 3 tests (98.3% intervals, printed by the script), no shift excludes 0: save-best −6.5 (−15.4 to +1.8), end −8.4 (−17.9 to +0.6), winner +5.0 (−4.7 to +14.2). Unadjusted, the end model's 95% interval only just excludes 0.
 - **The expected effect of the fix is ≈ +0.2, not −8:** R121 puts the glitch's cost for these three models on the validation trees at ≈ −0.2 fruit/h each.
 - **Separately reportable (6-R124):**
   - the end model is **worse than nearest-first, −9.5 (−15.7 to −3.9)**, as seed 1 fruit to fruit was in R113;
