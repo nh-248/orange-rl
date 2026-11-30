@@ -193,6 +193,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | measured | environment | use for the thesis | notes |
 |---|---|---|---|---|
+| R126 | 2026-11-30 | env-v6 (6-R88 vs 6-R124), **[basket] [full knowledge] DIAGNOSTIC: is R125's retrain trigger evidence of an effect of the fix?** (four-run paired bootstrap, agri-ws-e1, reproduced) | VALID (diagnostic) | threshold mis-specified (two-run bound on a four-run quantity, half-width ≈ 7–8); opposite signs; nearest stable (+0.9); expected effect ≈ +0.2; end model −9.5 vs nearest in 6-R124 |
 | R125 | 2026-11-29/30 | env-v6 (6-R124), **[basket] [full knowledge] re-run seed 0: rules + learned (6-R88 policies evaluated)** | VALID (seed 0 of 2); **retrain rule TRIGGERED (save-best, end) → user decision** | start-state failures 0–2 per arm (6-R88: up to 58); rules within noise of 6-R88; learned arms move −8.4 … +5.0 vs nearest (both directions) |
 | R124 | 2026-11-29 | **6-R124 definition (both conditions): camera reverse-out after a firm contact (stop where it becomes firm, then map) + the settle safety net + the onset diagnostic; 6-R88 policies re-evaluated via --policies-from** (user decisions 2026-11-29; reviewed by agri-ws-e1) | DEFINITION (in force from 4b18f61) | every result from now on is 6-R124 (folder env6-R124/); full-knowledge headline re-run (chain_fk_r124) then the camera block |
 | R123 | 2026-11-29 | simulator harness (installed ef5c590), **[full knowledge] DIAGNOSTIC: does Gazebo spawn / delete make the held arm oscillate?** (arm at HOME; 100 single + 10 × 40 spawn/delete vs controls) | VALID (diagnostic); **hypothesis NOT confirmed** | 0 holding-error windows in every phase (max error 0.0001 rad); the trigger stays unknown; the safety net is the fix |
@@ -349,6 +350,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | Result | Status |
 |---|---|---|
+| R126 | **[basket] [full knowledge] R125's retrain trigger is a mis-specified threshold (6.2 = a two-run noise bound applied to a four-run shift with ≈ 7–8 noise); the shifts have opposite signs, nearest-first did not move, and the fix should shift the leads by only ≈ +0.2.** Not evidence of an effect of the fix; the user decides. | VALID (diagnostic) |
 | R125 | **[basket] [full knowledge] In 6-R124 the safety net removes the start-state failures (0–2 per arm vs up to 58) and the rules stay within noise of 6-R88; the learned arms shift by up to 8 fruit/h in both directions (save-best −6.5, end −8.4, the R111 winner +5.0 relative to nearest), tripping the pre-set retrain rule for two of three.** User decision pending. | VALID (seed 0 of 2) |
 | R124 | **6-R124 (both conditions): after a firm contact the camera env stops the arm where the contact becomes firm, reverses out, then maps the object; in both conditions the simulated arm must be still before every move (wall time only); an onset diagnostic records any oscillation.** 6-R88 policies are re-evaluated, not retrained. | DEFINITION |
 | R123 | **[full knowledge] Spawning and deleting fruit-like models in Gazebo does not disturb the held arm (0 holding-error windows in 925 test windows vs 0 in 240 control windows).** R122's trigger hypothesis is rejected; the cause stays unknown; the safety net (wait until still) is the fix. | VALID (diagnostic) |
@@ -511,6 +513,35 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 **Every entry in this part is measured in the current environment:** env-v6 at revision 6-R88 = 6-R61 + the catch net (R79) + the release rule and the stepped net with its low apron (R85) + the state-validity check that sees the attached gripper (R88), with the camera side completed at 6-R79 (R81). Results folder `~/agri_ws/experiment_results/env6-R88/`, code tag `env6-R88`. These are the numbers to quote, each with its cycle and knowledge tag. Newest first.
 
+
+## R126. [basket] [full knowledge] DIAGNOSTIC on R125's retrain rule: the 6.2 threshold was mis-specified (a two-run noise bound applied to a four-run quantity); the shifts are not evidence of an effect of the fix (2026-11-30)
+
+**Setting.**
+- Offline diagnostic of R125. The retrain decision is the user's: they asked agri-ws-e1 for this read and decide in reply to it.
+- **[basket] [full knowledge]**; `hier_v9if` **seed 0**: save-best, end, and the R111 winner s0@3000. Validation trees 9000–9029.
+- 6-R88 records (`env6-R88/`) vs the 6-R124 re-run (`env6-R124/`, R125). Fruit/h at τ 30 s.
+- Shift = (model − nearest)_6-R124 − (model − nearest)_6-R88, as a paired bootstrap over trees (20,000), which carries the per-tree noise of all four runs. Also with the 6-R88 nearest replicate (R114) as the baseline.
+- Script `env6-R124/analysis/lead_shift_r88_r124.py` (sha256 00304c9f4b66…, agri-ws-e1), output `lead_shift_r88_r124.txt`. Re-run by agri-ws-17: identical.
+
+**Status: VALID** (diagnostic). **Reading: R125's trigger is a mis-specified threshold, crossed by the letter of the rule, not by the evidence.** The retrain decision stays with the user.
+
+| | lead in 6-R88 | lead in 6-R124 | shift | shift with the 6-R88 replicate as baseline |
+|---|---|---|---|---|
+| nearest-first (fruit/h) | 166.6 (replicate 166.9) | 167.4 | +0.9 (−5.7 to +7.8) | — |
+| save-best | +2.2 (−3.6 to +7.7) | −4.3 (−9.5 to +1.0) | −6.5 (−13.6 to +0.4) | −6.1 (−12.1 to −0.2) |
+| end model | −1.1 (−6.8 to +4.2) | **−9.5 (−15.7 to −3.9)** | −8.4 (−16.1 to −0.9) | −8.0 (−15.2 to −0.9) |
+| R111 winner s0@3000 | −1.8 (−9.3 to +4.8) | +3.2 (−2.4 to +9.0) | +5.0 (−2.9 to +12.7) | +5.4 (−1.3 to +11.6) |
+
+**Findings.**
+- **The baseline did not move:** nearest-first is 166.6 / 166.9 (6-R88 and its replicate) vs 167.4 (6-R124).
+- **Opposite signs** (two down, one up): not a common effect of the fix.
+- **The threshold was mis-specified.** The pre-set 6.2 fruit/h is the 95% half-width of a TWO-run difference (R114). A shift of a lead is a FOUR-run quantity; its intervals here have half-widths of ≈ 7–8.
+- With a Bonferroni correction for the 3 tests (agri-ws-e1; not printed by the script), no shift excludes 0. Unadjusted, the end model's 95% interval only just does.
+- **The expected effect of the fix is ≈ +0.2, not −8:** R121 puts the glitch's cost for these three models on the validation trees at ≈ −0.2 fruit/h each.
+- **Separately reportable (6-R124):**
+  - the end model is **worse than nearest-first, −9.5 (−15.7 to −3.9)**, as seed 1 fruit to fruit was in R113;
+  - the headline R111 winner ties, +3.2 (−2.4 to +9.0);
+  - the spread between snapshots of the same seed (12.7 fruit/h) is again R116's selection noise.
 
 ## R125. [basket] [full knowledge] 6-R124 re-run, seed 0: the safety net removes the start-state failures; the rules hold; two of three learned arms trip the retrain rule (2026-11-30)
 
