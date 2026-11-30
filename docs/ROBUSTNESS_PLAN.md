@@ -72,6 +72,11 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
     - Interval excludes 0 (negative) → the retrain question reopens for the user;
     - otherwise → closed as "not retrained (noise; R126 + confirmation)".
   - Also reported: the re-run's own lead vs nearest_R124, and the two-run mean lead.
+  - REFINED 2026-11-30 by agri-ws-e1, BEFORE any result (the confirmation run also re-runs nearest and save-best):
+    - the 6-R124 baseline = the per-tree MEAN of the two 6-R124 nearest runs (fk_b_s0 + confirmation); the end model = the per-tree mean of its two 6-R124 runs; the 6-R88 side unchanged (as R126);
+    - decision = the 95% paired-bootstrap interval of the shift: it reopens only if it excludes 0;
+    - secondary, not part of the decision: the same for save-best (two 6-R124 runs), and the 6-R124 run-to-run differences of nearest, end and save-best (a fresh noise check);
+    - script env6-R124/analysis/confirm_end_r124.py (agri-ws-e1).
 - (R125, was: DECISION NEEDED) The retrain rule is TRIGGERED in basket seed 0: save-best −6.5 and end −8.4 change of (arm − nearest), vs the 6.2 floor; the winner moved +5.0 the other way.
   - The re-run continues as a measurement (seed 1, then fruit to fruit).
   - chain_cam1_r124 is NOT launched until the user decides retrain vs proceed.
