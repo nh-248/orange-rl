@@ -72,6 +72,9 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
 - (R125) The safety net: about 5 waits per tree and 1–9 "failed to settle" per 30 trees, but start-state failures ≈ 0.
 - Onsets ≈ 1 per tree, at the tree teardown / rebuild (deletes and spawns of wood and fruit). Analysed after the re-run.
 - The session's overnight notification was missed again: 11 h of idle simulator (fk_b_s0 waited 01:16 → 12:45).
+  - CAUSE (NetworkManager log): the EUE Wi-Fi dropped at 22:52, two reconnect attempts failed ("association took too long"), and the network manager stopped retrying.
+  - The PC was offline until 12:38. The session needs the internet to log and hand off; the simulator does not.
+  - FIX 2026-11-30: "EUE 1" autoconnect-retries 0 (retry forever; was the default, a few attempts).
 
 **ISSUES FOR REVIEW (2026-11-29):**
 - (0a) R120 stop point, DECIDED 2026-11-29 (user, in agri-ws-e1's session: "i would rather go with the first suggestion"; confirmed in agri-ws-17's session: "Where it becomes firm"). The arm stops where the contact BECOMES FIRM:
