@@ -65,6 +65,14 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
 - resume crashes, and log each result before the next item;
 - STOP at gate 1 and at any design decision.
 
+**ISSUES FOR REVIEW (2026-11-30):**
+- (R125, DECISION NEEDED) The retrain rule is TRIGGERED in basket seed 0: save-best −6.5 and end −8.4 change of (arm − nearest), vs the 6.2 floor; the winner moved +5.0 the other way.
+  - The re-run continues as a measurement (seed 1, then fruit to fruit).
+  - chain_cam1_r124 is NOT launched until the user decides retrain vs proceed.
+- (R125) The safety net: about 5 waits per tree and 1–9 "failed to settle" per 30 trees, but start-state failures ≈ 0.
+- Onsets ≈ 1 per tree, at the tree teardown / rebuild (deletes and spawns of wood and fruit). Analysed after the re-run.
+- The session's overnight notification was missed again: 11 h of idle simulator (fk_b_s0 waited 01:16 → 12:45).
+
 **ISSUES FOR REVIEW (2026-11-29):**
 - (0a) R120 stop point, DECIDED 2026-11-29 (user, in agri-ws-e1's session: "i would rather go with the first suggestion"; confirmed in agri-ws-17's session: "Where it becomes firm"). The arm stops where the contact BECOMES FIRM:
   - unseen wood: at the first touch;

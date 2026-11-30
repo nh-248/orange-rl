@@ -193,6 +193,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | measured | environment | use for the thesis | notes |
 |---|---|---|---|---|
+| R125 | 2026-11-29/30 | env-v6 (6-R124), **[basket] [full knowledge] re-run seed 0: rules + learned (6-R88 policies evaluated)** | VALID (seed 0 of 2); **retrain rule TRIGGERED (save-best, end) → user decision** | start-state failures 0–2 per arm (6-R88: up to 58); rules within noise of 6-R88; learned arms move −8.4 … +5.0 vs nearest (both directions) |
 | R124 | 2026-11-29 | **6-R124 definition (both conditions): camera reverse-out after a firm contact (stop where it becomes firm, then map) + the settle safety net + the onset diagnostic; 6-R88 policies re-evaluated via --policies-from** (user decisions 2026-11-29; reviewed by agri-ws-e1) | DEFINITION (in force from 4b18f61) | every result from now on is 6-R124 (folder env6-R124/); full-knowledge headline re-run (chain_fk_r124) then the camera block |
 | R123 | 2026-11-29 | simulator harness (installed ef5c590), **[full knowledge] DIAGNOSTIC: does Gazebo spawn / delete make the held arm oscillate?** (arm at HOME; 100 single + 10 × 40 spawn/delete vs controls) | VALID (diagnostic); **hypothesis NOT confirmed** | 0 holding-error windows in every phase (max error 0.0001 rad); the trigger stays unknown; the safety net is the fix |
 | R122 | 2026-11-29 | env-v6 (full-knowledge code of 6-R88, installed ef5c590), **[direct] [full knowledge] DIAGNOSTIC simulator run: why the start-state failures happen** (trees 9000–9008, nearest + save-best, rosbag + contacts) | VALID (diagnostic) | the simulated arm OSCILLATES while holding (up to 17.9 rad/s, 6.2 rad peak-to-peak; 6.6% of holding windows); no contact, no CPU starvation; trigger hypothesis: Gazebo spawn/delete disturbing the position interface |
@@ -348,6 +349,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | Result | Status |
 |---|---|---|
+| R125 | **[basket] [full knowledge] In 6-R124 the safety net removes the start-state failures (0–2 per arm vs up to 58) and the rules stay within noise of 6-R88; the learned arms shift by up to 8 fruit/h in both directions (save-best −6.5, end −8.4, the R111 winner +5.0 relative to nearest), tripping the pre-set retrain rule for two of three.** User decision pending. | VALID (seed 0 of 2) |
 | R124 | **6-R124 (both conditions): after a firm contact the camera env stops the arm where the contact becomes firm, reverses out, then maps the object; in both conditions the simulated arm must be still before every move (wall time only); an onset diagnostic records any oscillation.** 6-R88 policies are re-evaluated, not retrained. | DEFINITION |
 | R123 | **[full knowledge] Spawning and deleting fruit-like models in Gazebo does not disturb the held arm (0 holding-error windows in 925 test windows vs 0 in 240 control windows).** R122's trigger hypothesis is rejected; the cause stays unknown; the safety net (wait until still) is the fix. | VALID (diagnostic) |
 | R122 | **[direct] [full knowledge] The start-state failures are a simulator artefact: the simulated arm oscillates while holding still (all 18 deviation events, 0.16–17.9 rad/s, 3–5 s after a finished move), with no contact and the real-time factor at 1.00.** Suspected trigger: Gazebo deleting / spawning models (the picked fruit, the tree reset). | VALID (diagnostic) |
@@ -509,6 +511,48 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 **Every entry in this part is measured in the current environment:** env-v6 at revision 6-R88 = 6-R61 + the catch net (R79) + the release rule and the stepped net with its low apron (R85) + the state-validity check that sees the attached gripper (R88), with the camera side completed at 6-R79 (R81). Results folder `~/agri_ws/experiment_results/env6-R88/`, code tag `env6-R88`. These are the numbers to quote, each with its cycle and knowledge tag. Newest first.
 
+
+## R125. [basket] [full knowledge] 6-R124 re-run, seed 0: the safety net removes the start-state failures; the rules hold; two of three learned arms trip the retrain rule (2026-11-30)
+
+**Setting.**
+- Full-knowledge re-run (R121's pre-set rule; user 2026-11-29: "Rules + headline learned", "Re-evaluate, don't retrain").
+- **Revision 6-R124** (R124), results folder `experiment_results/env6-R124/eval_v6/`, **[full knowledge]**, **[basket]**.
+- Order: all seven rules (nearest, quickest, easiest, lam0.5, lam1.0, keystone, random) + the learned sequencer `hier_v9if` **seed 0**: save-best (learned0), end (final0), and the R111 winner s0@3000 (R116 / R118).
+- Policies trained in **6-R88**, EVALUATED via `--policies-from 6-R88`. Pose choice `lowlevel_v4` (6-R88, frozen). Leaving: the learner's LEAVE; the rules until done.
+- Trees: validation 9000–9029, paired with the 6-R88 records (rules: `env6-R88/eval_v6/eval_curves_v6_seed0.json`, R91 / R106; winner: `eval_curves_v6_v7w_seed0.json`, R118). Fruit/h at τ 30 s, paired bootstrap, 20,000 resamples.
+- **Run** `fk_b_s0` (`env6-R124/supervise/chain_fk_r124.sh`, commit 4b18f61), 2026-11-29 17:48 → 11-30 01:16, exit 0, one attempt, 0 tracebacks.
+- Analysis `env6-R124/analysis/fk_r124.py basket 0` → `fk_r124_basket_s0.txt`.
+- Logged 11-30 12:45: the chain waited at its hand-off from 01:16, because the session's notification did not wake it overnight.
+- **Pre-set retrain rule** (ROBUSTNESS_PLAN 0d): a learned arm whose (arm − nearest) changes between revisions by more than the R114 noise floor (basket ±6.2, the replicate's 95% half-width) → the user decides on retraining.
+
+**Status: VALID** (validation, seed 0 of 2). **Retrain rule TRIGGERED** for save-best and end → **USER DECISION** (the re-run continues as a measurement; the camera block waits for the decision).
+
+| arm | 6-R124 | 6-R88 | 6-R124 − 6-R88 | arm − nearest (R124 / R88) | change of (arm − nearest) |
+|---|---|---|---|---|---|
+| nearest | 167.4 | 166.6 | +0.9 (−5.7 to +7.8) | 0 / 0 | — |
+| quickest | 164.8 | 166.8 | −2.1 (−6.9 to +2.7) | −2.6 / +0.3 | −2.9 (−9.7 to +4.1) |
+| easiest | 164.3 | 159.6 | +4.7 (−2.7 to +12.8) | −3.1 / −7.0 | +3.9 (−7.3 to +16.0) |
+| lam0.5 | 169.7 | 165.8 | +3.9 (−1.9 to +9.4) | +2.2 / −0.8 | +3.0 (−6.0 to +11.2) |
+| lam1.0 | 169.1 | 170.0 | −0.9 (−7.3 to +5.1) | +1.7 / +3.5 | −1.8 (−8.2 to +5.0) |
+| keystone | 168.8 | 162.8 | +6.0 (+1.0 to +11.2) | +1.4 / −3.8 | +5.2 (−3.7 to +13.8) |
+| random | 163.6 | 166.2 | −2.6 (−9.8 to +4.7) | −3.8 / −0.3 | −3.5 (−13.5 to +5.9) |
+| save-best (learned0) | 163.1 | 168.7 | −5.6 (−10.9 to −0.1) | −4.3 / +2.2 | **−6.5 (−13.6 to +0.4) → moves** |
+| end (final0) | 157.9 | 165.5 | −7.6 (−13.1 to −2.0) | −9.5 / −1.1 | **−8.4 (−16.1 to −0.9) → moves** |
+| R111 winner s0@3000 | 170.6 | 164.7 | +5.9 (+1.8 to +10.1) | +3.2 / −1.8 | +5.0 (−2.9 to +12.7) |
+
+**Health (sums over 30 trees per arm).**
+- **Start-state failures** (plan_fail_instant + retry_gave_up): **0–2 per arm in 6-R124** vs 0–58 in 6-R88 (easiest 58 → 0).
+- **Safety net:** 139–158 waits per arm (≈ 5 per tree), 20–64 s of wall time per arm, 3–10 re-holds, 1–9 "failed to settle within the wait".
+- **Onsets** (diagnostic): 22–33 per arm, ≈ 1 per tree; 261 in the run, mostly right after model deletes (101) or spawns (89): the tree teardown and rebuild.
+
+**Reading.**
+- (1) The safety net does what R121 asked: the start-state failures are gone at a small wall-time cost, and the modelled time is unchanged.
+- (2) The rules sit within noise of their 6-R88 values (all intervals contain 0 except keystone, +6.0), so the 6-R88 rule results hold.
+- (3) The learned arms move by up to 8 fruit/h, in BOTH directions (save-best and end down, the winner up).
+  - That fits the learned policy's own evaluation noise (R116 / R117: ≈ 4–6 fruit/h per model; a same-weights pair differed by up to 7) more than a systematic effect of the fix.
+  - But the pre-set rule is triggered as written, so retraining is the user's decision.
+  - Seed 1 and fruit to fruit follow (measurement only).
+- The onsets cluster at the tree reset; this is analysed after the re-run.
 
 ## R124. [basket] + [direct] [full knowledge] + [camera] Definition: revision 6-R124 = camera reverse-out after a firm contact + the settle safety net in both conditions + the onset diagnostic; 6-R88 policies re-evaluated, not retrained (2026-11-29)
 
