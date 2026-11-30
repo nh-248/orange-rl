@@ -72,6 +72,7 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
     - Interval excludes 0 (negative) → the retrain question reopens for the user;
     - otherwise → closed as "not retrained (noise; R126 + confirmation)".
   - Also reported: the re-run's own lead vs nearest_R124, and the two-run mean lead.
+  - CAMERA START, DECIDED 2026-11-30 (user: "yes agreed to this"): chain_cam1_r124 starts AUTOMATICALLY once the confirmation reading is logged (handoff/confirm_end.ok), whatever the reading. A reopened retrain question affects only the later camera-sequencer stage; the first camera chain uses the rules and the pose selectors. Launcher: env6-R124/supervise/launch_cam_after_confirm.sh.
   - REFINED 2026-11-30 by agri-ws-e1, BEFORE any result (the confirmation run also re-runs nearest and save-best):
     - the 6-R124 baseline = the per-tree MEAN of the two 6-R124 nearest runs (fk_b_s0 + confirmation); the end model = the per-tree mean of its two 6-R124 runs; the 6-R88 side unchanged (as R126);
     - decision = the 95% paired-bootstrap interval of the shift: it reopens only if it excludes 0;
