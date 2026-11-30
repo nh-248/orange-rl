@@ -66,7 +66,13 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
 - STOP at gate 1 and at any design decision.
 
 **ISSUES FOR REVIEW (2026-11-30):**
-- (R125, DECISION NEEDED) The retrain rule is TRIGGERED in basket seed 0: save-best −6.5 and end −8.4 change of (arm − nearest), vs the 6.2 floor; the winner moved +5.0 the other way.
+- (R125/R126) DECIDED 2026-11-30 (user, in agri-ws-e1's session: "as this difference is within noise i'd rather go with this: optionally, re-run the end model once for about an hour first"): DON'T RETRAIN, subject to ONE confirmation run.
+  - The run: `hier_v9if_final_seed0` (basket end model) once more in 6-R124, validation 9000–9029, `--policies-from 6-R88`, FRESH (its own folder, no reused records), after chain_fk_r124 and before the camera block.
+  - Pre-set reading: average the two 6-R124 runs of the end model per tree, then its shift vs 6-R88 as in lead_shift_r88_r124.py (95% paired bootstrap, a single test).
+    - Interval excludes 0 (negative) → the retrain question reopens for the user;
+    - otherwise → closed as "not retrained (noise; R126 + confirmation)".
+  - Also reported: the re-run's own lead vs nearest_R124, and the two-run mean lead.
+- (R125, was: DECISION NEEDED) The retrain rule is TRIGGERED in basket seed 0: save-best −6.5 and end −8.4 change of (arm − nearest), vs the 6.2 floor; the winner moved +5.0 the other way.
   - The re-run continues as a measurement (seed 1, then fruit to fruit).
   - chain_cam1_r124 is NOT launched until the user decides retrain vs proceed.
 - (R125) The safety net: about 5 waits per tree and 1–9 "failed to settle" per 30 trees, but start-state failures ≈ 0.
