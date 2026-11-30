@@ -193,6 +193,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | measured | environment | use for the thesis | notes |
 |---|---|---|---|---|
+| R127 | 2026-11-30 | env-v6 (6-R124), **[basket] [full knowledge] re-run seed 1 + the two-seed basket headline in 6-R124** | VALID (2 seeds); retrain rule not triggered for seed 1 | headline (R111 winners) 170.7, − nearest +3.3 (−1.7 to +8.2), − lam1.0 +1.6: NO GAIN (ties); end models −5.6 vs nearest (worse); start-state failures ≈ 0 |
 | R126 | 2026-11-30 | env-v6 (6-R88 vs 6-R124), **[basket] [full knowledge] DIAGNOSTIC: is R125's retrain trigger evidence of an effect of the fix?** (four-run paired bootstrap, agri-ws-e1, reproduced) | VALID (diagnostic) | threshold mis-specified (two-run bound on a four-run quantity, half-width ≈ 7–8); opposite signs; nearest stable (+0.9); expected effect ≈ +0.2; end model −9.5 vs nearest in 6-R124 |
 | R125 | 2026-11-29/30 | env-v6 (6-R124), **[basket] [full knowledge] re-run seed 0: rules + learned (6-R88 policies evaluated)** | VALID (seed 0 of 2); **retrain rule TRIGGERED (save-best, end) → user decision** | start-state failures 0–2 per arm (6-R88: up to 58); rules within noise of 6-R88; learned arms move −8.4 … +5.0 vs nearest (both directions) |
 | R124 | 2026-11-29 | **6-R124 definition (both conditions): camera reverse-out after a firm contact (stop where it becomes firm, then map) + the settle safety net + the onset diagnostic; 6-R88 policies re-evaluated via --policies-from** (user decisions 2026-11-29; reviewed by agri-ws-e1) | DEFINITION (in force from 4b18f61) | every result from now on is 6-R124 (folder env6-R124/); full-knowledge headline re-run (chain_fk_r124) then the camera block |
@@ -350,6 +351,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | Result | Status |
 |---|---|---|
+| R127 | **[basket] [full knowledge] In 6-R124 the basket headline learned sequencer (R111 winners, 2 seeds) still ties the rules: 170.7 fruit/h, − nearest +3.3 (−1.7 to +8.2), − lam1.0 +1.6 (−3.9 to +6.8). Seed 1's learned arms sit within noise of 6-R88; the end models are below nearest (−5.6).** | VALID (2 seeds) |
 | R126 | **[basket] [full knowledge] R125's retrain trigger is a mis-specified threshold (6.2 = a two-run noise bound applied to a four-run shift with ≈ 7–8 noise); the shifts have opposite signs, nearest-first did not move, and the fix should shift the leads by only ≈ +0.2.** Not evidence of an effect of the fix; the user decides. | VALID (diagnostic) |
 | R125 | **[basket] [full knowledge] In 6-R124 the safety net removes the start-state failures (0–2 per arm vs up to 58) and the rules stay within noise of 6-R88; the learned arms shift by up to 8 fruit/h in both directions (save-best −6.5, end −8.4, the R111 winner +5.0 relative to nearest), tripping the pre-set retrain rule for two of three.** User decision pending. | VALID (seed 0 of 2) |
 | R124 | **6-R124 (both conditions): after a firm contact the camera env stops the arm where the contact becomes firm, reverses out, then maps the object; in both conditions the simulated arm must be still before every move (wall time only); an onset diagnostic records any oscillation.** 6-R88 policies are re-evaluated, not retrained. | DEFINITION |
@@ -513,6 +515,46 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 **Every entry in this part is measured in the current environment:** env-v6 at revision 6-R88 = 6-R61 + the catch net (R79) + the release rule and the stepped net with its low apron (R85) + the state-validity check that sees the attached gripper (R88), with the camera side completed at 6-R79 (R81). Results folder `~/agri_ws/experiment_results/env6-R88/`, code tag `env6-R88`. These are the numbers to quote, each with its cycle and knowledge tag. Newest first.
 
+
+## R127. [basket] [full knowledge] 6-R124 re-run, seed 1, and the two-seed basket headline in 6-R124: no learned arm shifts; the headline still ties the rules (2026-11-30)
+
+**Setting.**
+- Full-knowledge re-run (R121's rule; user 2026-11-29: "Rules + headline learned", "Re-evaluate, don't retrain").
+- **Revision 6-R124** (R124), folder `experiment_results/env6-R124/eval_v6/`, **[full knowledge]**, **[basket]**.
+- Order: the seven rules (reused from R125's run, same records) + `hier_v9if` **seed 1**: save-best (learned1), end (final1), the R111 winner s1@4000 (R116 / R118).
+- Policies trained in **6-R88**, EVALUATED via `--policies-from 6-R88`. Pose choice `lowlevel_v4`. Leaving: the learner's LEAVE; the rules until done.
+- Trees: validation 9000–9029, paired with the 6-R88 records (`eval_curves_v6_pre_v7w.json` seed 1, `eval_curves_v6_v7w_seed1.json`). Fruit/h at τ 30 s, paired bootstrap, 20,000 resamples.
+- **Run** `fk_b_s1` (chain_fk_r124, commit 4b18f61), 2026-11-30 12:44 → 14:57, exit 0, one attempt, 0 tracebacks.
+- Analysis `env6-R124/analysis/fk_r124.py basket 1` → `fk_r124_basket_s1.txt`; the two-seed headline (as R118) → `fk_r124_basket_headline.txt`.
+
+**Status: VALID** (validation, 2 seeds). The retrain rule as written: **not triggered** for seed 1 (and it is mis-specified anyway, R126).
+
+| seed 1 | 6-R124 | 6-R88 | 6-R124 − 6-R88 | arm − nearest (R124 / R88) | change of (arm − nearest) |
+|---|---|---|---|---|---|
+| save-best (learned1) | 171.0 | 169.5 | +1.5 (−2.3 to +5.4) | +3.6 / +2.9 | +0.7 (−7.1 to +8.7) |
+| end (final1) | 165.8 | 169.5 | −3.8 (−10.5 to +2.9) | −1.7 / +3.0 | −4.7 (−10.5 to +2.0) |
+| R111 winner s1@4000 | 170.8 | 167.8 | +3.1 (−2.1 to +8.5) | +3.4 / +1.2 | +2.2 (−4.1 to +8.6) |
+
+**Two-seed basket headline in 6-R124** (as R118: the per-seed mean; nearest 167.4, lam1.0 169.1):
+
+| | fruit/h | − nearest | − lam1.0 | gain criterion |
+|---|---|---|---|---|
+| **R111 winners (s0@3000, s1@4000), HEADLINE** | **170.7** | **+3.3 (−1.7 to +8.2)** | +1.6 (−3.9 to +6.8) | NO GAIN |
+| end models | 161.8 | −5.6 (−10.2 to −0.8) | −7.3 (−14.0 to −1.0) | NO GAIN (worse) |
+| save-best | 167.1 | −0.3 (−4.8 to +4.3) | −2.0 (−7.9 to +3.7) | NO GAIN |
+
+6-R88 (R118): winners 166.2, − nearest −0.3; end 167.5, +1.0.
+
+**Health (sums over 30 trees per arm).**
+- Start-state failures: 0–2 per arm (6-R88 0–4 for these models).
+- Settle waits 142–152; failed to settle 1–6.
+- Onsets 22–30, ≈ 1 per tree.
+
+**Reading.**
+- Seed 1's learned arms sit within noise of their 6-R88 values.
+- The basket headline in 6-R124 is unchanged in substance: the learned order **ties** nearest-first and the best rule (no gain).
+- The END models are now significantly below both (−5.6 / −7.3), mostly through seed 0's end model (R125, R126). The confirmation run re-measures that model (pre-set reading, ROBUSTNESS_PLAN).
+- The fix's purpose holds: the start-state failures are gone at a small wall-time cost.
 
 ## R126. [basket] [full knowledge] DIAGNOSTIC on R125's retrain rule: the 6.2 threshold was mis-specified (a two-run noise bound applied to a four-run quantity); the shifts are not evidence of an effect of the fix (2026-11-30)
 
