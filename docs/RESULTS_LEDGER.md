@@ -193,6 +193,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | measured | environment | use for the thesis | notes |
 |---|---|---|---|---|
+| R130 | 2026-12-01 | env-v6 (6-R124), **[full knowledge] DIAGNOSTIC: what precedes the arm's oscillation** (798 onsets, the onset journal) | VALID (diagnostic) | onsets ≈ 1 per tree, 0.02 s (median) after a Gazebo spawn / delete: tree reset 41%, picked-fruit delete 25%; half at HOME; trigger = spawns / deletes in a full scene (R123: not in an empty one); contained by the safety net |
 | R129 | 2026-12-01 | env-v6 (6-R124), **[direct] [full knowledge] re-run seed 1 + the fruit-to-fruit headline + fruit to fruit − basket in 6-R124** | VALID (2 seeds); retrain rule not triggered | headline (winners) 196.0, − nearest −1.1 (−9.2 to +7.3): NO GAIN; end −8.9 (worse); fruit to fruit − basket best vs best +30.2 (+20.6 to +39.4), +17.8% |
 | R128 | 2026-11-30 | env-v6 (6-R124), **[direct] [full knowledge] re-run seed 0: rules + learned (6-R88 policies evaluated)** | VALID (seed 0 of 2); retrain rule not triggered | rules within noise of 6-R88; random −15.8 → −5.4 and save-best −18.4 → −9.8 vs nearest (the glitch removed); end −12.0 absolute; winner ties nearest |
 | R127 | 2026-11-30 | env-v6 (6-R124), **[basket] [full knowledge] re-run seed 1 + the two-seed basket headline in 6-R124** | VALID (2 seeds); retrain rule not triggered for seed 1 | headline (R111 winners) 170.7, − nearest +3.3 (−1.7 to +8.2), − lam1.0 +1.6: NO GAIN (ties); end models −5.6 vs nearest (worse); start-state failures ≈ 0 |
@@ -353,6 +354,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | Result | Status |
 |---|---|---|
+| R130 | **[full knowledge] The simulated arm's oscillation starts about 0.02 s after Gazebo spawns or deletes models in a full scene: at the tree reset (41%) and when a picked fruit is removed (25%), half of the time with the arm at home.** Isolated spheres in an empty world do not trigger it (R123); the safety net contains it. | VALID (diagnostic) |
 | R129 | **[direct] [full knowledge] In 6-R124 every full-knowledge conclusion stands: the fruit-to-fruit headline (R111 winners) 196.0 fruit/h, − nearest −1.1 (no gain), end models worse (−8.9); fruit to fruit beats basket by +30.2 fruit/h (+20.6 to +39.4), +17.8% (best vs best).** | VALID (2 seeds) |
 | R128 | **[direct] [full knowledge] In 6-R124 the fruit-to-fruit rules sit within noise of 6-R88, and the arms the glitch hit hardest recover (random −15.8 → −5.4, save-best −18.4 → −9.8 vs nearest); the R111 winner still ties nearest.** Seed 0 of 2. | VALID |
 | R127 | **[basket] [full knowledge] In 6-R124 the basket headline learned sequencer (R111 winners, 2 seeds) still ties the rules: 170.7 fruit/h, − nearest +3.3 (−1.7 to +8.2), − lam1.0 +1.6 (−3.9 to +6.8). Seed 1's learned arms sit within noise of 6-R88; the end models are below nearest (−5.6).** | VALID (2 seeds) |
@@ -519,6 +521,38 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 **Every entry in this part is measured in the current environment:** env-v6 at revision 6-R88 = 6-R61 + the catch net (R79) + the release rule and the stepped net with its low apron (R85) + the state-validity check that sees the attached gripper (R88), with the camera side completed at 6-R79 (R81). Results folder `~/agri_ws/experiment_results/env6-R88/`, code tag `env6-R88`. These are the numbers to quote, each with its cycle and knowledge tag. Newest first.
 
+
+## R130. [basket] + [direct] [full knowledge] DIAGNOSTIC: the arm's oscillation starts right after Gazebo spawns / deletes models in a full scene, mostly at the tree reset (2026-12-01)
+
+**Setting.**
+- The R124 onset diagnostic (user 2026-11-29: "add a diagnostic ... to try and find out what it is"), recording only, in **revision 6-R124**, **[full knowledge]**, both cycles.
+- All onsets logged during chain_fk_r124 (fk_b_s0, fk_b_s1, fk_d_s0, fk_d_s1; validation trees 9000–9029, every rule and learned arm): `experiment_results/env6-R124/shake_onsets.jsonl`.
+- An **onset** = motion > 5 mm within 0.1 s on any joint while the arm should be holding (no commanded motion, ≥ 0.5 s after the last one ended; 5 s cooldown). It carries the journal of the simulator commands in the 10 s before.
+- Analysis `env6-R124/analysis/shake_onsets_analysis.py` → `shake_onsets_analysis.txt`.
+
+**Status: VALID** (diagnostic). The trigger is narrowed; the mechanism is a HYPOTHESIS.
+
+**Result (798 onsets, ≈ 1 per tree evaluated).**
+- **Phase** (from the preceding commands):
+
+| phase | onsets |
+|---|---|
+| tree reset (wood models deleted within the last 10 s, then the new tree spawned) | 327 (41%) |
+| after a motion only | 216 (27%; includes episodes continuing past the 5 s cooldown while the safety net re-holds) |
+| a picked fruit's model deleted within 3 s | 198 (25%) |
+| a spawn within 10 s, no wood deleted | 28 (4%) |
+| no command in the last 10 s | 29 (4%) |
+
+- **Timing:** the median gap from the last command to the onset is **0.02 s** (90% < 2.8 s). The last command was a delete (274), a spawn (239), a safety-net re-hold (121), a planning-scene update (78), or a motion's end (86).
+- **Pose:** the arm was at HOME in 388 (49%), straight up with nothing near. The joint moving most: shoulder_pan 338, elbow 161, shoulder_lift 126, the wrists 173. Peak motion within 0.1 s: median 0.032 rad, max 7.7 rad.
+- At the tree reset, the onset follows the SPAWNS of the new tree (239) more often than the deletes (88).
+
+**Reading.**
+- The oscillation is **time-locked to Gazebo entity spawns / deletes**, mostly at the tree reset and when a picked fruit is removed.
+- R123 found that spawning / deleting single spheres in an EMPTY world does not trigger it. So the trigger is spawns / deletes in a FULL scene (a tree of collision bodies present).
+- HYPOTHESIS, not tested: a spawn / delete with many bodies holds Gazebo's world update long enough to destabilise the position controller.
+- The safety net (R124) contains its effect on the results: start-state failures ≈ 0 (R125–R129); the cost is wall time only.
+- Not pursued further now (no fix spiral). A possible later test: time the world-update gap during a tree spawn, and/or delete picked fruit only at the reset.
 
 ## R129. [direct] [full knowledge] 6-R124 re-run, seed 1; the fruit-to-fruit headline and the fruit-to-fruit − basket comparison in 6-R124: substance unchanged (2026-12-01)
 
