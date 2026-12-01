@@ -65,6 +65,27 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
 - resume crashes, and log each result before the next item;
 - STOP at gate 1 and at any design decision.
 
+**RETRAIN PLAN (R132), DECIDED 2026-12-01 by the user in agri-ws-e1's session ("i'd rather retrain if results are changing this significantly", then "yes" to its proposal; not reverting to 6-R88). To be CONFIRMED in agri-ws-17's session before launch (standing rule).**
+1. **Order:** after chain_cam1_r124 completes, untouched. A camera-gate decision still goes to the user; any conflict over simulator time is flagged.
+2. **Recipe identical to 6-R88** (RUNS.log):
+   - demos: `--collect-demos 150` (basket) and `--direct --low-level <ft> --collect-demos 150`;
+   - training: `--imitation --free-finetune --seeds S --steps 5000` (+ `--direct --low-level <ft>`), with the R55 extend rule (`--extend --steps 10000`);
+   - seeds 0 + 1, both cycles; snapshots every 250 decisions as before (the selection uses the 1,000 grid); the same low levels (the 6-R88 selectors); only the revision changes (6-R124).
+   - NEW model names (or a separate results folder) so the 6-R88 models stay intact.
+3. **Selection as R111:** the best fruit/h (τ 30 s, greedy) among the 1,000-step snapshots on trees 9200–9229 is the headline, fixed before seed 1 is read.
+4. **Validation as V7w (R118):** winners, end models and save-best on 9000–9029, beside nearest-first and the rules (reuse the 6-R124 rule records, R125–R129); basket also vs lam1.0, fruit to fruit vs tsp.
+5. **Reading, fixed now:** a learned model beats a rule only if the 95% paired-bootstrap interval (trees, 20,000) of its two-seed lead excludes 0. The 6-R88-trained models stay in the thesis as the earlier record and a robustness check, and their R126 / R131 shift is disclosed.
+6. **PREREQUISITES (code, need a patch + review + the user's go):**
+   - (a) the 6-R88 pose selectors as FROZEN low levels in TRAINING: `--policies-from` is evaluation-only by design, so a narrow training allowance is needed for the selectors only. Or retrain the selectors first (≈ +1–2 days). Recommended: the allowance, since every rule, which uses these selectors, is within noise in 6-R124 (R125, R128).
+   - (b) protect the 6-R88 models: in env6-R124 the hier_v9if* files are LINKS to the 6-R88 originals, so training under the same name would overwrite them. Needs a model-name option (or a separate results root).
+7. **COST (simulator time, from the 6-R88 runs):**
+   - demos 2 × 3.5 h = 7 h;
+   - training 4 × ≈ 22 h = 88 h, + ≈ 21 h per extension (1 of 4 extended in 6-R88);
+   - selection scoring ≈ 25 h (11 + 14);
+   - validation ≈ 9 h (12 models × ≈ 45 min; rules reused);
+   - **total ≈ 130 h ≈ 5.5 days (up to ≈ 8.5 days if every seed extends)**, plus logging pauses;
+   - start ≈ Thu 3 Dec, after the camera chain (≈ 44 h: camera rules 2 × ≈ 12 h, replicates ≈ 4 h, shortest / random ≈ 8 h, N9p ≈ 8 h) → done ≈ Tue 8 to Fri 11 Dec.
+
 **ISSUES FOR REVIEW (2026-12-01):**
 - (R131, DECISION NEEDED) The pre-set confirmation reading REOPENS the retrain question.
   - The basket seed-0 END model is reproducibly ≈ 8 fruit/h further behind nearest-first in 6-R124 (shift −7.7, −14.0 to −1.3).

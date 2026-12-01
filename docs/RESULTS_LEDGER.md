@@ -195,6 +195,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | measured | environment | use for the thesis | notes |
 |---|---|---|---|---|
+| R132 | 2026-12-01 | **Decision: retrain the full-knowledge sequencer in 6-R124 after the camera chain** (user, in agri-ws-e1's session) | DECISION (pending confirmation + 2 code prerequisites) | the 6-R88 recipe and selectors, new names; selection R111, validation V7w; ≈ 5.5 days |
 | R131 | 2026-12-01 | env-v6 (6-R124), **[basket] [full knowledge] confirmation run of the seed-0 end model** (fresh, nearest + save-best + end) | VALID; **pre-set reading: REOPENS the retrain question → user decision** | end model lead −1.1 (6-R88) → −8.8 (two 6-R124 runs, −12.9 to −4.7); shift −7.7 (−14.0 to −1.3); runs agree (+1.7); save-best shift −4.6 (includes 0) |
 | R130 | 2026-12-01 | env-v6 (6-R124), **[full knowledge] DIAGNOSTIC: what precedes the arm's oscillation** (798 onsets, the onset journal) | VALID (diagnostic) | onsets ≈ 1 per tree, 0.02 s (median) after a Gazebo spawn / delete: tree reset 41%, picked-fruit delete 25%; half at HOME; trigger = spawns / deletes in a full scene (R123: not in an empty one); contained by the safety net |
 | R129 | 2026-12-01 | env-v6 (6-R124), **[direct] [full knowledge] re-run seed 1 + the fruit-to-fruit headline + fruit to fruit − basket in 6-R124** | VALID (2 seeds); retrain rule not triggered | headline (winners) 196.0, − nearest −1.1 (−9.2 to +7.3): NO GAIN; end −8.9 (worse); fruit to fruit − basket best vs best +30.2 (+20.6 to +39.4), +17.8% |
@@ -357,6 +358,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | Result | Status |
 |---|---|---|
+| R132 | **Decision: the full-knowledge sequencers are retrained in 6-R124 (after the camera chain) with the 6-R88 recipe; the 6-R88-trained models stay as the earlier record.** ≈ 5.5 days. | DECISION (pending) |
 | R131 | **[basket] [full knowledge] The confirmation run reproduces the basket seed-0 end model's drop in 6-R124: lead over nearest −1.1 → −8.8 (two runs, −12.9 to −4.7), shift −7.7 (−14.0 to −1.3).** By the pre-set reading the retrain question reopens; the headline winners and the other end models are not affected beyond noise. | VALID |
 | R130 | **[full knowledge] The simulated arm's oscillation starts about 0.02 s after Gazebo spawns or deletes models in a full scene: at the tree reset (41%) and when a picked fruit is removed (25%), half of the time with the arm at home.** Isolated spheres in an empty world do not trigger it (R123); the safety net contains it. | VALID (diagnostic) |
 | R129 | **[direct] [full knowledge] In 6-R124 every full-knowledge conclusion stands: the fruit-to-fruit headline (R111 winners) 196.0 fruit/h, − nearest −1.1 (no gain), end models worse (−8.9); fruit to fruit beats basket by +30.2 fruit/h (+20.6 to +39.4), +17.8% (best vs best).** | VALID (2 seeds) |
@@ -525,6 +527,23 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 **Every entry in this part is measured in the current environment:** env-v6 at revision 6-R88 = 6-R61 + the catch net (R79) + the release rule and the stepped net with its low apron (R85) + the state-validity check that sees the attached gripper (R88), with the camera side completed at 6-R79 (R81). Results folder `~/agri_ws/experiment_results/env6-R88/`, code tag `env6-R88`. These are the numbers to quote, each with its cycle and knowledge tag. Newest first.
 
+
+## R132. [basket] + [direct] [full knowledge] Decision: retrain the full-knowledge sequencer in 6-R124 after the camera chain (2026-12-01)
+
+**Setting.** Method decision (no measurement). Revision **6-R124**, **[full knowledge]**, both cycles. It follows R131, where the pre-set confirmation reading reopened the retrain question. Decided by the user in agri-ws-e1's session ("i'd rather retrain if results are changing this significantly", then "yes" to the plan); to be confirmed in agri-ws-17's session before launch.
+
+**Status: DECISION** (pending confirmation and two code prerequisites).
+
+- **The plan** (ROBUSTNESS_PLAN "RETRAIN PLAN (R132)"):
+  - retrain `hier_v9if` (basket) and `hier_v9ifd` (fruit to fruit), seeds 0 + 1, with the 6-R88 recipe unchanged (demos 150 trees, imitation + free fine-tuning, 5,000 decisions + the R55 extend rule) and the 6-R88 pose selectors, in 6-R124 under NEW names;
+  - select the headline as R111 (selection trees), validate as V7w (R118) beside the 6-R124 rules;
+  - a learned model beats a rule only if the two-seed lead's 95% interval excludes 0.
+- **Not reverting to 6-R88:** the simulator artefact (R121–R123, R130) would return.
+- **The 6-R88-trained models stay as the earlier record and a robustness check**, with the R126 / R131 shift disclosed.
+- **Prerequisites:**
+  - (a) a training allowance for the 6-R88 pose selectors as frozen low levels (or retrain them);
+  - (b) new model names, so the 6-R88 files linked into env6-R124 are not overwritten.
+- **Cost ≈ 5.5 days** of simulator time (up to ≈ 8.5 with extensions), after the camera chain.
 
 ## R131. [basket] [full knowledge] Confirmation run: the basket seed-0 END model is reproducibly ≈ 8 fruit/h further behind nearest-first in 6-R124; by the pre-set reading the retrain question REOPENS (2026-12-01)
 
