@@ -21,7 +21,7 @@ Every significant result and comparison, with its statistics, for the thesis wri
 - **Every result quoted must say both its cycle and its knowledge level**, e.g. "[direct] [full knowledge] 223.9 fruit/h". The numbers are NOT comparable across knowledge levels, so the two are never pooled or ranked together.
 - **Camera results so far:** R33–R37 (env-v5, basket only), plus the mixed offline entries R38 and R47. **Everything in env-v6 so far (R61–R70) is full knowledge.** The first env-v6 camera runs are V3/V4 and L1p (ROBUSTNESS_PLAN).
 - **Two task conditions (user, 2026-11-01: never conflate them; both are in the thesis).** **R1–R39 are all the BASKET condition** (carry to the deposit pose after every pick). From R40, every entry states its condition in its heading and status: **[basket]** or **[direct]** (fruit to fruit, `--direct`, docs/FRUIT_TO_FRUIT_PLAN.md). Direct results live in `eval_v5_direct*/` and `hier_v*d*` models; a basket–direct comparison is its own entry, paired by tree.
-- **Layout (user, 2026-11-13: "a clear line between results in the old environment and results in our newly improved and corrected environment").** PART A = results measured in the current environment (env-v6, revision 6-R61), newest first; PART B = the method decisions and environment definition in force; PART C, below a triple rule = every result of an older environment (record only). The index and summary tables are split the same way. A new entry in the current environment goes at the top of Part A; a new ENV_REVISION opens a new part above Part A, and the old Part A moves to the record. **From 2026-11-15 (R79):** Part A = revision 6-R79 (the catch net); the 6-R61 results form Part A2, the previous revision, still the best evidence but re-measured in 6-R79 for the final numbers. **From 2026-11-16 (R88):** Part A = 6-R88 (current); Part A1 = the intermediate revisions 6-R79 / 6-R85 (offline geometry and smokes only); Part A2 = 6-R61.
+- **Layout (user, 2026-11-13: "a clear line between results in the old environment and results in our newly improved and corrected environment").** PART A = results measured in the current environment (env-v6, revision 6-R61), newest first; PART B = the method decisions and environment definition in force; PART C, below a triple rule = every result of an older environment (record only). The index and summary tables are split the same way. A new entry in the current environment goes at the top of Part A; a new ENV_REVISION opens a new part above Part A, and the old Part A moves to the record. **From 2026-11-15 (R79):** Part A = revision 6-R79 (the catch net); the 6-R61 results form Part A2, the previous revision, still the best evidence but re-measured in 6-R79 for the final numbers. **From 2026-11-16 (R88):** Part A = 6-R88 (current); Part A1 = the intermediate revisions 6-R79 / 6-R85 (offline geometry and smokes only); Part A2 = 6-R61. **From 2026-11-29 (R124), relabelled 2026-12-01 (user: "make sure you clearly separate results in the old environment from those in the new environment that we fixed so i know what to log in the thesis"):** Part A0 = **6-R124, the NEW (fixed) environment**, R124 onward; Part A = **6-R88, the OLD environment** (with the start-state glitch), R86–R123. 6-R119 (R119, camera only) produced no valid result before it was superseded (R120), so it has no part. Which 6-R88 results are replaced and which are 6-R88 only: THESIS_RESULTS §0 box and the §6d / §6e markers.
 - **2026-10-18: every MoveIt-based result before evaluation v3 used a planning scene with wrong lateral lengths (R20).** Re-measure with v3 before quoting absolute numbers.
 
 ## Glossary and run register (READ FIRST; added 2026-11-18 at the user's request)
@@ -38,7 +38,7 @@ Every significant result and comparison, with its statistics, for the thesis wri
 
 | variable | values | what it means |
 |---|---|---|
-| **environment / revision** | env-v6 at **6-R61** (2026-11-07 → 16), **6-R88** (current, from 2026-11-16); 6-R79 / 6-R85 were intermediate (smokes and geometry only) | env-v6 = 65 mm fruit, real arm speed, fruit clusters with the gripper envelope. **6-R88 = 6-R61 + the catch net (R79) + the release rule: drops ≤ 30 cm onto a padded surface, the stepped net and its low apron (R85) + the state-validity check that sees the attached gripper (R88).** Results of different revisions are never pooled; a cross-revision difference is its own paired contrast |
+| **environment / revision** | env-v6 at **6-R61** (2026-11-07 → 16), **6-R88** (OLD, 2026-11-16 → 29), **6-R124** (NEW, fixed, current from 2026-11-29); 6-R79 / 6-R85 were intermediate (smokes and geometry only); 6-R119 (camera only) was superseded before any valid result | env-v6 = 65 mm fruit, real arm speed, fruit clusters with the gripper envelope. **6-R88 = 6-R61 + the catch net (R79) + the release rule: drops ≤ 30 cm onto a padded surface, the stepped net and its low apron (R85) + the state-validity check that sees the attached gripper (R88).** Results of different revisions are never pooled; a cross-revision difference is its own paired contrast. **6-R124 = 6-R88 + the settle safety net in both conditions (removes the start-state glitch, R121–R123) + the camera reverse-out after a firm contact + the onset recorder (R124)** |
 | **knowledge level** | **[full knowledge]** / **[camera]** (= partial knowledge) | full: the robot knows every fruit and branch exactly. camera: only fruit the fixed global camera (a modelled D435i) has detected, at noisy positions; hidden fruit found by contact (severity contact rule); the wood is known to the planner (stage-1 assumption). Never pooled or ranked together |
 | **harvesting cycle** | **[basket]** / **[direct]** (= fruit to fruit) | basket: after every pick the arm carries the fruit to the basket and starts the next approach from the deposit pose. fruit to fruit: the fruit is released at the tree (onto the net / apron) and the arm goes straight to the next fruit; the arm leaves the canopy (escape to park) only when needed and at the end of the tree (stow) |
 | **order rule** (route planning, the HIGH level: which fruit next) | nearest, quickest, easiest, lam0.5, lam1.0, keystone, random, tsp; learned (V6/V7, not yet) | see G2 |
@@ -128,7 +128,7 @@ Folder / name tags: `eval_v6` = basket full knowledge; `_direct` = fruit to frui
 
 Pose-level runs (`run_fulltree_diagnostic.py`) always use the **nearest-first** order and stay **until done**; rules runs (`run_hier_eval_only.py`) report every rule × every leaving rule, headline until done at τ 30 s. Trees = the 30 validation trees unless stated.
 
-**6-R88 (current).**
+**6-R88 (OLD environment, 2026-11-16 → 11-29).**
 
 | run (supervise name) | code | ledger | knowledge | cycle | order | pose choice | carry-down | evaluates |
 |---|---|---|---|---|---|---|---|---|
@@ -157,6 +157,11 @@ Pose-level runs (`run_fulltree_diagnostic.py`) always use the **nearest-first** 
 | `rep_nearest_v6`, `rep_nearest_v6d` | nearest-first replicates (noise floor; DECISIONS 2026-11-23 item 3) | R114, R115 | full | basket / direct | nearest, unchanged, same trees | as V1 / V2 re-run | direct: on | a true run-to-run noise floor for R108 and every tie |
 | `sel_v9if`, `sel_v9ifd` | selection-tree scoring (R111) | R116 (basket), R117 (fruit to fruit) | full | basket / direct | learned snapshots every 1,000 decisions, seeds 0 + 1, + nearest, on trees 9200–9229 | as V5 | direct: on | chooses the HEADLINE learned model |
 | `v7w_b_s0`, `v7w_b_s1`, `v7w_d_s0`, `v7w_d_s1` (`v7w_r88.sh`, approved 2026-11-27) | V7w: the R111 winners on the validation trees | R118 | full | basket / direct | learned: s0@3000 + s1@4000 (basket), s0@1000 + s1@3000 (fruit to fruit); rules' records reused | as V5 | direct: on | the HEADLINE learned number beside the end model and save-best |
+
+**6-R124 (NEW, fixed environment, from 2026-11-29).**
+
+| run (supervise name) | code | ledger | knowledge | cycle | order | pose choice | carry-down | evaluates |
+|---|---|---|---|---|---|---|---|---|
 | `fk_b_s0`, `fk_b_s1`, `fk_d_s0`, `fk_d_s1` (`env6-R124/supervise/chain_fk_r124.sh`) | the 6-R124 full-knowledge re-run (R121's rule) | R125, R127, R128, R129 | full | basket / direct | all rules + the V7 / V7w learned models (6-R88 policies EVALUATED via --policies-from 6-R88) | `lowlevel_v4` / `lowlevel_v4d_ft` (6-R88) | direct: on | re-measures every full-knowledge headline in 6-R124 |
 | `confirm_end_b_s0` (`chain_confirm_r124.sh`) | confirmation run (user 2026-11-30) | R131 | full | basket | nearest, save-best, END (hier_v9if seed 0) | `lowlevel_v4` (6-R88) | — | the retrain question for the end model |
 
@@ -189,12 +194,15 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 - **env-v4 (from 2026-10-19; "final" at the time, superseded by env-v5 and env-v6):** env-v3 plus a 1 cm clearance around the wood in MoveIt (`WOOD_MARGIN`, user decision after R23). Evaluation v4 (`experiment_results/eval_v4/`) and training v7 (`hier_v7*`) use it. Thesis claims are now measured in env-v6 at revision 6-R61 (Part A).
 - **Geometry-only** results do not use MoveIt and are unaffected by the environment version.
 - **env-v5:** from 2026-10-23. Validated 6 cm post-grasp retreat, carry recovery; perception (global camera) from 2026-10-26. 80 mm fruit.
-- **env-v6:** from 2026-11-04. 65 mm fruit, real arm speed, fruit clusters + gripper envelope (R56), and further corrections. Redefined several times before any valid result (revisions R50, R56, R58, R59); its first valid revision is 6-R61 (from 2026-11-07); **the CURRENT revision is 6-R88 (from 2026-11-16) = 6-R61 + the catch net (R79) + release rule and stepped net (R85) + the gripper-validity fix (R88)**; 6-R79 / 6-R85 were intermediate (geometry and smokes only). Earlier env-v6 revisions belong to the old record.
+- **env-v6:** from 2026-11-04. 65 mm fruit, real arm speed, fruit clusters + gripper envelope (R56), and further corrections. Redefined several times before any valid result (revisions R50, R56, R58, R59); its first valid revision is 6-R61 (from 2026-11-07); 6-R88 (2026-11-16 → 29) = 6-R61 + the catch net (R79) + release rule and stepped net (R85) + the gripper-validity fix (R88), now the OLD environment; **the CURRENT revision is 6-R124 (from 2026-11-29) = 6-R88 + the settle safety net + the camera reverse-out (R124), the NEW (fixed) environment**; 6-R79 / 6-R85 were intermediate (geometry and smokes only). Earlier env-v6 revisions belong to the old record.
 
-### A. CURRENT ENVIRONMENT: env-v6, revision 6-R88 (from 2026-11-16). Quote these.
+### A0. NEW (FIXED) ENVIRONMENT: env-v6, revision 6-R124 (from 2026-11-29). Quote these.
+
+6-R124 = 6-R88 + the settle safety net (the start-state glitch removed) + the camera reverse-out + the onset recorder (R124). Folder `experiment_results/env6-R124/`. Full-knowledge models in 6-R124 are 6-R88-trained (`--policies-from 6-R88`) until the R132 retrain. R125–R131 compare 6-R124 with the 6-R88 records as paired contrasts.
 
 | ID | measured | environment | use for the thesis | notes |
 |---|---|---|---|---|
+| R133 | 2026-12-01 | env-v6 (6-R124), **[basket] + [direct] [full knowledge] each rule − nearest-first in 6-R124, with intervals** (offline, the chain_fk_r124 rule records) | VALID (validation); **a 6-R88 conclusion changes**: random − nearest in fruit to fruit no longer significant | basket: every rule within −3.8 to +2.2, all n.s.; fruit to fruit: tsp +2.8 (−6.6 to +12.5) … random −5.4 (−13.3 to +3.7), all n.s. (6-R88 random −16.1, −29.3 to −4.0); `env6-R124/analysis/rules_r124_summary.txt` |
 | R132 | 2026-12-01 | **Decision: retrain the full-knowledge sequencer in 6-R124 after the camera chain** (user, in agri-ws-e1's session) | DECISION (pending confirmation + 2 code prerequisites) | the 6-R88 recipe and selectors, new names; selection R111, validation V7w; ≈ 5.5 days |
 | R131 | 2026-12-01 | env-v6 (6-R124), **[basket] [full knowledge] confirmation run of the seed-0 end model** (fresh, nearest + save-best + end) | VALID; **pre-set reading: REOPENS the retrain question → user decision** | end model lead −1.1 (6-R88) → −8.8 (two 6-R124 runs, −12.9 to −4.7); shift −7.7 (−14.0 to −1.3); runs agree (+1.7); save-best shift −4.6 (includes 0) |
 | R130 | 2026-12-01 | env-v6 (6-R124), **[full knowledge] DIAGNOSTIC: what precedes the arm's oscillation** (798 onsets, the onset journal) | VALID (diagnostic) | onsets ≈ 1 per tree, 0.02 s (median) after a Gazebo spawn / delete: tree reset 41%, picked-fruit delete 25%; half at HOME; trigger = spawns / deletes in a full scene (R123: not in an empty one); contained by the safety net |
@@ -204,6 +212,11 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R126 | 2026-11-30 | env-v6 (6-R88 vs 6-R124), **[basket] [full knowledge] DIAGNOSTIC: is R125's retrain trigger evidence of an effect of the fix?** (four-run paired bootstrap, agri-ws-e1, reproduced) | VALID (diagnostic) | threshold mis-specified (two-run bound on a four-run quantity, half-width ≈ 7–8); opposite signs; nearest stable (+0.9); expected effect ≈ +0.2; end model −9.5 vs nearest in 6-R124 |
 | R125 | 2026-11-29/30 | env-v6 (6-R124), **[basket] [full knowledge] re-run seed 0: rules + learned (6-R88 policies evaluated)** | VALID (seed 0 of 2); **retrain rule TRIGGERED (save-best, end) → user decision** | start-state failures 0–2 per arm (6-R88: up to 58); rules within noise of 6-R88; learned arms move −8.4 … +5.0 vs nearest (both directions) |
 | R124 | 2026-11-29 | **6-R124 definition (both conditions): camera reverse-out after a firm contact (stop where it becomes firm, then map) + the settle safety net + the onset diagnostic; 6-R88 policies re-evaluated via --policies-from** (user decisions 2026-11-29; reviewed by agri-ws-e1) | DEFINITION (in force from 4b18f61) | every result from now on is 6-R124 (folder env6-R124/); full-knowledge headline re-run (chain_fk_r124) then the camera block |
+
+### A. OLD ENVIRONMENT: env-v6, revision 6-R88 (2026-11-16 → 11-29). Quote a row only if it was not re-measured in 6-R124 (see THESIS_RESULTS §6d markers), labelled "(6-R88)". It has the start-state glitch (R121–R123); R119–R123 are the diagnostics that led to the fix.
+
+| ID | measured | environment | use for the thesis | notes |
+|---|---|---|---|---|
 | R123 | 2026-11-29 | simulator harness (installed ef5c590), **[full knowledge] DIAGNOSTIC: does Gazebo spawn / delete make the held arm oscillate?** (arm at HOME; 100 single + 10 × 40 spawn/delete vs controls) | VALID (diagnostic); **hypothesis NOT confirmed** | 0 holding-error windows in every phase (max error 0.0001 rad); the trigger stays unknown; the safety net is the fix |
 | R122 | 2026-11-29 | env-v6 (full-knowledge code of 6-R88, installed ef5c590), **[direct] [full knowledge] DIAGNOSTIC simulator run: why the start-state failures happen** (trees 9000–9008, nearest + save-best, rosbag + contacts) | VALID (diagnostic) | the simulated arm OSCILLATES while holding (up to 17.9 rad/s, 6.2 rad peak-to-peak; 6.6% of holding windows); no contact, no CPU starvation; trigger hypothesis: Gazebo spawn/delete disturbing the position interface |
 | R121 | 2026-11-29 | env-v6 (6-R88), **[basket] + [direct] [full knowledge] start-state failures: their cost** (offline, all 6-R88 full-knowledge evaluations) | VALID (diagnostic); rule (1) FAIL, (2) PASS → **fix in both conditions + re-run the full-knowledge headline arms**; cause not identified | −2.8 / −4.5 fruit/h per failure; worst arm 3.6% / 3.7% of time; spread 5.4 / 7.2 within noise; simulator randomness, bursty; R109's tree 9008 is this glitch |
@@ -354,10 +367,11 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 ## Summary table
 
-### A. CURRENT ENVIRONMENT (env-v6, revision 6-R88)
+### A0. NEW (FIXED) ENVIRONMENT (env-v6, revision 6-R124, from 2026-11-29)
 
 | ID | Result | Status |
 |---|---|---|
+| R133 | **[basket] + [direct] [full knowledge] In 6-R124 no order rule differs measurably from nearest-first in either cycle, random included: fruit to fruit random − nearest −5.4 (−13.3 to +3.7), where 6-R88 had −16.1 (−29.3 to −4.0).** The 6-R88 "order matters under fruit to fruit" result does not survive the fix; the glitch had hit random hardest (44 → 0 start-state failures). | VALID (validation) |
 | R132 | **Decision: the full-knowledge sequencers are retrained in 6-R124 (after the camera chain) with the 6-R88 recipe; the 6-R88-trained models stay as the earlier record.** ≈ 5.5 days. | DECISION (pending) |
 | R131 | **[basket] [full knowledge] The confirmation run reproduces the basket seed-0 end model's drop in 6-R124: lead over nearest −1.1 → −8.8 (two runs, −12.9 to −4.7), shift −7.7 (−14.0 to −1.3).** By the pre-set reading the retrain question reopens; the headline winners and the other end models are not affected beyond noise. | VALID |
 | R130 | **[full knowledge] The simulated arm's oscillation starts about 0.02 s after Gazebo spawns or deletes models in a full scene: at the tree reset (41%) and when a picked fruit is removed (25%), half of the time with the arm at home.** Isolated spheres in an empty world do not trigger it (R123); the safety net contains it. | VALID (diagnostic) |
@@ -367,6 +381,11 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | R126 | **[basket] [full knowledge] R125's retrain trigger is a mis-specified threshold (6.2 = a two-run noise bound applied to a four-run shift with ≈ 7–8 noise); the shifts have opposite signs, nearest-first did not move, and the fix should shift the leads by only ≈ +0.2.** Not evidence of an effect of the fix; the user decides. | VALID (diagnostic) |
 | R125 | **[basket] [full knowledge] In 6-R124 the safety net removes the start-state failures (0–2 per arm vs up to 58) and the rules stay within noise of 6-R88; the learned arms shift by up to 8 fruit/h in both directions (save-best −6.5, end −8.4, the R111 winner +5.0 relative to nearest), tripping the pre-set retrain rule for two of three.** User decision pending. | VALID (seed 0 of 2) |
 | R124 | **6-R124 (both conditions): after a firm contact the camera env stops the arm where the contact becomes firm, reverses out, then maps the object; in both conditions the simulated arm must be still before every move (wall time only); an onset diagnostic records any oscillation.** 6-R88 policies are re-evaluated, not retrained. | DEFINITION |
+
+### A. OLD ENVIRONMENT (env-v6, revision 6-R88, 2026-11-16 → 11-29; before the fix)
+
+| ID | Result | Status |
+|---|---|---|
 | R123 | **[full knowledge] Spawning and deleting fruit-like models in Gazebo does not disturb the held arm (0 holding-error windows in 925 test windows vs 0 in 240 control windows).** R122's trigger hypothesis is rejected; the cause stays unknown; the safety net (wait until still) is the fix. | VALID (diagnostic) |
 | R122 | **[direct] [full knowledge] The start-state failures are a simulator artefact: the simulated arm oscillates while holding still (all 18 deviation events, 0.16–17.9 rad/s, 3–5 s after a finished move), with no contact and the real-time factor at 1.00.** Suspected trigger: Gazebo deleting / spawning models (the picked fruit, the tree reset). | VALID (diagnostic) |
 | R121 | **[basket] + [direct] [full knowledge] Start-state failures (the arm "in collision" or off its trajectory start, then instant plan failures) cost about 3 / 4.5 fruit/h per failure, up to 3.6% / 3.7% of an arm's time; random, not policy; nearest-first is barely hit.** By the pre-set rule: fix in both conditions, re-run the full-knowledge headline arms. Cause not identified (contact in Gazebo vs settling). R109's save-best gap is this glitch. | VALID (diagnostic) |
@@ -523,10 +542,37 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 ---
 ---
 
-# PART A. CURRENT ENVIRONMENT: env-v6, revision 6-R88 (from 2026-11-16)
+# PART A0. NEW (FIXED) ENVIRONMENT: env-v6, revision 6-R124 (from 2026-11-29)
 
-**Every entry in this part is measured in the current environment:** env-v6 at revision 6-R88 = 6-R61 + the catch net (R79) + the release rule and the stepped net with its low apron (R85) + the state-validity check that sees the attached gripper (R88), with the camera side completed at 6-R79 (R81). Results folder `~/agri_ws/experiment_results/env6-R88/`, code tag `env6-R88`. These are the numbers to quote, each with its cycle and knowledge tag. Newest first.
+**Every entry in this part is measured in the new, fixed environment** 6-R124 = 6-R88 + the settle safety net in both conditions + the camera reverse-out after a firm contact + the onset recorder (R124). Results folder `~/agri_ws/experiment_results/env6-R124/`. Full-knowledge models are 6-R88-trained and evaluated here (`--policies-from 6-R88`) until the retrain (R132). Newest first.
 
+
+## R133. [basket] + [direct] [full knowledge] In 6-R124 no order rule, random included, differs measurably from nearest-first in either cycle; the 6-R88 fruit-to-fruit "random is worse" result does not survive the fix (2026-12-01)
+
+**Setting.**
+- Offline analysis of the 6-R124 rule records (agri-ws-e1, 2026-12-01), for the 6-R124 rows of THESIS_RESULTS (§6f), at the user's request to separate old and new environment results.
+- **Revision 6-R124** (R124). **[full knowledge]**, both cycles: **[basket]** (seven rules, pose choice `lowlevel_v4`) and **[direct]** (eight rules incl. tsp, `lowlevel_v4d_ft`, carry-down on). Pose selectors trained in 6-R88.
+- Order: every rule vs nearest-first. Leaving: until done. Trees: validation 9000–9029. Fruit/h at τ 30 s; 95% paired percentile bootstrap over trees, 20,000 resamples.
+- Records: runs `fk_b_s0` (R125) and `fk_d_s0` (R128), `env6-R124/eval_v6/` and `env6-R124/eval_v6_direct_llv4d_ft/`.
+- Script `env6-R124/analysis/rules_r124_summary.py` → `rules_r124_summary.txt`.
+
+**Status: VALID** (validation). It adds intervals to the rule − nearest leads that R125 / R128 printed without them.
+
+| rule − nearest-first, 6-R124 | [basket] (nearest 167.4) | [direct] (nearest 197.0) |
+|---|---|---|
+| quickest | −2.6 (−7.8 to +2.6) | +0.5 (−7.7 to +9.0) |
+| easiest | −3.1 (−8.8 to +2.4) | −4.8 (−16.4 to +5.7) |
+| lam0.5 | +2.2 (−3.5 to +8.5) | +0.1 (−10.8 to +11.3) |
+| lam1.0 | +1.7 (−3.3 to +6.6) | +0.7 (−9.3 to +10.6) |
+| keystone | +1.4 (−3.6 to +6.4) | +0.5 (−7.2 to +7.8) |
+| random | −3.8 (−9.8 to +2.2) | **−5.4 (−13.3 to +3.7)** |
+| tsp | — | +2.8 (−6.6 to +12.5) |
+
+**Reading.**
+- Every interval contains 0 in both cycles: in 6-R124 the order rule makes no measurable difference to fruit/h under full knowledge, in either cycle.
+- **Changed from 6-R88:** fruit-to-fruit random − nearest was −16.1 (−29.3 to −4.0) in V2 (R91) and −15.8 (−29.3 to −4.3) in the V2 re-run (R98), significant, read as "order matters only under fruit to fruit". In 6-R124 it is −5.4 and not significant. The change of the lead, +10.4 (−4.9 to +28.3), is itself not significant (R128), so 6-R124 does not show random is as good as nearest; it shows the 6-R88 evidence that it is worse came largely with the glitch: random had 44 start-state failures in 6-R88 and 0 in 6-R124 (R128), the most of any rule.
+- 6-R61 (R70: −18.7, −34.6 to −0.0; R78: −23.8) ran on the same simulator; whether the glitch inflated those too was not measured.
+- For the thesis: quote the 6-R124 numbers (THESIS_RESULTS §6f) and state that the earlier "order effect" did not survive the simulator fix.
 
 ## R132. [basket] + [direct] [full knowledge] Decision: retrain the full-knowledge sequencer in 6-R124 after the camera chain (2026-12-01)
 
@@ -861,6 +907,13 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 **Consequences.**
 - **Every result from now on is 6-R124**, never pooled with 6-R88 or 6-R119. The 6-R88 full-knowledge results stay as the record. They are re-measured in 6-R124 by **chain_fk_r124**: all rules (V1, V2) + the V7w winners and end models, both seeds, both cycles, on the 30 validation trees (≈ 20 h). Then the camera block, chain_cam1_r124.
 - R121's start-state cost is expected to fall to the safety net's residual, visible in its counters.
+
+
+---
+
+# PART A. OLD ENVIRONMENT: env-v6, revision 6-R88 (2026-11-16 → 2026-11-29), before the fix
+
+**Every entry in this part is measured in the OLD environment (it has the start-state glitch, R121–R123; superseded by 6-R124, Part A0):** env-v6 at revision 6-R88 = 6-R61 + the catch net (R79) + the release rule and the stepped net with its low apron (R85) + the state-validity check that sees the attached gripper (R88), with the camera side completed at 6-R79 (R81). Results folder `~/agri_ws/experiment_results/env6-R88/`, code tag `env6-R88`. Quote an entry only if it was not re-measured in 6-R124 (THESIS_RESULTS §6d markers), labelled "(6-R88)". Newest first.
 
 ## R123. [full knowledge] DIAGNOSTIC: Gazebo spawning / deleting models does NOT make the held arm oscillate; the trigger hypothesis of R122 is rejected (2026-11-29)
 
