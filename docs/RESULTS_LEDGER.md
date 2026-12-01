@@ -157,6 +157,8 @@ Pose-level runs (`run_fulltree_diagnostic.py`) always use the **nearest-first** 
 | `rep_nearest_v6`, `rep_nearest_v6d` | nearest-first replicates (noise floor; DECISIONS 2026-11-23 item 3) | R114, R115 | full | basket / direct | nearest, unchanged, same trees | as V1 / V2 re-run | direct: on | a true run-to-run noise floor for R108 and every tie |
 | `sel_v9if`, `sel_v9ifd` | selection-tree scoring (R111) | R116 (basket), R117 (fruit to fruit) | full | basket / direct | learned snapshots every 1,000 decisions, seeds 0 + 1, + nearest, on trees 9200–9229 | as V5 | direct: on | chooses the HEADLINE learned model |
 | `v7w_b_s0`, `v7w_b_s1`, `v7w_d_s0`, `v7w_d_s1` (`v7w_r88.sh`, approved 2026-11-27) | V7w: the R111 winners on the validation trees | R118 | full | basket / direct | learned: s0@3000 + s1@4000 (basket), s0@1000 + s1@3000 (fruit to fruit); rules' records reused | as V5 | direct: on | the HEADLINE learned number beside the end model and save-best |
+| `fk_b_s0`, `fk_b_s1`, `fk_d_s0`, `fk_d_s1` (`env6-R124/supervise/chain_fk_r124.sh`) | the 6-R124 full-knowledge re-run (R121's rule) | R125, R127, R128, R129 | full | basket / direct | all rules + the V7 / V7w learned models (6-R88 policies EVALUATED via --policies-from 6-R88) | `lowlevel_v4` / `lowlevel_v4d_ft` (6-R88) | direct: on | re-measures every full-knowledge headline in 6-R124 |
+| `confirm_end_b_s0` (`chain_confirm_r124.sh`) | confirmation run (user 2026-11-30) | R131 | full | basket | nearest, save-best, END (hier_v9if seed 0) | `lowlevel_v4` (6-R88) | — | the retrain question for the end model |
 
 **6-R61 (previous revision; still the evidence where not re-measured).** No carry-down, no drop rule, no catch net.
 
@@ -555,7 +557,8 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 **Reading.**
 - The basket seed-0 end model is **reproducibly** worse against nearest-first in 6-R124 than in 6-R88, by ≈ 8 fruit/h. Its two 6-R124 runs agree (+1.7) while nearest-first did not move.
-- So the fix did change this model's standing. A possible reason (inference, not tested): its policy relied on the simulator's old behaviour (e.g. its LEAVE timing around the failed-attempt glitch).
+- So the fix did change this model's standing. **The removed start-state glitch itself does not explain it:** the end model had only 2 such failures in 6-R88 (basket seed 0), and nearest-first 0 (agri-ws-e1; cross-checked: agri-ws-e1's numbers are identical).
+- Side note (agri-ws-e1): in the confirmation run the end model picked fewer fruit per tree (4.57 vs 4.93 in 6-R88) in shorter episodes (73.0 vs 82.5 s), which looks like EARLIER LEAVING. Worth a look only if the user chooses not to retrain and wants the shift explained.
 - What the fix did NOT change:
   - the HEADLINE models (the R111 winners, R127 / R129) moved in the other direction or not at all;
   - seed 1's end model and both fruit-to-fruit end models stay within noise of their 6-R88 leads (R127–R129);
