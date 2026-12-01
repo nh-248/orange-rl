@@ -54,9 +54,10 @@ def git_show(rev, path):
 def base_rev():
     """The commit before N11 + N12: the parent of the commit that introduced 6-R119, or HEAD if the
     patch is not committed yet."""
-    r = subprocess.run(['git', '-C', REPO, 'log', '-1', '--format=%H', '-S', 'ENV_REVISION = "6-R119"', '--',
+    # the OLDEST commit that changed the string's count = the one that introduced it (a later commit, 6-R124, removed it)
+    r = subprocess.run(['git', '-C', REPO, 'log', '--reverse', '--format=%H', '-S', 'ENV_REVISION = "6-R119"', '--',
                         'orange_rl/env_revision.py'], capture_output=True, text=True)
-    h = r.stdout.strip()
+    h = (r.stdout.split() or [''])[0]
     return f'{h}~' if r.returncode == 0 and h else 'HEAD'
 
 
