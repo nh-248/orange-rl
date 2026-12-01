@@ -66,7 +66,11 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
 - STOP at gate 1 and at any design decision.
 
 **RETRAIN PLAN (R132), DECIDED 2026-12-01 by the user in agri-ws-e1's session ("i'd rather retrain if results are changing this significantly", then "yes" to its proposal; not reverting to 6-R88). CONFIRMED in agri-ws-17's session 2026-12-01 (user: "Yes, confirm"); model names hier_v10if / hier_v10ifd (user: "hier_v10if / hier_v10ifd"); low level (6a) DECIDED 2026-12-01 (user: "agree with you go ahead"): keep the 6-R88 pose selectors as FROZEN low levels in training, through a narrow training allowance for selectors only, recorded in each model's stamp.**
-1. **Order:** after chain_cam1_r124 completes, untouched. A camera-gate decision still goes to the user; any conflict over simulator time is flagged.
+1. **Order: RE-ORDERED 2026-12-01 (user, in agri-ws-e1's session: "im not particularly concerned about order vs nearest first as much as im concerned with learned vs heuristics … i think we're wasting too much time on full-knowledge runs, i am still with retraining post-fix but only after the camera runs complete, these are the ones that truly mimic the situation in real life").** The retrain runs **after the whole CAMERA PROGRAMME**, not after chain_cam1_r124:
+   - chain_cam1_r124 → gate 1 (after N9p, the user decides) → whatever camera training the gates lead to (N5 camera pose selectors, the camera sequencer #19) and their evaluations → THEN this retrain;
+   - no full-knowledge simulator time before then, unless the user says otherwise;
+   - the prerequisites patch (6) is still written and reviewed now, but not applied or launched until then; chain_retrain_r124.sh is drafted and NOT started.
+   - **Focus of the write-up (same steer):** the primary comparison is LEARNED vs HEURISTICS: the pose selector vs shortest / random, and the sequencer vs the rules, above all under the camera. Order vs nearest-first (R133) is secondary.
 2. **Recipe identical to 6-R88** (RUNS.log):
    - demos: `--collect-demos 150` (basket) and `--direct --low-level <ft> --collect-demos 150`;
    - training: `--imitation --free-finetune --seeds S --steps 5000` (+ `--direct --low-level <ft>`), with the R55 extend rule (`--extend --steps 10000`);
@@ -84,7 +88,7 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
    - selection scoring ≈ 25 h (11 + 14);
    - validation ≈ 9 h (12 models × ≈ 45 min; rules reused);
    - **total ≈ 130 h ≈ 5.5 days (up to ≈ 8.5 days if every seed extends)**, plus logging pauses;
-   - start ≈ Thu 3 Dec, after the camera chain (≈ 44 h: camera rules 2 × ≈ 12 h, replicates ≈ 4 h, shortest / random ≈ 8 h, N9p ≈ 8 h) → done ≈ Tue 8 to Fri 11 Dec.
+   - start: after the camera programme (item 1), so NOT Thu 3 Dec as first planned; the date depends on the gate-1 decision and the camera training it leads to.
 
 **ISSUES FOR REVIEW (2026-12-01):**
 - (R131, DECISION NEEDED) The pre-set confirmation reading REOPENS the retrain question.

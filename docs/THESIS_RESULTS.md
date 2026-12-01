@@ -19,7 +19,7 @@ Compiled 2026-10-31 from `docs/RESULTS_LEDGER.md` (R1–R42), for writing the th
 > 1. **Where a 6-R124 number exists, quote the 6-R124 number** and write "(6-R124)". Each 6-R88 row in §6d / §6e is marked **REPLACED → §6f** (don't quote the old number) or **6-R88 ONLY** (not re-measured; quote it as "(6-R88)" and note it was measured before the fix).
 > 2. **Never mix the two in one comparison** (e.g. a 6-R124 rule against a 6-R88 learned model). A 6-R88 → 6-R124 difference is reported only as its own paired contrast (R125–R131).
 > 3. **6-R88-only results that used the simulator** (the pose-level studies, V1h, S1, the N9 oracle, the noise floor, model selection) carry the glitch. R121 measured it as small for most arms (≤ 0.3% of time; nearest-first barely hit) but large for a few (easiest, random, and save-best in fruit to fruit). Offline analyses of policies (R110) and geometry (R86) are not affected.
-> 4. **Models in 6-R124 still come from 6-R88**: the pose selectors (`lowlevel_v4`, `lowlevel_v4d_ft`) and the learned sequencers were TRAINED in 6-R88 and are EVALUATED in 6-R124 (`--policies-from 6-R88`). The sequencers will be retrained in 6-R124 after the camera block (R132). Until then, a learned-sequencer number in §6f says "6-R88-trained, evaluated in 6-R124".
+> 4. **Models in 6-R124 still come from 6-R88**: the pose selectors (`lowlevel_v4`, `lowlevel_v4d_ft`) and the learned sequencers were TRAINED in 6-R88 and are EVALUATED in 6-R124 (`--policies-from 6-R88`). The sequencers will be retrained in 6-R124 after the whole camera programme (R132). Until then, a learned-sequencer number in §6f says "6-R88-trained, evaluated in 6-R124".
 > 5. **A conclusion that changed:** under fruit to fruit, random − nearest-first was −16.1 (−29.3 to −4.0) in 6-R88 (significant, "order matters under fruit to fruit") and is **−5.4 (−13.3 to +3.7), not significant, in 6-R124**. The glitch hit random hardest (44 failures in 6-R88, 0 in 6-R124). In 6-R124 no rule differs measurably from nearest-first in either cycle. Earlier revisions (6-R61, env-v5) ran on the same simulator and may carry the same glitch (not measured).
 > 6. **Every number so far is on the VALIDATION trees.** The final thesis claims come from the 90 test trees (9100–9189), run once the methods are frozen, in the final revision.
 >
@@ -361,7 +361,7 @@ Camera block `chain_cam1_r124`, running since 2026-12-01 12:16: V4 (basket rules
 
 | item | state | where |
 |---|---|---|
-| **Retrain of the full-knowledge sequencers in 6-R124** (`hier_v10if` / `hier_v10ifd`, both cycles, 2 seeds, 6-R88 recipe, 6-R88 pose selectors frozen) | decided 2026-12-01 (R132); after the camera block; ≈ 5.5 days | ROBUSTNESS_PLAN "RETRAIN PLAN (R132)" |
+| **Retrain of the full-knowledge sequencers in 6-R124** (`hier_v10if` / `hier_v10ifd`, both cycles, 2 seeds, 6-R88 recipe, 6-R88 pose selectors frozen) | decided 2026-12-01 (R132); after the whole camera programme (gate 1, then the camera training and its evaluations); ≈ 5.5 days | ROBUSTNESS_PLAN "RETRAIN PLAN (R132)" |
 | **Camera block in 6-R124** | running | §6g |
 
 Older items:
