@@ -193,6 +193,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | measured | environment | use for the thesis | notes |
 |---|---|---|---|---|
+| R129 | 2026-12-01 | env-v6 (6-R124), **[direct] [full knowledge] re-run seed 1 + the fruit-to-fruit headline + fruit to fruit − basket in 6-R124** | VALID (2 seeds); retrain rule not triggered | headline (winners) 196.0, − nearest −1.1 (−9.2 to +7.3): NO GAIN; end −8.9 (worse); fruit to fruit − basket best vs best +30.2 (+20.6 to +39.4), +17.8% |
 | R128 | 2026-11-30 | env-v6 (6-R124), **[direct] [full knowledge] re-run seed 0: rules + learned (6-R88 policies evaluated)** | VALID (seed 0 of 2); retrain rule not triggered | rules within noise of 6-R88; random −15.8 → −5.4 and save-best −18.4 → −9.8 vs nearest (the glitch removed); end −12.0 absolute; winner ties nearest |
 | R127 | 2026-11-30 | env-v6 (6-R124), **[basket] [full knowledge] re-run seed 1 + the two-seed basket headline in 6-R124** | VALID (2 seeds); retrain rule not triggered for seed 1 | headline (R111 winners) 170.7, − nearest +3.3 (−1.7 to +8.2), − lam1.0 +1.6: NO GAIN (ties); end models −5.6 vs nearest (worse); start-state failures ≈ 0 |
 | R126 | 2026-11-30 | env-v6 (6-R88 vs 6-R124), **[basket] [full knowledge] DIAGNOSTIC: is R125's retrain trigger evidence of an effect of the fix?** (four-run paired bootstrap, agri-ws-e1, reproduced) | VALID (diagnostic) | threshold mis-specified (two-run bound on a four-run quantity, half-width ≈ 7–8); opposite signs; nearest stable (+0.9); expected effect ≈ +0.2; end model −9.5 vs nearest in 6-R124 |
@@ -352,6 +353,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | Result | Status |
 |---|---|---|
+| R129 | **[direct] [full knowledge] In 6-R124 every full-knowledge conclusion stands: the fruit-to-fruit headline (R111 winners) 196.0 fruit/h, − nearest −1.1 (no gain), end models worse (−8.9); fruit to fruit beats basket by +30.2 fruit/h (+20.6 to +39.4), +17.8% (best vs best).** | VALID (2 seeds) |
 | R128 | **[direct] [full knowledge] In 6-R124 the fruit-to-fruit rules sit within noise of 6-R88, and the arms the glitch hit hardest recover (random −15.8 → −5.4, save-best −18.4 → −9.8 vs nearest); the R111 winner still ties nearest.** Seed 0 of 2. | VALID |
 | R127 | **[basket] [full knowledge] In 6-R124 the basket headline learned sequencer (R111 winners, 2 seeds) still ties the rules: 170.7 fruit/h, − nearest +3.3 (−1.7 to +8.2), − lam1.0 +1.6 (−3.9 to +6.8). Seed 1's learned arms sit within noise of 6-R88; the end models are below nearest (−5.6).** | VALID (2 seeds) |
 | R126 | **[basket] [full knowledge] R125's retrain trigger is a mis-specified threshold (6.2 = a two-run noise bound applied to a four-run shift with ≈ 7–8 noise); the shifts have opposite signs, nearest-first did not move, and the fix should shift the leads by only ≈ +0.2.** Not evidence of an effect of the fix; the user decides. | VALID (diagnostic) |
@@ -517,6 +519,49 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 **Every entry in this part is measured in the current environment:** env-v6 at revision 6-R88 = 6-R61 + the catch net (R79) + the release rule and the stepped net with its low apron (R85) + the state-validity check that sees the attached gripper (R88), with the camera side completed at 6-R79 (R81). Results folder `~/agri_ws/experiment_results/env6-R88/`, code tag `env6-R88`. These are the numbers to quote, each with its cycle and knowledge tag. Newest first.
 
+
+## R129. [direct] [full knowledge] 6-R124 re-run, seed 1; the fruit-to-fruit headline and the fruit-to-fruit − basket comparison in 6-R124: substance unchanged (2026-12-01)
+
+**Setting.**
+- Full-knowledge re-run (R121's rule; user 2026-11-29). **Revision 6-R124** (R124), folders `env6-R124/eval_v6_direct_llv4d_ft/` and, for the cycle comparison, `env6-R124/eval_v6/`.
+- **[full knowledge]**. **[direct]**: carry-down on, pose choice `lowlevel_v4d_ft`. Basket: `lowlevel_v4`.
+- Order:
+  - fruit to fruit: the eight rules (reused from R128's run) + `hier_v9ifd` **seed 1**: save-best (learned1), end (final1), the R111 winner s1@3000;
+  - the headline uses both seeds' winners (s0@1000, s1@3000), as R118;
+  - the cycle comparison uses the rules of both cycles, as R91 / R98: best rule vs best rule, nearest vs nearest.
+- Policies trained in 6-R88, EVALUATED via `--policies-from 6-R88`. Leaving: the learner's LEAVE; the rules until done.
+- Trees: validation 9000–9029, paired by tree with 6-R88 (seed 1: `…_pre_v7w.json`, `…_v7w_seed1.json`). Fruit/h at τ 30 s, paired bootstrap, 20,000 resamples.
+- **Run** `fk_d_s1` (chain_fk_r124, commit 4b18f61), 2026-12-01 07:25 → 09:32, exit 0, one attempt, 0 tracebacks. **chain_fk_r124 DONE.**
+- Analysis `env6-R124/analysis/fk_r124.py direct 1` → `fk_r124_direct_s1.txt`; headline → `fk_r124_direct_headline.txt`; cycle → `cycle_r124.txt`.
+
+**Status: VALID** (validation, 2 seeds). Retrain rule: **not triggered** for seed 1. Across both cycles and seeds, only basket seed 0 tripped it, by a mis-specified threshold (R126); the confirmation run is next.
+
+| seed 1, fruit to fruit | 6-R124 | 6-R88 | 6-R124 − 6-R88 | arm − nearest (R124 / R88) | change |
+|---|---|---|---|---|---|
+| save-best | 194.8 | 197.2 | −2.5 (−11.9 to +6.7) | −2.3 / −4.9 | +2.7 (−11.5 to +16.6) |
+| end | 187.5 | 192.9 | −5.4 (−15.8 to +5.1) | −9.5 / −9.3 | −0.2 (−10.9 to +10.9) |
+| R111 winner s1@3000 | 193.7 | 197.9 | −4.2 (−12.8 to +3.9) | −3.4 / −4.3 | +0.9 (−9.5 to +11.8) |
+
+**Fruit-to-fruit headline in 6-R124** (as R118; nearest 197.0, tsp 199.8):
+
+| | fruit/h | − nearest | − tsp | gain criterion |
+|---|---|---|---|---|
+| **R111 winners (s0@1000, s1@3000), HEADLINE** | **196.0** | **−1.1 (−9.2 to +7.3)** | −3.9 (−13.1 to +5.4) | NO GAIN |
+| end models | 188.1 | −8.9 (−16.5 to −0.7) | −11.7 (−19.3 to −4.0) | NO GAIN (worse) |
+| save-best | 191.0 | −6.1 (−14.3 to +3.2) | −8.9 (−15.8 to −1.6) | NO GAIN |
+
+6-R88 (R118): winners 198.6, − nearest −3.6; end 196.8, −5.3.
+
+**Fruit to fruit − basket in 6-R124** (the thesis comparison, as R91 / R98):
+- **best vs best: tsp 199.8 vs lam0.5 169.7 = +30.2 (+20.6 to +39.4), +17.8%**;
+- nearest vs nearest: 197.0 vs 167.4 = +29.6 (+19.0 to +39.4), +17.7%.
+- 6-R88: +33.2 (+24.0 to +41.6), +19.5% (fine-tuned selector).
+
+**Reading.**
+- With the simulator artefact removed (R124), every full-knowledge conclusion stands:
+  - the learned order ties the rules in the basket (R127) and trails them slightly in fruit to fruit (here, no gain; the end models are significantly worse);
+  - the fruit-to-fruit cycle beats the basket cycle by ≈ 30 fruit/h (≈ 18%).
+- **No retraining is indicated by this seed or this cycle.** The basket end model's confirmation run (pre-set reading, ROBUSTNESS_PLAN) decides the last open case.
 
 ## R128. [direct] [full knowledge] 6-R124 re-run, seed 0: the rules hold within noise; the glitch-hit 6-R88 arms recover; no learned arm trips the rule (2026-12-01)
 
