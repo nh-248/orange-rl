@@ -109,7 +109,8 @@ Handover summary for a new chat. Sources of truth: `docs/RESULTS_LEDGER.md` (eve
 - **Order rules, basket:** no rule beats nearest-first (166.6). lam1.0 +3.5 (−2.0 to +9.6), not significant; all rules within −7 to +4 [R91/R92].
 - **Order rules, fruit to fruit:**
   - nearest 203.9; no rule beats it.
-  - Random is clearly worse, −16.1 (−29.3 to −4.0), so order matters in this cycle (an effect seen three times).
+  - **6-R88 (OLD):** random was clearly worse, −16.1 (−29.3 to −4.0), read as "order matters in this cycle" (seen three times).
+  - **6-R124 (NEW, fixed):** random − nearest −5.4 (−13.3 to +3.7), not significant; no rule differs from nearest in either cycle. The 6-R88 effect did not survive the simulator fix (random had the most start-state failures in 6-R88) [R133].
   - tsp − nearest −0.3 (−9.7 to +9.3).
 - **Pose level:**
   - The learned selector ≈ shortest ≈ random. Selector − random +1.9 (−4.1 to +7.4), not significant [R93].
@@ -238,7 +239,7 @@ Reward and learner stay unchanged; the full-knowledge selectors are untouched [R
 - tags [basket] / [direct], [full knowledge] / [camera], and **[oracle]** for oracle runs;
 - a row in the G4 run register.
 
-Next free ID: **R133**. Current revision **6-R124** (both conditions, R124). Current revision **6-R119** (camera env changed, R119; full knowledge = 6-R88).
+Next free ID: **R134**. Current revision **6-R124** (both conditions, R124; 6-R119 kept no result). In the ledger, 6-R124 entries are Part A0 (NEW) and 6-R88 entries Part A (OLD); in THESIS_RESULTS, 6-R124 rows are §6f (full knowledge) and §6g (camera), and §6d / §6e are the 6-R88 record.
 
 **Plan.** Document every agreed trial in `ROBUSTNESS_PLAN.md` the same turn.
 
