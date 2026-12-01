@@ -65,6 +65,11 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
 - resume crashes, and log each result before the next item;
 - STOP at gate 1 and at any design decision.
 
+**ISSUES FOR REVIEW (2026-12-01):**
+- The overnight hand-off was missed AGAIN with the network UP (NetworkManager stayed connected): fk_d_s0 waited 22:47 → 07:20.
+  - Neither the background notification nor the hourly session check fired overnight. The session itself is not woken reliably while the user is away.
+  - Proposal for the user: overnight, let the chain write each run's analysis output automatically and continue, with the ledger entries written in order the next morning before any decision. That changes the "log before the next item" rule, so it is the user's call.
+
 **ISSUES FOR REVIEW (2026-11-30):**
 - (R125/R126) DECIDED 2026-11-30 (user, in agri-ws-e1's session: "as this difference is within noise i'd rather go with this: optionally, re-run the end model once for about an hour first"): DON'T RETRAIN, subject to ONE confirmation run.
   - The run: `hier_v9if_final_seed0` (basket end model) once more in 6-R124, validation 9000–9029, `--policies-from 6-R88`, FRESH (its own folder, no reused records), after chain_fk_r124 and before the camera block.
