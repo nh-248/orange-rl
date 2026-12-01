@@ -65,7 +65,7 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
 - resume crashes, and log each result before the next item;
 - STOP at gate 1 and at any design decision.
 
-**RETRAIN PLAN (R132), DECIDED 2026-12-01 by the user in agri-ws-e1's session ("i'd rather retrain if results are changing this significantly", then "yes" to its proposal; not reverting to 6-R88). To be CONFIRMED in agri-ws-17's session before launch (standing rule).**
+**RETRAIN PLAN (R132), DECIDED 2026-12-01 by the user in agri-ws-e1's session ("i'd rather retrain if results are changing this significantly", then "yes" to its proposal; not reverting to 6-R88). CONFIRMED in agri-ws-17's session 2026-12-01 (user: "Yes, confirm"); model names hier_v10if / hier_v10ifd (user: "hier_v10if / hier_v10ifd"); the low-level question (6a) is being explained to the user.**
 1. **Order:** after chain_cam1_r124 completes, untouched. A camera-gate decision still goes to the user; any conflict over simulator time is flagged.
 2. **Recipe identical to 6-R88** (RUNS.log):
    - demos: `--collect-demos 150` (basket) and `--direct --low-level <ft> --collect-demos 150`;
