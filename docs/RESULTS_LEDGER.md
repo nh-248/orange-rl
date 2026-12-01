@@ -193,6 +193,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | measured | environment | use for the thesis | notes |
 |---|---|---|---|---|
+| R131 | 2026-12-01 | env-v6 (6-R124), **[basket] [full knowledge] confirmation run of the seed-0 end model** (fresh, nearest + save-best + end) | VALID; **pre-set reading: REOPENS the retrain question → user decision** | end model lead −1.1 (6-R88) → −8.8 (two 6-R124 runs, −12.9 to −4.7); shift −7.7 (−14.0 to −1.3); runs agree (+1.7); save-best shift −4.6 (includes 0) |
 | R130 | 2026-12-01 | env-v6 (6-R124), **[full knowledge] DIAGNOSTIC: what precedes the arm's oscillation** (798 onsets, the onset journal) | VALID (diagnostic) | onsets ≈ 1 per tree, 0.02 s (median) after a Gazebo spawn / delete: tree reset 41%, picked-fruit delete 25%; half at HOME; trigger = spawns / deletes in a full scene (R123: not in an empty one); contained by the safety net |
 | R129 | 2026-12-01 | env-v6 (6-R124), **[direct] [full knowledge] re-run seed 1 + the fruit-to-fruit headline + fruit to fruit − basket in 6-R124** | VALID (2 seeds); retrain rule not triggered | headline (winners) 196.0, − nearest −1.1 (−9.2 to +7.3): NO GAIN; end −8.9 (worse); fruit to fruit − basket best vs best +30.2 (+20.6 to +39.4), +17.8% |
 | R128 | 2026-11-30 | env-v6 (6-R124), **[direct] [full knowledge] re-run seed 0: rules + learned (6-R88 policies evaluated)** | VALID (seed 0 of 2); retrain rule not triggered | rules within noise of 6-R88; random −15.8 → −5.4 and save-best −18.4 → −9.8 vs nearest (the glitch removed); end −12.0 absolute; winner ties nearest |
@@ -354,6 +355,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | Result | Status |
 |---|---|---|
+| R131 | **[basket] [full knowledge] The confirmation run reproduces the basket seed-0 end model's drop in 6-R124: lead over nearest −1.1 → −8.8 (two runs, −12.9 to −4.7), shift −7.7 (−14.0 to −1.3).** By the pre-set reading the retrain question reopens; the headline winners and the other end models are not affected beyond noise. | VALID |
 | R130 | **[full knowledge] The simulated arm's oscillation starts about 0.02 s after Gazebo spawns or deletes models in a full scene: at the tree reset (41%) and when a picked fruit is removed (25%), half of the time with the arm at home.** Isolated spheres in an empty world do not trigger it (R123); the safety net contains it. | VALID (diagnostic) |
 | R129 | **[direct] [full knowledge] In 6-R124 every full-knowledge conclusion stands: the fruit-to-fruit headline (R111 winners) 196.0 fruit/h, − nearest −1.1 (no gain), end models worse (−8.9); fruit to fruit beats basket by +30.2 fruit/h (+20.6 to +39.4), +17.8% (best vs best).** | VALID (2 seeds) |
 | R128 | **[direct] [full knowledge] In 6-R124 the fruit-to-fruit rules sit within noise of 6-R88, and the arms the glitch hit hardest recover (random −15.8 → −5.4, save-best −18.4 → −9.8 vs nearest); the R111 winner still ties nearest.** Seed 0 of 2. | VALID |
@@ -521,6 +523,44 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 **Every entry in this part is measured in the current environment:** env-v6 at revision 6-R88 = 6-R61 + the catch net (R79) + the release rule and the stepped net with its low apron (R85) + the state-validity check that sees the attached gripper (R88), with the camera side completed at 6-R79 (R81). Results folder `~/agri_ws/experiment_results/env6-R88/`, code tag `env6-R88`. These are the numbers to quote, each with its cycle and knowledge tag. Newest first.
 
+
+## R131. [basket] [full knowledge] Confirmation run: the basket seed-0 END model is reproducibly ≈ 8 fruit/h further behind nearest-first in 6-R124; by the pre-set reading the retrain question REOPENS (2026-12-01)
+
+**Setting.**
+- Confirmation run (user 2026-11-30, in agri-ws-e1's session: "optionally, re-run the end model once for about an hour first"; ROBUSTNESS_PLAN, reading pre-set and refined before the result).
+- **Revision 6-R124**, **[full knowledge]**, **[basket]**.
+- `hier_v9if` **seed 0**, END model (decision) and save-best (secondary), trained in 6-R88 and EVALUATED via `--policies-from 6-R88`. Pose choice `lowlevel_v4`; nearest-first as the reference.
+- Validation trees 9000–9029. Fruit/h at τ 30 s; 95% paired bootstrap over trees.
+- **Run** `confirm_end_b_s0` (env6-R124/supervise/chain_confirm_r124.sh, commit 4b18f61), 2026-12-01 09:53 → 12:05, exit 0, one attempt, 0 tracebacks.
+  - Fresh folder `env6-R124/eval_v6_armsnearest-learned/` (no reused records), arms nearest, save-best, end.
+  - Model keys match R125's (same weights: end 1795200181, save-best 1795196432).
+- **Pre-set reading** (`env6-R124/analysis/confirm_end_r124.py`, sha256 8fa9727b04e7…, agri-ws-e1, frozen before the run; run by agri-ws-17 → `confirm_end_r124.txt`):
+  - the 6-R124 side = the per-tree MEAN of the two 6-R124 runs (R125's fk_b_s0 + this run), for nearest-first and for the model;
+  - the 6-R88 side = the original runs;
+  - decision = the 95% interval of the END model's shift: it REOPENS only if it excludes 0.
+  - Note (agri-ws-e1, before the result): under this rule a plain repeat of fk_b_s0 would have reopened, so the outcome rests on the confirmation run.
+
+**Status: VALID** (validation, seed 0). **DECISION by the pre-set reading: REOPENS → the retrain question goes back to the user.**
+
+| | 6-R88 | 6-R124 fk_b_s0 | 6-R124 confirmation | 6-R124 two-run mean |
+|---|---|---|---|---|
+| nearest-first (fruit/h) | 166.6 | 167.4 | 167.6 | 167.5 |
+| END model (fruit/h) | 165.5 | 157.9 | 159.6 | 158.7 |
+| END lead over nearest | −1.1 (−6.8 to +4.2) | −9.5 (−15.7 to −3.9) | −8.0 (−15.0 to −1.5) | **−8.8 (−12.9 to −4.7)** |
+| **END shift (two-run mean vs 6-R88), DECISION** | | | | **−7.7 (−14.0 to −1.3): excludes 0** |
+| save-best lead over nearest (secondary) | +2.2 (−3.6 to +7.7) | −4.3 (−9.5 to +1.0) | −0.5 (−6.9 to +5.8) | −2.4 (−6.5 to +1.6) |
+| save-best shift (secondary) | | | | −4.6 (−10.8 to +1.4): includes 0 |
+
+**Run-to-run within 6-R124** (confirmation − fk_b_s0, same weights, same trees): nearest +0.2 (−5.7 to +6.0), end +1.7 (−6.2 to +9.9), save-best +4.0 (−0.2 to +8.2). All are within the R114 noise floor (±6.7).
+
+**Reading.**
+- The basket seed-0 end model is **reproducibly** worse against nearest-first in 6-R124 than in 6-R88, by ≈ 8 fruit/h. Its two 6-R124 runs agree (+1.7) while nearest-first did not move.
+- So the fix did change this model's standing. A possible reason (inference, not tested): its policy relied on the simulator's old behaviour (e.g. its LEAVE timing around the failed-attempt glitch).
+- What the fix did NOT change:
+  - the HEADLINE models (the R111 winners, R127 / R129) moved in the other direction or not at all;
+  - seed 1's end model and both fruit-to-fruit end models stay within noise of their 6-R88 leads (R127–R129);
+  - every rule stays within noise.
+- **The retrain question is the user's** (ROBUSTNESS_PLAN). The camera block starts as decided ("whatever the reading"): its first chain uses only the rules and the pose selectors.
 
 ## R130. [basket] + [direct] [full knowledge] DIAGNOSTIC: the arm's oscillation starts right after Gazebo spawns / deletes models in a full scene, mostly at the tree reset (2026-12-01)
 

@@ -66,6 +66,10 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
 - STOP at gate 1 and at any design decision.
 
 **ISSUES FOR REVIEW (2026-12-01):**
+- (R131, DECISION NEEDED) The pre-set confirmation reading REOPENS the retrain question.
+  - The basket seed-0 END model is reproducibly ≈ 8 fruit/h further behind nearest-first in 6-R124 (shift −7.7, −14.0 to −1.3).
+  - Not affected beyond noise: the headline winners, the other end models, save-best, the rules.
+  - The camera block starts as decided ("whatever the reading").
 - The overnight hand-off was missed AGAIN with the network UP (NetworkManager stayed connected): fk_d_s0 waited 22:47 → 07:20.
   - Neither the background notification nor the hourly session check fired overnight. The session itself is not woken reliably while the user is away.
   - Proposal for the user: overnight, let the chain write each run's analysis output automatically and continue, with the ledger entries written in order the next morning before any decision. That changes the "log before the next item" rule, so it is the user's call.
