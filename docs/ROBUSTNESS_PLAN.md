@@ -77,6 +77,11 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
    - training: `--imitation --free-finetune --seeds S --steps 5000` (+ `--direct --low-level <ft>`), with the R55 extend rule (`--extend --steps 10000`);
    - seeds 0 + 1, both cycles; snapshots every 250 decisions as before (the selection uses the 1,000 grid); the same low levels (the 6-R88 selectors); only the revision changes (6-R124).
    - NEW model names (or a separate results folder) so the 6-R88 models stay intact.
+   - **Naming rule (agri-ws-e1 review, 2026-12-01):** generation 9 = trained in 6-R88, generation 10 = trained in 6-R124. So any CAMERA sequencer trained in 6-R124 (#19) also uses `--model-gen 10` (hier_v10…p…), even though generation 9 would not clash.
+   - **Chain** `env6-R124/supervise/chain_retrain_r124.sh` (DRAFT, not executable, not started; reviewed by agri-ws-e1). Additions from the review:
+     - a revision guard at the start and before the smokes: stop unless the installed revision is 6-R124 with FULL_KNOWLEDGE_SAME_AS = (); if it has moved, the user decides;
+     - after the demos, smokes with the R132 flags (`--imitation --free-finetune --smoke`, R105 recipe), each followed by a 3-tree evaluator pass on the smoke model (`--smoke --policies-from 6-R88`), so the frozen-selector and stamp path is tested before ≈ 4 days of training (≈ 1 h);
+     - the patch was cleared by agri-ws-e1 (sha 31d629b2d2350553). The full suite passes with it; its one failure, check_hidden_wood_backed, was a check bug, fixed in 4c0cc47.
 3. **Selection as R111:** the best fruit/h (τ 30 s, greedy) among the 1,000-step snapshots on trees 9200–9229 is the headline, fixed before seed 1 is read.
 4. **Validation as V7w (R118):** winners, end models and save-best on 9000–9029, beside nearest-first and the rules (reuse the 6-R124 rule records, R125–R129); basket also vs lam1.0, fruit to fruit vs tsp.
 5. **Reading, fixed now:** a learned model beats a rule only if the 95% paired-bootstrap interval (trees, 20,000) of its two-seed lead excludes 0. The 6-R88-trained models stay in the thesis as the earlier record and a robustness check, and their R126 / R131 shift is disclosed.
