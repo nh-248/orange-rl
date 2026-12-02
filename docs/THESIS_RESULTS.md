@@ -361,6 +361,7 @@ Camera block `chain_cam1_r124`, running since 2026-12-01 12:16: V4 (basket rules
 |---|---|---|---|---|
 | rules (V4 / V3), fruit/h, 60 trees | **nearest-first 139.8**; best lam1.0 144.2, +4.4 (−1.7 to +10.3); random +0.1 (−6.9 to +6.6); quickest −4.6 (−10.7 to +1.2): **no rule differs from nearest** | (V3 running) | QUOTE (validation), "(6-R124)" | R134 |
 | the camera's cost in 6-R124 ([camera] − [full knowledge], same rule, trees 9000–9029) | nearest −25.4 (−39.1 to −12.1), −15%; every rule −12% to −19%; ≈ 1 pick fewer per tree | (after V3) | QUOTE (validation), as a paired contrast | R134 |
+| sensitivity: without tree 9054 (a fruit overlaps the arm at park, every rule 0 picks; a layout gap) | every rule +0.8; leads move ≤ 0.1 (lam1.0 +4.5, −1.5 to +10.5) | — | QUOTE (method), as a limitation | R134 addendum |
 | contacts (nearest, 60 trees) | 16 firm fruit contacts, 79 wood contacts, 0.65 brushes per pick; 70 reverse-out stops (47 hidden wood), all reversed, 3.4 s each | (after V3) | QUOTE (descriptive), PROVISIONAL thresholds | R134 |
 
 ## 7. In progress / not yet measured

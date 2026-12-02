@@ -593,6 +593,15 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 - The camera costs about one pick per tree, ≈ 15%, against full knowledge.
 - Next: V3 (`cam_rules_d`, fruit to fruit); then the fruit-to-fruit − basket comparison under the camera.
 
+**Addendum (2026-12-02): the flagged start-state failures are a tree-layout gap, not the glitch.** Offline trace by agri-ws-e1 (logs and JSON only), `env6-R124/analysis/cam_r124_startstate.py` (sha256 576d1d9711b6…) → `cam_r124_startstate.txt`; checked by agri-ws-17.
+- MoveIt logged 37 "start state in collision" events, **all a fruit touching the upper arm** (col_orange_N vs upper_arm_link).
+- **Tree 9054 (33 of 37):** a fruit (col_orange_8) overlaps the upper arm in the PARK pose from the first plan, so every plan is rejected and every rule picks 0 fruit there in 3–8 s. It is the same for every rule, which is deterministic, so it is not the R122 glitch.
+  - Cause: the layout generator rejects a tree whose wood blocks the deposit pose, but not one whose fruit overlaps the arm at park.
+  - Trees 9030+ had never run before this camera block.
+- Tree 9032, easiest only (4): the same fruit-on-upper-arm contact mid-tree, after a pick. The other 9 of the 46 are instant plan failures without a collision.
+- **Effect: negligible.** Without tree 9054 every rule gains ≈ +0.8 fruit/h, and every lead over nearest moves by ≤ 0.1. Examples: lam1.0 +4.5 (−1.5 to +10.5), quickest −4.6 (−10.7 to +1.2), random +0.1 (−6.7 to +6.8). The camera-cost contrast uses trees 9000–9029, so it is unaffected.
+- **Handling (agri-ws-e1's recommendation, taken):** nothing changes mid-block, because a generator fix is an environment change (revision bump) and would split the camera block. Tree 9054 stays in. The without-9054 numbers are a sensitivity row, and the gap is a known limitation of the 6-R124 layouts. The generator fix is queued for the next planned revision bump, before the test trees (ROBUSTNESS_PLAN).
+
 
 ## R133. [basket] + [direct] [full knowledge] In 6-R124 no order rule, random included, differs measurably from nearest-first in either cycle; the 6-R88 fruit-to-fruit "random is worse" result does not survive the fix (2026-12-01)
 
