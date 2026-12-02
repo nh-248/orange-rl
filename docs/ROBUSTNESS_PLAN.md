@@ -97,6 +97,7 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
    - start: after the camera programme (item 1), so NOT Thu 3 Dec as first planned; the date depends on the gate-1 decision and the camera training it leads to.
 
 **ISSUES FOR REVIEW (2026-12-01):**
+- (R134, for review, not blocking) Camera V4: start-state failures 2–11 per rule (46 over 420 rule-trees), clustered on a few trees (9054, 9032), with 0 oscillation onsets and 0 safety-net failures, so probably not the R122 glitch. Cause not investigated (candidate: the arm's pose after a contact / failed retreat against a newly mapped object). Small cost; watch it in V3 and the pose arms.
 - (R131, DECISION NEEDED) The pre-set confirmation reading REOPENS the retrain question.
   - The basket seed-0 END model is reproducibly ≈ 8 fruit/h further behind nearest-first in 6-R124 (shift −7.7, −14.0 to −1.3).
   - Not affected beyond noise: the headline winners, the other end models, save-best, the rules.
