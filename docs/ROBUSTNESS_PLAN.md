@@ -96,6 +96,12 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
    - **total ≈ 130 h ≈ 5.5 days (up to ≈ 8.5 days if every seed extends)**, plus logging pauses;
    - start: after the camera programme (item 1), so NOT Thu 3 Dec as first planned; the date depends on the gate-1 decision and the camera training it leads to.
 
+**OVERNIGHT AUTO-CONTINUE, DECIDED 2026-12-02 (user, agri-ws-17's session: "yes agreed" to "overnight continue up to gate 1, then a pause for review"):**
+- Scope: chain_cam1_r124's remaining hand-offs only (cam_rules_d, cam_rep_b/d, cam_short_b/d, cam_rand_b/d, cam_oracle_b). Script `env6-R124/supervise/auto_handoff_cam1.sh`, started 2026-12-02 16:37.
+- For each run: `env6-R124/analysis/cam_check.py` → `analysis/auto_<run>.txt`. The hand-off is written only if the PRE-SET health limits pass, per arm: revision 6-R124; 60 trees 9000–9059; start-state failures ≤ 20; settle failures ≤ 10; 0 tree fallbacks. Otherwise it HOLDS for agri-ws-17.
+- The ledger entries are still written by agri-ws-17, IN ORDER, the next morning, before any decision. This is the only exception to "log before the next item" (feedback rule), and only for these runs.
+- **Then a PAUSE at gate 1 for a joint review with the user** before Part 2 (the N5 camera pose training). agri-ws-17 logs N9p and drafts the N5 chain, agri-ws-e1 reviews it, and the launch waits for the user's OK. This narrows the 2026-12-01 delegation (which let agri-ws-17 launch N5 itself).
+
 **DECLINED 2026-12-02 (user, agri-ws-17's session): evaluating the 6-R88-trained full-knowledge sequencers under the camera** (proposed by agri-ws-17 as a shortcut, ≈ 6 h). User: "i'd rather go the cleaner route than unreliable results", because those sequencers are 6-R88-trained and not yet retrained in 6-R124. The learned sequencer under the camera comes only from the clean route: the camera sequencer (#19) trained in 6-R124, and the 6-R124 retrain (R132).
 
 **ISSUES FOR REVIEW (2026-12-01):**
