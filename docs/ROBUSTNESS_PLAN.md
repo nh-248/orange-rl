@@ -96,6 +96,8 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
    - **total ≈ 130 h ≈ 5.5 days (up to ≈ 8.5 days if every seed extends)**, plus logging pauses;
    - start: after the camera programme (item 1), so NOT Thu 3 Dec as first planned; the date depends on the gate-1 decision and the camera training it leads to.
 
+**DECLINED 2026-12-02 (user, agri-ws-17's session): evaluating the 6-R88-trained full-knowledge sequencers under the camera** (proposed by agri-ws-17 as a shortcut, ≈ 6 h). User: "i'd rather go the cleaner route than unreliable results", because those sequencers are 6-R88-trained and not yet retrained in 6-R124. The learned sequencer under the camera comes only from the clean route: the camera sequencer (#19) trained in 6-R124, and the 6-R124 retrain (R132).
+
 **ISSUES FOR REVIEW (2026-12-01):**
 - (R134, EXPLAINED 2026-12-02 by agri-ws-e1's offline trace; see the R134 addendum) The camera start-state failures are a layout gap, not the glitch: on tree 9054 a fruit overlaps the upper arm at park, so every rule picks 0 there. Effect ≤ 0.1 on every lead. Kept in, with a sensitivity row; nothing changes mid-block.
   - **QUEUED (proposed by agri-ws-e1; the user to confirm when the next revision bump comes up):** at the next planned revision bump, and before the test trees, the layout generator also rejects any tree with a fruit in collision with the robot at park. Until then, a cheap offline screen of the test-tree seeds (9100–9189) can show how often it happens.
