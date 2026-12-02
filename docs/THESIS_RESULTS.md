@@ -327,7 +327,7 @@ The robot knows only what the fixed global camera detects (hidden fruit found by
 
 | result | [basket] | [direct] | status | ledger |
 |---|---|---|---|---|
-| rules (V4 / V3), fruit/h | lam0.5 141.3, **nearest-first 140.8** (129.2–151.6), random 139.5; quickest −11.2 (−23.3 to −0.9), lam1.0 −7.3 (−17.1 to −0.3), keystone −6.4 (−13.0 to −0.0) vs nearest; nearest picks 108 of 182 reachable (59%) | V3: see the V3 row below | **OLD (6-R88 camera; to be REPLACED → §6g).** QUOTE (validation) | R97, R99 |
+| rules (V4 / V3), fruit/h | lam0.5 141.3, **nearest-first 140.8** (129.2–151.6), random 139.5; quickest −11.2 (−23.3 to −0.9), lam1.0 −7.3 (−17.1 to −0.3), keystone −6.4 (−13.0 to −0.0) vs nearest; nearest picks 108 of 182 reachable (59%) | V3: see the V3 row below | **REPLACED → §6g (basket, R134); fruit to fruit to be replaced.** OLD (6-R88 camera) | R97, R99 |
 | switching by first-look difficulty (pre-set rule) | not worth building: observable features' cross-validated gains −1.6 to +2.3, all intervals contain 0 | not worth building (N7): −2.5 to −2.9, all intervals contain 0; hidden-share bound −3.1 | **OLD (6-R88 camera; to be REPLACED → §6g).** QUOTE (method) | R97, R100 |
 | V3: fruit-to-fruit rules under the camera | — | best quickest **160.2** (143.0–175.3); nearest 151.3; no rule beats nearest measurably (quickest +8.9, −3.6 to +22.2); random −8.5 (n.s.); 60% of reachable picked | **OLD (6-R88 camera; to be REPLACED → §6g).** QUOTE (validation) | R99 |
 | **fruit to fruit − basket under the camera (the thesis comparison, [camera])** | best vs best (quickest 160.2 vs lam0.5 141.3): **+18.9 (+3.5 to +33.9), +13%**; nearest vs nearest +10.5 (−3.0 to +22.3) | (same) | **OLD (6-R88 camera; to be REPLACED → §6g).** QUOTE (validation): probably smaller than under full knowledge (+33.2; change −14.3, −31.8 to +3.1 best vs best; significant for nearest −25.1, lam0.5, keystone) | R99 |
@@ -355,7 +355,13 @@ The robot knows only what the fixed global camera detects (hidden fruit found by
 
 ## 6g. [camera] env-v6, revision 6-R124: NEW (fixed) environment
 
-Camera block `chain_cam1_r124`, running since 2026-12-01 12:16: V4 (basket rules) → V3 (fruit-to-fruit rules) → nearest-first replicates → shortest / random pose rules → N9p [oracle], on **60 validation trees (9000–9059)**, with N11 hidden wood, N12 backed fruit (estimated thresholds, PROVISIONAL until a real-fruit test), the unified contact rule and the reverse-out after a firm contact. Pose selectors trained in 6-R88 under full knowledge. **No results yet.** Rows land here as each run is logged; they replace §6e.
+Camera block `chain_cam1_r124`, running since 2026-12-01 12:16: V4 (basket rules) → V3 (fruit-to-fruit rules) → nearest-first replicates → shortest / random pose rules → N9p [oracle], on **60 validation trees (9000–9059)**, with N11 hidden wood, N12 backed fruit (estimated thresholds, PROVISIONAL until a real-fruit test), the unified contact rule and the reverse-out after a firm contact. Pose selectors trained in 6-R88 under full knowledge. Rows land here as each run is logged; they replace §6e. Contact thresholds PROVISIONAL (no real-fruit test yet).
+
+| result | [basket] | [direct] | status | ledger |
+|---|---|---|---|---|
+| rules (V4 / V3), fruit/h, 60 trees | **nearest-first 139.8**; best lam1.0 144.2, +4.4 (−1.7 to +10.3); random +0.1 (−6.9 to +6.6); quickest −4.6 (−10.7 to +1.2): **no rule differs from nearest** | (V3 running) | QUOTE (validation), "(6-R124)" | R134 |
+| the camera's cost in 6-R124 ([camera] − [full knowledge], same rule, trees 9000–9029) | nearest −25.4 (−39.1 to −12.1), −15%; every rule −12% to −19%; ≈ 1 pick fewer per tree | (after V3) | QUOTE (validation), as a paired contrast | R134 |
+| contacts (nearest, 60 trees) | 16 firm fruit contacts, 79 wood contacts, 0.65 brushes per pick; 70 reverse-out stops (47 hidden wood), all reversed, 3.4 s each | (after V3) | QUOTE (descriptive), PROVISIONAL thresholds | R134 |
 
 ## 7. In progress / not yet measured
 

@@ -164,6 +164,7 @@ Pose-level runs (`run_fulltree_diagnostic.py`) always use the **nearest-first** 
 |---|---|---|---|---|---|---|---|---|
 | `fk_b_s0`, `fk_b_s1`, `fk_d_s0`, `fk_d_s1` (`env6-R124/supervise/chain_fk_r124.sh`) | the 6-R124 full-knowledge re-run (R121's rule) | R125, R127, R128, R129 | full | basket / direct | all rules + the V7 / V7w learned models (6-R88 policies EVALUATED via --policies-from 6-R88) | `lowlevel_v4` / `lowlevel_v4d_ft` (6-R88) | direct: on | re-measures every full-knowledge headline in 6-R124 |
 | `confirm_end_b_s0` (`chain_confirm_r124.sh`) | confirmation run (user 2026-11-30) | R131 | full | basket | nearest, save-best, END (hier_v9if seed 0) | `lowlevel_v4` (6-R88) | — | the retrain question for the end model |
+| `cam_rules_b` (`chain_cam1_r124.sh`) | V4: basket rules under the camera, 60 trees 9000–9059 | R134 | camera | basket | the seven rules | `lowlevel_v4` (6-R88, via --policies-from) | — | the camera rules (and the camera's cost vs full knowledge) |
 
 **6-R61 (previous revision; still the evidence where not re-measured).** No carry-down, no drop rule, no catch net.
 
@@ -202,6 +203,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | measured | environment | use for the thesis | notes |
 |---|---|---|---|---|
+| R134 | 2026-12-01 | env-v6 (6-R124), **[basket] [camera] V4: the order rules under the camera, 60 trees** (`cam_rules_b`, chain_cam1_r124) | VALID (validation; contact thresholds PROVISIONAL) | nearest 139.8; no rule differs from nearest (lam1.0 +4.4, −1.7 to +10.3; random +0.1); the camera costs nearest −25.4 (−39.1 to −12.1), −15%, vs [full knowledge] 6-R124 on trees 9000–9029; `env6-R124/analysis/cam_r124_basket.txt` |
 | R133 | 2026-12-01 | env-v6 (6-R124), **[basket] + [direct] [full knowledge] each rule − nearest-first in 6-R124, with intervals** (offline, the chain_fk_r124 rule records) | VALID (validation); **a 6-R88 conclusion changes**: random − nearest in fruit to fruit no longer significant | basket: every rule within −3.8 to +2.2, all n.s.; fruit to fruit: tsp +2.8 (−6.6 to +12.5) … random −5.4 (−13.3 to +3.7), all n.s. (6-R88 random −16.1, −29.3 to −4.0); `env6-R124/analysis/rules_r124_summary.txt` |
 | R132 | 2026-12-01 | **Decision: retrain the full-knowledge sequencer in 6-R124 after the camera programme** (user; confirmed, names hier_v10if / hier_v10ifd, 6-R88 selectors frozen; re-ordered after the camera programme; focus learned vs heuristics) | DECISION (patch in review; runs after the camera programme) | the 6-R88 recipe and selectors, new names; selection R111, validation V7w; ≈ 5.5 days |
 | R131 | 2026-12-01 | env-v6 (6-R124), **[basket] [full knowledge] confirmation run of the seed-0 end model** (fresh, nearest + save-best + end) | VALID; **pre-set reading: REOPENS the retrain question → user decision** | end model lead −1.1 (6-R88) → −8.8 (two 6-R124 runs, −12.9 to −4.7); shift −7.7 (−14.0 to −1.3); runs agree (+1.7); save-best shift −4.6 (includes 0) |
@@ -371,6 +373,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | Result | Status |
 |---|---|---|
+| R134 | **[basket] [camera] V4 in 6-R124 (60 trees 9000–9059): nearest-first 139.8 fruit/h; no order rule differs measurably from nearest (best lam1.0 144.2, +4.4, −1.7 to +10.3; random +0.1). The camera costs 12–19% against [full knowledge] in 6-R124 (nearest −25.4, −39.1 to −12.1, trees 9000–9029), about one pick fewer per tree.** Most reverse-out stops are hidden wood (47 of 70 for nearest); every reverse succeeded. Start-state failures 2–11 per rule, clustered on a few trees, with 0 oscillation onsets: flagged. | VALID (validation; contact thresholds PROVISIONAL) |
 | R133 | **[basket] + [direct] [full knowledge] In 6-R124 no order rule differs measurably from nearest-first in either cycle, random included: fruit to fruit random − nearest −5.4 (−13.3 to +3.7), where 6-R88 had −16.1 (−29.3 to −4.0).** The 6-R88 "order matters under fruit to fruit" result does not survive the fix; the glitch had hit random hardest (44 → 0 start-state failures). | VALID (validation) |
 | R132 | **Decision: the full-knowledge sequencers are retrained in 6-R124 (after the whole camera programme) with the 6-R88 recipe and the 6-R88 selectors frozen, as `hier_v10if` / `hier_v10ifd`; the 6-R88-trained models stay as the earlier record. Write-up focus: learned vs heuristics.** ≈ 5.5 days. | DECISION (confirmed; waits for the camera programme) |
 | R131 | **[basket] [full knowledge] The confirmation run reproduces the basket seed-0 end model's drop in 6-R124: lead over nearest −1.1 → −8.8 (two runs, −12.9 to −4.7), shift −7.7 (−14.0 to −1.3).** By the pre-set reading the retrain question reopens; the headline winners and the other end models are not affected beyond noise. | VALID |
@@ -545,6 +548,50 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 # PART A0. NEW (FIXED) ENVIRONMENT: env-v6, revision 6-R124 (from 2026-11-29)
 
 **Every entry in this part is measured in the new, fixed environment** 6-R124 = 6-R88 + the settle safety net in both conditions + the camera reverse-out after a firm contact + the onset recorder (R124). Results folder `~/agri_ws/experiment_results/env6-R124/`. Full-knowledge models are 6-R88-trained and evaluated here (`--policies-from 6-R88`) until the retrain (R132). Newest first.
+
+## R134. [basket] [camera] V4 in 6-R124: under the camera no order rule differs measurably from nearest-first; the camera costs ≈ 15% against full knowledge (2026-12-01)
+
+**Setting.**
+- Run `cam_rules_b` (V4 = the basket order rules under the camera), first run of `env6-R124/supervise/chain_cam1_r124.sh`, 2026-12-01 12:16 → 22:01, one attempt, no restart.
+- **Revision 6-R124** (R124), results folder `experiment_results/env6-R124/eval_v6_perception_touch/`. **[camera]** = partial knowledge: the robot knows only what the fixed global camera detects (rig.yaml mount); hidden fruit and hidden wood (N11) are found by contact; backed fruit (N12); the unified contact rule; reverse-out after a firm contact (R124). **Contact thresholds PROVISIONAL** (estimates; the real-fruit test Q21d has not run).
+- **[basket]** cycle. Order: the seven rules (nearest, quickest, easiest, lam0.5, lam1.0, keystone, random), until done. Pose choice: the 6-R88 full-knowledge selector `lowlevel_v4`, EVALUATED here (`--policies-from 6-R88`). No learned sequencer.
+- Trees: **60 validation trees 9000–9059** (the camera set, user 2026-11-19). Fruit/h = Σ picks · 3600 / Σ (tree time + 30 s); 95% paired percentile bootstrap over trees, 20,000 resamples.
+- Command: `run_hier_eval_only.py --perception --trees 60 --policies-from 6-R88`. Script `env6-R124/analysis/cam_r124.py basket` → `cam_r124_basket.txt`.
+
+**Status: VALID** (validation). Contact counts and their costs are PROVISIONAL with the thresholds.
+
+| rule | fruit/h | picks / tree | rule − nearest (95%) |
+|---|---|---|---|
+| nearest | **139.8** | 3.90 | — |
+| quickest | 135.2 | 3.77 | −4.6 (−10.7 to +1.2) |
+| easiest | 141.0 | 3.87 | +1.2 (−6.0 to +8.3) |
+| lam0.5 | 138.6 | 3.70 | −1.1 (−7.9 to +5.6) |
+| lam1.0 | **144.2** (best) | 3.78 | +4.4 (−1.7 to +10.3) |
+| keystone | 139.7 | 3.75 | −0.1 (−7.1 to +6.8) |
+| random | 139.9 | 3.77 | +0.1 (−6.9 to +6.6) |
+
+**The camera's cost in 6-R124** ([camera] − [full knowledge], same rule, same selector, the 30 shared trees 9000–9029; full-knowledge records from `fk_b_s0`, R125; a contrast between knowledge levels, never pooled):
+- nearest 142.0 vs 167.4: **−25.4 (−39.1 to −12.1), −15%**; 4.10 vs 5.10 picks per tree.
+- Every rule: −20.2 to −32.0, −12% to −19%, every interval below 0.
+
+**Contacts (sums over 60 trees, nearest; the other rules are similar, in the analysis file):**
+- 234 picks; 16 firm fruit contacts (failed attempts); 79 wood contacts; 153 brushes (0.65 per pick, PROVISIONAL); 83 fruit brushed, 21 of them picked later.
+- 70 reverse-out stops: 47 hidden wood, 22 hidden fruit, 1 grasp envelope. **All 70 reversed successfully**; each stop cost 3.4 s on average (to the stop and back).
+- 70% of the reachable fruit were detected at some point.
+- Per rule: firm contacts 16–27, brushes 0.56–0.83 per pick (lowest lam1.0, highest keystone).
+
+**Health.**
+- The settle safety net waited 205–217 times per rule (≈ 10 s in all per rule), with 0 failures and 0 re-holds.
+- **Start-state failures: 2–11 per rule (46 in all over 420 rule-trees),** clustered on a few trees (tree 9054: 4–5 in both nearest and easiest; 9032: 4 in easiest).
+  - The onset recorder logged 0 oscillation onsets in this run (22–33 per rule in the full-knowledge runs, R125), so they are probably not the R122 glitch. Whether the recorder fires under the camera was not checked.
+  - Not investigated. Flagged for review. Cost: small (≤ 11 of ≈ 830 MoveIt executions per rule).
+- Failed retreats 5–12 per rule; failed plans 41–63 per rule; dropped fruit 4–10 per rule.
+
+**Reading.**
+- Under the camera, the order rule makes no measurable difference in the basket cycle. The best rule, lam1.0, is +4.4 and not significant, inside the R114 noise floor (±6.2, full knowledge, basket). The camera replicate later in this chain gives the camera's own floor.
+- Not compared with the 6-R88 camera record (R97: quickest, lam1.0 and keystone significantly below nearest). That camera environment had both glitches (R120, R121) and no hidden wood or backed fruit. §6e's V4 row is replaced by this one.
+- The camera costs about one pick per tree, ≈ 15%, against full knowledge.
+- Next: V3 (`cam_rules_d`, fruit to fruit); then the fruit-to-fruit − basket comparison under the camera.
 
 
 ## R133. [basket] + [direct] [full knowledge] In 6-R124 no order rule, random included, differs measurably from nearest-first in either cycle; the 6-R88 fruit-to-fruit "random is worse" result does not survive the fix (2026-12-01)
