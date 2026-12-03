@@ -617,6 +617,14 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 - The best-vs-best change from full knowledge mixes rules picked on 60 camera trees with rules picked on 30 full-knowledge trees. Nearest vs nearest (−6.2, −19.6 to +7.2) is the cleaner contrast.
 - **Proposed for the write-up (agri-ws-e1, agreed by agri-ws-17; to confirm with the user at the review):** the PRIMARY cycle comparison under the camera is nearest vs nearest; best vs best is secondary, with the split-half figure. The same for the change from full knowledge. Note: the full-knowledge headline (R92 / R98, 6-R88) and THESIS_RESULTS have reported best vs best so far, so the choice applies to both knowledge levels.
 
+**Addendum 2 (2026-12-03): two of the 30 shared trees are different trees in the camera environment.** Found by agri-ws-17 while designing the gate-1 generator rule.
+- Per seed, the fruit count is identical across every rule and seed within each environment. But for seeds **9014** (camera 15 fruit, full knowledge 17) and **9022** (15 vs 14), the camera environment builds a different layout from the same seed. A likely cause, not verified: the camera body is a MoveIt obstacle only in the camera environment (`CAMERA_IN_SCENE`), so the layout checks can reject a different attempt.
+- So the paired [camera] − [full knowledge] contrasts on trees 9000–9029 (R134, R135, and 6-R88's R99) compare different trees on these 2 seeds. **Effect: small.** Without 9014 and 9022:
+  - camera cost, basket nearest: −23.0 (−37.0 to −9.5), was −25.4;
+  - camera cost, fruit to fruit nearest: −31.4 (−46.7 to −16.1), was −31.7;
+  - change of the cycle lead (nearest): −8.3 (−21.9 to +5.0), was −6.2. All conclusions unchanged.
+- The camera-only comparisons (V3 vs V4 on 60 trees, rule vs rule) are unaffected: the same environment builds the same tree.
+
 ## R134. [basket] [camera] V4 in 6-R124: under the camera no order rule differs measurably from nearest-first; the camera costs ≈ 15% against full knowledge (2026-12-01)
 
 **Setting.**

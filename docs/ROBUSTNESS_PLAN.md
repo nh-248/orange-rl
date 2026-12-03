@@ -113,6 +113,10 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
   - Only that fruit's collision is disabled, and only for that step; the time is charged. Then normal planning resumes with the fruit mapped.
   - Wood is never ignored. Same rule in both cycles.
 - **Bundled in ONE revision bump** with the R134 generator rule (reject a layout with a fruit in collision with the robot at park).
+  - **FINDING 2026-12-03 (agri-ws-17), the bundle needs revisiting at the review:** the generator ALREADY rejects layouts whose fruit collide with the arm at home or at park (= deposit), using the TRUE fruit positions, and in the camera environment too (the generator runs before the camera state is built). Tree 9054 passed that check.
+    - Its overlap exists only in the camera's MAP: detected fruit are mapped with +0.5 cm (`FRUIT_MARGIN`) and a detection error of 0.4–1.2 cm per axis (touch: 1.5 cm). So the agreed generator rule, read literally, would change nothing.
+    - **Proposal (agri-ws-17, for agri-ws-e1 and then the user):** generalise the step-away instead. Trigger it whenever the arm's current state is in collision with any MAPPED FRUIT (detected or touched), never wood, in both cycles. That covers 9054 (start of tree) and 9006 (after a touch) with one realistic rule. It changes no tree, so the full-knowledge trees and the camera/full-knowledge pairing stay as they are, and no generator rule is needed.
+    - Alternative: a generator margin (truth + fixed M) in both conditions. That would change full-knowledge trees, so it needs a screen and possibly a full-knowledge revision.
 - **Patch:** drafted by agri-ws-e1 as a patch file with an offline check and a pre-set smoke rule, reviewed by agri-ws-17, applied at gate 1 once chain_cam1_r124 has ended (no orange_rl edits while it runs).
 - **Runs in the new revision (proposed run list):**
   - REQUIRED, the comparison base that N5 reuses: the camera nearest-first replicate + the full-knowledge selector rows, shortest and random, both cycles = 6 nearest-only runs, ≈ 9 h; + smokes ≈ 1.5 h.
