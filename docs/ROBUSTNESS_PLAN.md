@@ -117,6 +117,20 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
     - Its overlap exists only in the camera's MAP: detected fruit are mapped with +0.5 cm (`FRUIT_MARGIN`) and a detection error of 0.4–1.2 cm per axis (touch: 1.5 cm). So the agreed generator rule, read literally, would change nothing.
     - **Proposal (agri-ws-17, for agri-ws-e1 and then the user):** generalise the step-away instead. Trigger it whenever the arm's current state is in collision with any MAPPED FRUIT (detected or touched), never wood, in both cycles. That covers 9054 (start of tree) and 9006 (after a touch) with one realistic rule. It changes no tree, so the full-knowledge trees and the camera/full-knowledge pairing stay as they are, and no generator rule is needed.
     - Alternative: a generator margin (truth + fixed M) in both conditions. That would change full-knowledge trees, so it needs a screen and possibly a full-knowledge revision.
+  - **AGREED by agri-ws-e1 (2026-12-03), to put to the user at the review:** no generator change. The bump is camera-only. `FULL_KNOWLEDGE_SAME_AS` lists 6-R124.
+  - **The generalised step-away (agri-ws-e1's patch; its check passes 20/20 on a scratch copy; full camera checks running):**
+    - `STEP_AWAY` runs after every change of the fruit map: a touch, the post-option look, the final look, and the first look. It fires if MoveIt finds the current state in collision with ANY mapped fruit; only those fruit are exempt. Wood and non-fruit objects → `step_away_other`, nothing moves.
+    - Distances 2 / 4 / 6 cm (PROVISIONAL), planned first. Every waypoint may touch only those fruit; the end must be fully valid.
+    - **Joint guard** `STEP_AWAY_MAX_JOINT` = 0.35 rad (PROVISIONAL): the HOME pose is singular, so a few cm of tool0 can swing the elbow a lot. At home, 6 of 12 gripper-side positions are rejected. Tree 9006's step needs 0.17 rad.
+    - Time charged: a touch → the attempt (or the carry); a look → that transition (as the final look); the first look → the first decision.
+    - Counters: `step_away_touch_ok/_failed`, `step_away_detected_ok/_failed`, `step_away_other`; per-call `step_away_log`.
+  - **Caveat: tree 9054 will probably stay stuck.** Its contact is a detected fruit vs the UPPER ARM at the singular HOME pose, where a tool0 step either fails the guard or barely moves the upper arm. Expect `step_away_detected_failed` and the same dead tree for every arm, as now. The fix covers gripper / wrist overlaps after looks and touches (the 9006 type). No further mechanism within this gate (no fix spiral). Fixing 9054-type trees would be a separate user decision.
+  - **Smoke rule (pre-set, agri-ws-e1):** PASS if
+    - no tracebacks;
+    - step_away_*_failed ≤ step_away_*_ok overall;
+    - no tree outside 9054 with ≥ 2 failed park moves (escape / final look / end stow) whose MoveIt start-in-collision contacts involve a mapped fruit.
+    Otherwise HOLD for the user; no further fixes within the gate.
+  - **Pairing note (R135 addendum 2):** [camera] − [full knowledge] contrasts are paired by SEED, not by an identical tree (seeds 9014 / 9022 differ; likely `CAMERA_IN_SCENE`). The test trees may differ the same way. A one-time per-seed n_spawn / layout-hash comparison on the test seeds before the final claims would settle it (queued).
 - **Patch:** drafted by agri-ws-e1 as a patch file with an offline check and a pre-set smoke rule, reviewed by agri-ws-17, applied at gate 1 once chain_cam1_r124 has ended (no orange_rl edits while it runs).
 - **Runs in the new revision (proposed run list):**
   - REQUIRED, the comparison base that N5 reuses: the camera nearest-first replicate + the full-knowledge selector rows, shortest and random, both cycles = 6 nearest-only runs, ≈ 9 h; + smokes ≈ 1.5 h.
