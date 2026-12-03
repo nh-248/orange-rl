@@ -104,6 +104,24 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
 
 **DECLINED 2026-12-02 (user, agri-ws-17's session): evaluating the 6-R88-trained full-knowledge sequencers under the camera** (proposed by agri-ws-17 as a shortcut, ≈ 6 h). User: "i'd rather go the cleaner route than unreliable results", because those sequencers are 6-R88-trained and not yet retrained in 6-R124. The learned sequencer under the camera comes only from the clean route: the camera sequencer (#19) trained in 6-R124, and the 6-R124 retrain (R132).
 
+**STUCK-ARM FIX AT GATE 1, DECIDED 2026-12-03 by the user in agri-ws-e1's session; TO BE CONFIRMED in agri-ws-17's session before anything is applied. It replaces the "defer" recommendation below.**
+- **Mechanism** (agri-ws-e1's trace, cam_rules_d, random, tree 9006):
+  - A hidden fruit (11) was brushed (1.5 cm), then pushed firmly (4 cm). The arm reversed to the attempt's START, and only then was fruit 11 mapped by touch.
+  - That start pose, inside the canopy, was itself touching fruit 11, so every later plan started in collision (82 contacts with the gripper).
+  - "Reverse out, then map" (R120 / R124) assumes the attempt's start is clear of the touched fruit. That is true for the basket (start = park), not for fruit to fruit.
+- **Fix (the user's choice, agri-ws-e1's design):** when the arm is in collision with a fruit it has just mapped by touch, it first makes a short straight Cartesian step of a few cm directly away from that fruit's centre.
+  - Only that fruit's collision is disabled, and only for that step; the time is charged. Then normal planning resumes with the fruit mapped.
+  - Wood is never ignored. Same rule in both cycles.
+- **Bundled in ONE revision bump** with the R134 generator rule (reject a layout with a fruit in collision with the robot at park).
+- **Patch:** drafted by agri-ws-e1 as a patch file with an offline check and a pre-set smoke rule, reviewed by agri-ws-17, applied at gate 1 once chain_cam1_r124 has ended (no orange_rl edits while it runs).
+- **Runs in the new revision (proposed run list):**
+  - REQUIRED, the comparison base that N5 reuses: the camera nearest-first replicate + the full-knowledge selector rows, shortest and random, both cycles = 6 nearest-only runs, ≈ 9 h; + smokes ≈ 1.5 h.
+  - OPTIONAL (agri-ws-e1 recommends): N9p oracle, both cycles (≈ 7–11 h), so the ceiling and N5 share a revision.
+  - NOT re-run: V3 / V4 (cam_rules_b/d) stay as the 6-R124 validation (R134, R135); the final numbers come from the test trees.
+  - Full knowledge: the step-away is camera-only. `FULL_KNOWLEDGE_SAME_AS` may list 6-R124 only if an offline screen shows the generator rule changes none of trees 9000–9029 (9054 is outside them). To check.
+  - chain_retrain_r124.sh's revision guard pins "6-R124" and must be updated at the bump.
+- **Consequence for the current chain:** its remaining 6-R124 pose runs (shortest, random, oracle) become a preview. The N5 comparison uses the new revision's runs.
+
 **ISSUES FOR REVIEW (2026-12-03, for the gate-1 review with the user):**
 - (R135, DECISION FOR THE USER, not blocking) **Stuck arm under the camera in fruit to fruit.** A fruit can enter the planner's map overlapping the arm while the arm waits inside the canopy. MoveIt then rejects every plan, including the escape to park, and the arm stays stuck for the rest of the tree.
   - Seen once in 420 rule-trees outside tree 9054 (random on tree 9006: 1 pick vs nearest's 5), never in the basket. It decided the only "significant" order effect in V3 (random −11.5 → −10.5, n.s., without that tree).
