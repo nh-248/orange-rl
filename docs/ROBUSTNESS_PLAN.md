@@ -104,7 +104,7 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
 
 **DECLINED 2026-12-02 (user, agri-ws-17's session): evaluating the 6-R88-trained full-knowledge sequencers under the camera** (proposed by agri-ws-17 as a shortcut, ≈ 6 h). User: "i'd rather go the cleaner route than unreliable results", because those sequencers are 6-R88-trained and not yet retrained in 6-R124. The learned sequencer under the camera comes only from the clean route: the camera sequencer (#19) trained in 6-R124, and the 6-R124 retrain (R132).
 
-**STUCK-ARM FIX AT GATE 1, DECIDED 2026-12-03 by the user in agri-ws-e1's session; TO BE CONFIRMED in agri-ws-17's session before anything is applied. It replaces the "defer" recommendation below.**
+**STUCK-ARM FIX AT GATE 1, DECIDED 2026-12-03 by the user in agri-ws-e1's session; CONFIRMED in agri-ws-17's session the same day (user: "Yes, confirm", including re-running the oracle). It replaces the "defer" recommendation below.**
 - **Mechanism** (agri-ws-e1's trace, cam_rules_d, random, tree 9006):
   - A hidden fruit (11) was brushed (1.5 cm), then pushed firmly (4 cm). The arm reversed to the attempt's START, and only then was fruit 11 mapped by touch.
   - That start pose, inside the canopy, was itself touching fruit 11, so every later plan started in collision (82 contacts with the gripper).
