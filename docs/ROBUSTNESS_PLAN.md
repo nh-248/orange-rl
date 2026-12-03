@@ -130,6 +130,9 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
     - step_away_*_failed ≤ step_away_*_ok overall;
     - no tree outside 9054 with ≥ 2 failed park moves (escape / final look / end stow) whose MoveIt start-in-collision contacts involve a mapped fruit.
     Otherwise HOLD for the user; no further fixes within the gate.
+  - **Excluding 9054-type trees (user's question 2026-12-03; proposal by agri-ws-17, for the review):** valid only as a PRE-SET mechanical rule, never as a choice after seeing results.
+    - Proposed rule: a tree is INVALID if the robot's state is in collision with its own map before its first move (no decision possible). It is excluded for EVERY arm and in BOTH knowledge levels, so the pairing is kept. The count of excluded trees is reported, with the all-trees numbers as a sensitivity row.
+    - Fix it now, before any test-tree run. Validation results already reported (R134–R136) keep 9054 in, with the without-9054 sensitivity.
   - **Pairing note (R135 addendum 2):** [camera] − [full knowledge] contrasts are paired by SEED, not by an identical tree (seeds 9014 / 9022 differ; likely `CAMERA_IN_SCENE`). The test trees may differ the same way. A one-time per-seed n_spawn / layout-hash comparison on the test seeds before the final claims would settle it (queued).
 - **Patch:** drafted by agri-ws-e1 as a patch file with an offline check and a pre-set smoke rule, reviewed by agri-ws-17, applied at gate 1 once chain_cam1_r124 has ended (no orange_rl edits while it runs).
 - **Runs in the new revision (proposed run list):**
