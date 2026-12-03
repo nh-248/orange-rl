@@ -109,6 +109,7 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
   - Seen once in 420 rule-trees outside tree 9054 (random on tree 9006: 1 pick vs nearest's 5), never in the basket. It decided the only "significant" order effect in V3 (random −11.5 → −10.5, n.s., without that tree).
   - A real fruit touching the arm would not block motion. Option: let the escape / park move ignore a mapped FRUIT the arm is already in contact with (not wood). That is an environment change (revision bump), so every camera run would be re-run.
   - Recommendation (agri-ws-17): defer. It is rare, and the comparisons that matter are robust to it. Fix it at the next planned bump together with the tree-generator fix (R134), before the test trees.
+- (R135 addendum, DECISION FOR THE USER) The primary cycle comparison in the write-up: nearest vs nearest (fixed in advance; camera +18.7, +8.8 to +28.7), with best vs best secondary (+19.1; split-half +18.1). Recommended by agri-ws-e1 and agri-ws-17, for both knowledge levels. agri-ws-e1 also agrees with deferring the stuck-arm fix.
 - (R135) The automatic hold worked as designed (random 30 > 20) and was reviewed in the morning. The chain was handed off by hand and the auto-continue restarted for the remaining runs.
 
 **ISSUES FOR REVIEW (2026-12-01):**

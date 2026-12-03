@@ -609,6 +609,14 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 - Under the camera, the order rule makes no measurable difference in fruit to fruit (deterministic rules −7.9 to +4.7, all n.s.), as in the basket (R134) and under full knowledge (R133).
 - The camera costs ≈ 16–25% of fruit to fruit's full-knowledge rate (basket 12–19%), and probably narrows the cycle lead (n.s.).
 
+**Addendum (2026-12-03): how much choosing the best rule on the same trees inflates the cycle comparison.** Offline check by agri-ws-e1, `env6-R124/analysis/cam_cycle_selection_check.py` (sha256 298da0d8191c…) → `.txt`; checked by agri-ws-17.
+- Re-picking each cycle's best rule inside every bootstrap resample: +11.5 to +28.2 (vs +9.2 to +28.9 with the rules fixed).
+- Split-half (pick the best rules on 30 trees, measure on the other 30, 2,000 splits): mean **+18.1** (+5.0 to +30.1 over splits) vs +19.1. So the winner's-curse bias is ≈ 1 fruit/h.
+- The winners are unstable: basket lam1.0 in 72% of resamples; fruit to fruit lam0.5 56%, tsp 28%, nearest 12%. Fruit to fruit also has one more candidate (tsp).
+- **Nearest vs nearest, which can be fixed in advance: +18.7 (+8.8 to +28.7), +13%.** The same conclusion.
+- The best-vs-best change from full knowledge mixes rules picked on 60 camera trees with rules picked on 30 full-knowledge trees. Nearest vs nearest (−6.2, −19.6 to +7.2) is the cleaner contrast.
+- **Proposed for the write-up (agri-ws-e1, agreed by agri-ws-17; to confirm with the user at the review):** the PRIMARY cycle comparison under the camera is nearest vs nearest; best vs best is secondary, with the split-half figure. The same for the change from full knowledge. Note: the full-knowledge headline (R92 / R98, 6-R88) and THESIS_RESULTS have reported best vs best so far, so the choice applies to both knowledge levels.
+
 ## R134. [basket] [camera] V4 in 6-R124: under the camera no order rule differs measurably from nearest-first; the camera costs ≈ 15% against full knowledge (2026-12-01)
 
 **Setting.**
