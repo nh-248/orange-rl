@@ -104,6 +104,13 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
 
 **DECLINED 2026-12-02 (user, agri-ws-17's session): evaluating the 6-R88-trained full-knowledge sequencers under the camera** (proposed by agri-ws-17 as a shortcut, ≈ 6 h). User: "i'd rather go the cleaner route than unreliable results", because those sequencers are 6-R88-trained and not yet retrained in 6-R124. The learned sequencer under the camera comes only from the clean route: the camera sequencer (#19) trained in 6-R124, and the 6-R124 retrain (R132).
 
+**ISSUES FOR REVIEW (2026-12-03, for the gate-1 review with the user):**
+- (R135, DECISION FOR THE USER, not blocking) **Stuck arm under the camera in fruit to fruit.** A fruit can enter the planner's map overlapping the arm while the arm waits inside the canopy. MoveIt then rejects every plan, including the escape to park, and the arm stays stuck for the rest of the tree.
+  - Seen once in 420 rule-trees outside tree 9054 (random on tree 9006: 1 pick vs nearest's 5), never in the basket. It decided the only "significant" order effect in V3 (random −11.5 → −10.5, n.s., without that tree).
+  - A real fruit touching the arm would not block motion. Option: let the escape / park move ignore a mapped FRUIT the arm is already in contact with (not wood). That is an environment change (revision bump), so every camera run would be re-run.
+  - Recommendation (agri-ws-17): defer. It is rare, and the comparisons that matter are robust to it. Fix it at the next planned bump together with the tree-generator fix (R134), before the test trees.
+- (R135) The automatic hold worked as designed (random 30 > 20) and was reviewed in the morning. The chain was handed off by hand and the auto-continue restarted for the remaining runs.
+
 **ISSUES FOR REVIEW (2026-12-01):**
 - (R134, EXPLAINED 2026-12-02 by agri-ws-e1's offline trace; see the R134 addendum) The camera start-state failures are a layout gap, not the glitch: on tree 9054 a fruit overlaps the upper arm at park, so every rule picks 0 there. Effect ≤ 0.1 on every lead. Kept in, with a sensitivity row; nothing changes mid-block.
   - **QUEUED (proposed by agri-ws-e1; the user to confirm when the next revision bump comes up):** at the next planned revision bump, and before the test trees, the layout generator also rejects any tree with a fruit in collision with the robot at park. Until then, a cheap offline screen of the test-tree seeds (9100–9189) can show how often it happens.
