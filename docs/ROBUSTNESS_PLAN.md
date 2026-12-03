@@ -130,6 +130,15 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
     - step_away_*_failed ≤ step_away_*_ok overall;
     - no tree outside 9054 with ≥ 2 failed park moves (escape / final look / end stow) whose MoveIt start-in-collision contacts involve a mapped fruit.
     Otherwise HOLD for the user; no further fixes within the gate.
+  - **GATE-1 START, DECIDED 2026-12-03 (user, agri-ws-17's session: "Start automatically (Recommended)"):** the new revision is applied AUTOMATICALLY when chain_cam1_r124 ends (≈ Fri 05:00–09:00), before the Friday review, by `env6-R124/supervise/chain_gate1_r137.sh`:
+    1. wait for "chain_cam1 done"; cam_oracle_d must pass its health limits;
+    2. apply step_away_gate1.patch (agri-ws-e1, sha256 17f2ac3b14a59ef2…, reviewed and approved by agri-ws-17; wood touches now counted as step_away_other) + r137_bump.patch (agri-ws-17, sha256 1647890769f50e8a…): **ENV_REVISION 6-R137**, `FULL_KNOWLEDGE_SAME_AS = ("6-R124",)` (check_step_away_bump: full-knowledge modules byte-identical to 6-R124), version pins in 7 checks;
+    3. one build; the full suite with default threads (a failed check is retried, then compared against HEAD without the patches; failing there too = pre-existing, not blocking); any other failure → both reversed, STOP; one commit;
+    4. link the 6-R88 selectors into `env6-R137/`; smokes (exit 0, no Traceback);
+    5. g1_sel_b/d (the full-knowledge selector), each followed by `analysis/step_away_rule.py` (pre-set: the step away tried on tree 9054, i.e. MoveIt's contacts read live; failed ≤ ok; fruit to fruit: no stuck tree outside 9054); then g1_short_b/d, g1_rand_b/d, g1_oracle_b/d; each must pass cam_check, else HOLD;
+    6. STOP: N5 waits for the user's OK at the review.
+    - Ledger entries are written the next morning, in order (the auto-continue rule). All 6-R137 outputs go to `experiment_results/env6-R137/` (a new ledger Part, new THESIS_RESULTS sections).
+    - Note: the R132 retrain patch touches env_revision.py, so it must be regenerated against 6-R137, and chain_retrain_r124.sh's revision guard (6-R124) updated, before the retrain.
   - **Excluding 9054-type trees (user's question 2026-12-03; proposal by agri-ws-17, for the review):** valid only as a PRE-SET mechanical rule, never as a choice after seeing results.
     - Proposed rule: a tree is INVALID if the robot's state is in collision with its own map before its first move (no decision possible). It is excluded for EVERY arm and in BOTH knowledge levels, so the pairing is kept. The count of excluded trees is reported, with the all-trees numbers as a sensitivity row.
     - Fix it now, before any test-tree run. Validation results already reported (R134–R136) keep 9054 in, with the without-9054 sensitivity.
