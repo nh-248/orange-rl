@@ -327,11 +327,11 @@ The robot knows only what the fixed global camera detects (hidden fruit found by
 
 | result | [basket] | [direct] | status | ledger |
 |---|---|---|---|---|
-| rules (V4 / V3), fruit/h | lam0.5 141.3, **nearest-first 140.8** (129.2–151.6), random 139.5; quickest −11.2 (−23.3 to −0.9), lam1.0 −7.3 (−17.1 to −0.3), keystone −6.4 (−13.0 to −0.0) vs nearest; nearest picks 108 of 182 reachable (59%) | V3: see the V3 row below | **REPLACED → §6g (basket, R134); fruit to fruit to be replaced.** OLD (6-R88 camera) | R97, R99 |
+| rules (V4 / V3), fruit/h | lam0.5 141.3, **nearest-first 140.8** (129.2–151.6), random 139.5; quickest −11.2 (−23.3 to −0.9), lam1.0 −7.3 (−17.1 to −0.3), keystone −6.4 (−13.0 to −0.0) vs nearest; nearest picks 108 of 182 reachable (59%) | V3: see the V3 row below | **REPLACED → §6g (R134, R135).** OLD (6-R88 camera) | R97, R99 |
 | switching by first-look difficulty (pre-set rule) | not worth building: observable features' cross-validated gains −1.6 to +2.3, all intervals contain 0 | not worth building (N7): −2.5 to −2.9, all intervals contain 0; hidden-share bound −3.1 | **OLD (6-R88 camera; to be REPLACED → §6g).** QUOTE (method) | R97, R100 |
-| V3: fruit-to-fruit rules under the camera | — | best quickest **160.2** (143.0–175.3); nearest 151.3; no rule beats nearest measurably (quickest +8.9, −3.6 to +22.2); random −8.5 (n.s.); 60% of reachable picked | **OLD (6-R88 camera; to be REPLACED → §6g).** QUOTE (validation) | R99 |
-| **fruit to fruit − basket under the camera (the thesis comparison, [camera])** | best vs best (quickest 160.2 vs lam0.5 141.3): **+18.9 (+3.5 to +33.9), +13%**; nearest vs nearest +10.5 (−3.0 to +22.3) | (same) | **OLD (6-R88 camera; to be REPLACED → §6g).** QUOTE (validation): probably smaller than under full knowledge (+33.2; change −14.3, −31.8 to +3.1 best vs best; significant for nearest −25.1, lam0.5, keystone) | R99 |
-| the camera's cost (paired with §6d, same trees) | best vs best −28.7 (−40.9 to −18.3), −17% | −43.0 (−63.2 to −24.2), −21%; + final look and escapes ≈ +1.6 s per pick (inference: the basket's deposit trips clear the view for free) | **OLD (6-R88 camera; to be REPLACED → §6g).** QUOTE (validation), as paired contrasts only | R99 |
+| V3: fruit-to-fruit rules under the camera | — | best quickest **160.2** (143.0–175.3); nearest 151.3; no rule beats nearest measurably (quickest +8.9, −3.6 to +22.2); random −8.5 (n.s.); 60% of reachable picked | **REPLACED → §6g (R135).** OLD (6-R88 camera). QUOTE (validation) | R99 |
+| **fruit to fruit − basket under the camera (the thesis comparison, [camera])** | best vs best (quickest 160.2 vs lam0.5 141.3): **+18.9 (+3.5 to +33.9), +13%**; nearest vs nearest +10.5 (−3.0 to +22.3) | (same) | **REPLACED → §6g (R135).** OLD (6-R88 camera). QUOTE (validation): probably smaller than under full knowledge (+33.2; change −14.3, −31.8 to +3.1 best vs best; significant for nearest −25.1, lam0.5, keystone) | R99 |
+| the camera's cost (paired with §6d, same trees) | best vs best −28.7 (−40.9 to −18.3), −17% | −43.0 (−63.2 to −24.2), −21%; + final look and escapes ≈ +1.6 s per pick (inference: the basket's deposit trips clear the view for free) | **REPLACED → §6g (R135).** OLD (6-R88 camera). QUOTE (validation), as paired contrasts only | R99 |
 
 ## 6f. [full knowledge] env-v6, revision 6-R124: NEW (fixed) environment, the numbers to quote
 
@@ -359,10 +359,12 @@ Camera block `chain_cam1_r124`, running since 2026-12-01 12:16: V4 (basket rules
 
 | result | [basket] | [direct] | status | ledger |
 |---|---|---|---|---|
-| rules (V4 / V3), fruit/h, 60 trees | **nearest-first 139.8**; best lam1.0 144.2, +4.4 (−1.7 to +10.3); random +0.1 (−6.9 to +6.6); quickest −4.6 (−10.7 to +1.2): **no rule differs from nearest** | (V3 running) | QUOTE (validation), "(6-R124)" | R134 |
-| the camera's cost in 6-R124 ([camera] − [full knowledge], same rule, trees 9000–9029) | nearest −25.4 (−39.1 to −12.1), −15%; every rule −12% to −19%; ≈ 1 pick fewer per tree | (after V3) | QUOTE (validation), as a paired contrast | R134 |
+| rules (V4 / V3), fruit/h, 60 trees | **nearest-first 139.8**; best lam1.0 144.2, +4.4 (−1.7 to +10.3); random +0.1 (−6.9 to +6.6); quickest −4.6 (−10.7 to +1.2): **no rule differs from nearest** | **nearest-first 158.5**; best lam0.5 163.3, +4.7 (−6.2 to +15.0); tsp +3.4; deterministic rules −7.9 to +4.7, all n.s.; random −11.5 (−21.8 to −0.7) but −10.5 (−20.9 to +0.2) without tree 9006 (stuck arm): **not claimed** | QUOTE (validation), "(6-R124)" | R134, R135 |
+| **fruit to fruit − basket under the camera (the thesis comparison, [camera])** | best vs best (lam0.5 163.3 vs lam1.0 144.2): **+19.1 (+9.2 to +28.9), +13%**; nearest vs nearest +18.7 (+8.8 to +28.7); every deterministic rule +7% to +18%, all significant | (same) | QUOTE (validation), "(6-R124)" | R135 |
+| change of the cycle lead, [camera] − [full knowledge] (6-R124, trees 9000–9029) | best vs best −13.4 (−31.4 to +3.2); nearest vs nearest −6.2 (−19.6 to +7.2): the camera probably narrows the lead, n.s. | (same) | QUOTE (validation), as a paired contrast | R135 |
+| the camera's cost in 6-R124 ([camera] − [full knowledge], same rule, trees 9000–9029) | nearest −25.4 (−39.1 to −12.1), −15%; every rule −12% to −19%; ≈ 1 pick fewer per tree | nearest −31.7 (−47.2 to −16.5), −16%; every rule −16% to −25% | QUOTE (validation), as a paired contrast | R134 |
 | sensitivity: without tree 9054 (a fruit overlaps the arm at park, every rule 0 picks; a layout gap) | every rule +0.8; leads move ≤ 0.1 (lam1.0 +4.5, −1.5 to +10.5) | — | QUOTE (method), as a limitation | R134 addendum |
-| contacts (nearest, 60 trees) | 16 firm fruit contacts, 79 wood contacts, 0.65 brushes per pick; 70 reverse-out stops (47 hidden wood), all reversed, 3.4 s each | (after V3) | QUOTE (descriptive), PROVISIONAL thresholds | R134 |
+| contacts (nearest, 60 trees) | 16 firm fruit contacts, 79 wood contacts, 0.65 brushes per pick; 70 reverse-out stops (47 hidden wood), all reversed, 3.4 s each | 17 firm, 62 wood, 0.50 brushes per pick; 79 stops, all reversed, 3.7 s each | QUOTE (descriptive), PROVISIONAL thresholds | R134, R135 |
 
 ## 7. In progress / not yet measured
 
