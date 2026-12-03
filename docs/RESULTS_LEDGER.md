@@ -166,6 +166,7 @@ Pose-level runs (`run_fulltree_diagnostic.py`) always use the **nearest-first** 
 | `confirm_end_b_s0` (`chain_confirm_r124.sh`) | confirmation run (user 2026-11-30) | R131 | full | basket | nearest, save-best, END (hier_v9if seed 0) | `lowlevel_v4` (6-R88) | — | the retrain question for the end model |
 | `cam_rules_b` (`chain_cam1_r124.sh`) | V4: basket rules under the camera, 60 trees 9000–9059 | R134 | camera | basket | the seven rules | `lowlevel_v4` (6-R88, via --policies-from) | — | the camera rules (and the camera's cost vs full knowledge) |
 | `cam_rules_d` (`chain_cam1_r124.sh`) | V3: fruit-to-fruit rules under the camera, 60 trees 9000–9059 | R135 | camera | direct | the eight rules (+ tsp) | `lowlevel_v4d_ft` (6-R88, via --policies-from) | on | the camera rules; fruit to fruit − basket under the camera |
+| `cam_rep_b` (`chain_cam1_r124.sh`) | camera nearest-first replicate (noise floor) | R136 | camera | basket | nearest | `lowlevel_v4` (6-R88, via --policies-from) | — | the camera noise floor |
 
 **6-R61 (previous revision; still the evidence where not re-measured).** No carry-down, no drop rule, no catch net.
 
@@ -204,6 +205,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | measured | environment | use for the thesis | notes |
 |---|---|---|---|---|
+| R136 | 2026-12-03 | env-v6 (6-R124), **[basket] [camera] nearest-first replicate, 60 trees** (`cam_rep_b`): the camera noise floor | VALID (method) | replicate − original nearest −2.5 (−8.2 to +3.0); per-tree noise SD 16.3 per run; `env6-R124/analysis/auto_cam_rep_b.txt` |
 | R135 | 2026-12-02 | env-v6 (6-R124), **[direct] [camera] V3: the order rules under the camera, 60 trees** (`cam_rules_d`), and **fruit to fruit − basket under the camera** | VALID (validation; contact thresholds PROVISIONAL) | nearest 158.5; no deterministic rule differs from nearest; random −11.5 (−21.8 to −0.7) but n.s. without tree 9006, where its arm got stuck; **fruit to fruit − basket [camera] best vs best +19.1 (+9.2 to +28.9), +13%**; camera cost nearest −31.7 (−16%); `env6-R124/analysis/cam_r124_direct.txt`, `cam_cycle_r124.txt` |
 | R134 | 2026-12-01 | env-v6 (6-R124), **[basket] [camera] V4: the order rules under the camera, 60 trees** (`cam_rules_b`, chain_cam1_r124) | VALID (validation; contact thresholds PROVISIONAL) | nearest 139.8; no rule differs from nearest (lam1.0 +4.4, −1.7 to +10.3; random +0.1); the camera costs nearest −25.4 (−39.1 to −12.1), −15%, vs [full knowledge] 6-R124 on trees 9000–9029; `env6-R124/analysis/cam_r124_basket.txt` |
 | R133 | 2026-12-01 | env-v6 (6-R124), **[basket] + [direct] [full knowledge] each rule − nearest-first in 6-R124, with intervals** (offline, the chain_fk_r124 rule records) | VALID (validation); **a 6-R88 conclusion changes**: random − nearest in fruit to fruit no longer significant | basket: every rule within −3.8 to +2.2, all n.s.; fruit to fruit: tsp +2.8 (−6.6 to +12.5) … random −5.4 (−13.3 to +3.7), all n.s. (6-R88 random −16.1, −29.3 to −4.0); `env6-R124/analysis/rules_r124_summary.txt` |
@@ -375,6 +377,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | Result | Status |
 |---|---|---|
+| R136 | **[basket] [camera] noise floor in 6-R124: the same rule (nearest-first) re-run unchanged on the same 60 trees differs by −2.5 (−8.2 to +3.0) fruit/h; per-tree noise SD 16.3 per run; 27 of 60 trees pick a different number of fruit.** A camera lead within about ±5.6 fruit/h (basket, 60 trees) is within run-to-run noise. | VALID (method) |
 | R135 | **[direct] [camera] V3 in 6-R124 (60 trees): nearest-first 158.5 fruit/h; no deterministic rule differs from nearest (best lam0.5 163.3, +4.7, −6.2 to +15.0). Random −11.5 (−21.8 to −0.7) is NOT robust: without tree 9006 (random's arm stuck after a contact) −10.5 (−20.9 to +0.2). The thesis comparison under the camera: fruit to fruit − basket best vs best +19.1 (+9.2 to +28.9), +13%; every deterministic rule positive. The camera narrows the cycle lead by −13.4 (−31.4 to +3.2) best vs best, n.s.** The camera costs fruit to fruit 16–25% against full knowledge. | VALID (validation; contact thresholds PROVISIONAL) |
 | R134 | **[basket] [camera] V4 in 6-R124 (60 trees 9000–9059): nearest-first 139.8 fruit/h; no order rule differs measurably from nearest (best lam1.0 144.2, +4.4, −1.7 to +10.3; random +0.1). The camera costs 12–19% against [full knowledge] in 6-R124 (nearest −25.4, −39.1 to −12.1, trees 9000–9029), about one pick fewer per tree.** Most reverse-out stops are hidden wood (47 of 70 for nearest); every reverse succeeded. Start-state failures 2–11 per rule, clustered on a few trees, with 0 oscillation onsets: flagged. | VALID (validation; contact thresholds PROVISIONAL) |
 | R133 | **[basket] + [direct] [full knowledge] In 6-R124 no order rule differs measurably from nearest-first in either cycle, random included: fruit to fruit random − nearest −5.4 (−13.3 to +3.7), where 6-R88 had −16.1 (−29.3 to −4.0).** The 6-R88 "order matters under fruit to fruit" result does not survive the fix; the glitch had hit random hardest (44 → 0 start-state failures). | VALID (validation) |
@@ -551,6 +554,26 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 # PART A0. NEW (FIXED) ENVIRONMENT: env-v6, revision 6-R124 (from 2026-11-29)
 
 **Every entry in this part is measured in the new, fixed environment** 6-R124 = 6-R88 + the settle safety net in both conditions + the camera reverse-out after a firm contact + the onset recorder (R124). Results folder `~/agri_ws/experiment_results/env6-R124/`. Full-knowledge models are 6-R88-trained and evaluated here (`--policies-from 6-R88`) until the retrain (R132). Newest first.
+
+## R136. [basket] [camera] Nearest-first replicate in 6-R124: the camera noise floor for the basket is ≈ ±5.6 fruit/h on 60 trees (2026-12-03)
+
+**Setting.**
+- Run `cam_rep_b` (the camera nearest-first replicate, ROBUSTNESS_PLAN 2026-11-23 item 3), third run of `chain_cam1_r124.sh`, 2026-12-03 13:50 → 15:18. Handed off AUTOMATICALLY (health limits PASS, `analysis/auto_cam_rep_b.txt`), logged afterwards (the overnight auto-continue rule).
+- **Revision 6-R124**, folder `experiment_results/env6-R124/eval_v6_perception_touch_armsnearest/`. **[camera]** as R134; contact thresholds PROVISIONAL. **[basket]**. Order: nearest-first only, until done. Pose choice: `lowlevel_v4` (6-R88, via `--policies-from 6-R88`).
+- Trees: the 60 validation trees 9000–9059. It is the SAME setting as R134's nearest row, re-run unchanged.
+- Command: `run_hier_eval_only.py --perception --trees 60 --policies-from 6-R88 --arms nearest`.
+
+**Status: VALID** (method: the noise floor).
+
+- Replicate 137.2 vs the original 139.8 fruit/h: **−2.5 (−8.2 to +3.0)**. The 95% half-width is ≈ ±5.6 on 60 trees.
+- Per-tree noise: SD of one run's per-tree fruit/h ≈ 16.3 (from the per-tree differences ÷ √2). 27 of the 60 trees pick a different number of fruit in the two runs.
+- Health: instant plan failures 13 (8 on tree 9054, the R134 layout gap; 1 each on 5 other trees); 0 settle failures, 0 onsets, 1 zero-pick tree (9054). 22 firm fruit contacts, 91 wood contacts, 80 reverse-out stops, all reversed.
+
+**Reading.**
+- Under the camera, a basket lead of a few fruit/h is within run-to-run noise. Every R134 rule − nearest (−4.6 to +4.4) is inside this floor.
+- The floor is similar to full knowledge (R114, basket, 30 trees: +0.4, −5.6 to +6.7) with twice the trees, so the camera adds per-tree noise (SD 16.3 vs 13.3).
+- This replicate is used by the camera-sequencer gate (R108 method, ROBUSTNESS_PLAN 2026-11-23 item 2) as the noise-only null. The fruit-to-fruit replicate (`cam_rep_d`) follows.
+- Note: the camera block's later nearest-only runs will be re-run in the next revision (the gate-1 stuck-arm fix), but this 6-R124 replicate stays as the floor for R134 / R135.
 
 ## R135. [direct] [camera] V3 in 6-R124, and fruit to fruit − basket under the camera: fruit to fruit leads by ≈ 13%; no deterministic order rule differs from nearest-first (2026-12-02)
 
