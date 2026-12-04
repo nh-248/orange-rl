@@ -629,6 +629,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
   - basket: no difference shown;
   - **fruit to fruit: the shortest-move rule beats the full-knowledge-trained selector by ≈ 11 fruit/h (≈ 7%)**, and beats random.
   - Where poses differ, the selector picks the oracle's pose less often than chance; shortest picks it 59–69% of the time.
+  - In fruit to fruit, shortest also picks more fruit per tree (4.00 vs 3.85), so its lead is not only a shorter time per pick (agri-ws-e1). Chance-agreement output: `env6-R137/analysis/oracle_chance_agreement_6-R137.txt`. R140 verified by agri-ws-e1 (byte-identical pose_compare output).
 - **No measurable ceiling** in either cycle: oracle − shortest's interval contains 0, so no "share of the ceiling" is computed. The room left above shortest is at most ≈ 10–15 fruit/h (the upper bounds).
 - **Caveats:**
   - (i) The fruit-to-fruit result is borderline (upper bound −0.7).
