@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<!-- UR5e + OnRobot 2FG7 + the WRIST CAMERA's optical frame (agri-ws-e1, 2026-12-04, branch wrist-camera).
+     A WRAPPER: it includes a robot description unchanged (arg base_description; default the one the simulator launches,
+     ur_description/urdf/ur.urdf.xacro, whose tool0 chain is the rig's; on the rig pass the rig's file, e.g.
+     ur_moveit_config/config/ur5e_gripper.urdf.xacro, same args) and adds one fixed joint, tool0 -> wrist_camera_color_optical_frame, read from the SAME file the simulator reads
+     (orange_rl config/wrist_camera.yaml: xyz in m, rpy in degrees, URDF fixed axes). So the real TF tree and the
+     simulator use one transform; offline_checks/check_wrist_camera.py compares this file's forward kinematics with the
+     simulator's camera pose.
+     Use: description_file:=<this file> (ur_moveit / ur_control launch args); nothing in the driver is changed.
+     On the rig: run the RealSense driver so it does not publish a second pose for this frame (e.g. its own camera_name
+     and publish_tf off, or publish its frames under a different name), and set xyz / rpy from an eye-in-hand
+     calibration once the bracket exists (the yaml values are placeholders). The camera BODY's collision box is added
+     at run time by the env (MoveIt attached object), as the gripper box, not here. -->
+<robot xmlns:xacro="http://wiki.ros.org/xacro" name="ur">
+  <xacro:arg name="name" default="ur"/>
+  <xacro:arg name="wrist_camera_yaml" default="$(find orange_rl)/config/wrist_camera.yaml"/>
+  <xacro:arg name="base_description" default="$(find ur_description)/urdf/ur.urdf.xacro"/>
+  <xacro:include filename="$(arg base_description)"/>
+  <xacro:property name="wc" value="${xacro.load_yaml('$(arg wrist_camera_yaml)')['wrist_camera']}"/>
+  <link name="wrist_camera_color_optical_frame"/>
+  <joint name="wrist_camera_joint" type="fixed">
+    <parent link="${wc['parent']}"/>
+    <child link="wrist_camera_color_optical_frame"/>
+    <origin xyz="${wc['xyz'][0]} ${wc['xyz'][1]} ${wc['xyz'][2]}"
+            rpy="${radians(wc['rpy_deg'][0])} ${radians(wc['rpy_deg'][1])} ${radians(wc['rpy_deg'][2])}"/>
+  </joint>
+</robot>
