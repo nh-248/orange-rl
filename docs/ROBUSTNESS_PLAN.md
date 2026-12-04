@@ -176,6 +176,11 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
 - OPEN for the user (not decided): the handling section (agri-ws-e1 recommends offline from existing logs, no simulator time); an R132 gate (agri-ws-e1 elaborating).
 
 **ISSUES FOR REVIEW (2026-12-04, for the Saturday review):**
+- (Foresight / γ, user's question 2026-12-04; for the review) The effect of foresight (γ) is NOT currently scheduled.
+  - Since R51 (2026-11-05) the sequencer learns the AVERAGE reward 10·(picks − ρ·dt) with a LEAVE action, so there is no γ. Foresight enters only through ρ (the opportunity cost of time) and the learned values. The low level uses the same currency (R54).
+  - The γ-discounted learner survives only as the OPTIONAL row V8 ("does the objective matter?", `--discounted`, one seed per cycle, ≈ 2 × 11 h + evaluations), never queued.
+  - It can only be measured where a sequencer is trained: in the full-knowledge retrain (R132) or the camera sequencer (#19).
+  - The user decides whether foresight is a thesis question. Options: V8 as written; or a small γ sweep (e.g. γ per 10 s = 0.8 / 0.95 / 0.99) in fruit to fruit, with a pre-set reading; or an offline "defer-and-return" count from the existing option logs (how often the learner postpones a blocked fruit and returns to it).
 - (Novelty, `docs/NOVELTY_CHECK_2026-12-04.md`, PROPOSAL for the user) The two-level framework has a close 2026 counterpart (Lang et al., IJCAI 2026, tomato), and the cycle advantage is known qualitatively (pick-and-catch / drop designs). The most defensible contribution found: a strong-baseline, headroom-bounded test of learning in harvest decisions.
   - Proposed: add one WEAK baseline of the kind published RL work compares against (left-to-right / fixed order), evaluation only, ≈ 1.5 h per cycle, to show learning beats weak baselines but not strong ones.
   - Real-robot cycle timing for the cycle-design claim.
