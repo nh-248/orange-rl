@@ -13,3 +13,24 @@ global_camera:
   pan_deg: -65.0                   # about +z, measured from +y; negative = turned toward +x
   hfov_deg: 69.4                   # 848x480 colour stream (16:9); read the real intrinsics
   vfov_deg: 42.5
+
+wrist_camera:
+  # PROPOSED 2026-12-04 (branch wrist-camera; user: side mount looking along the approach, the
+  # D435i's cone and depth window, global + wrist camera). NOT used by any run yet.
+  # Pose of the camera's OPTICAL frame (ROS: z forward, x image right, y image down) in tool0, as a
+  # URDF fixed joint: xyz in m, roll-pitch-yaw in degrees (fixed axes, R = Rz Ry Rx). The SAME values
+  # go into the robot description (a fixed joint tool0 -> wrist_camera_color_optical_frame), so the
+  # simulator and the real TF tree use one transform (offline_checks/check_wrist_camera.py).
+  # rpy 0: optical axes = tool0 axes: looking along the approach (tool z), image right = tool x (the
+  # 2FG7 closing axis), image down = tool y. With the fingers_horizontal approach tool -y points up,
+  # so y < 0 puts the camera ABOVE the gripper and the image is upright.
+  parent: tool0
+  xyz: [0.0, -0.053, 0.025]   # PLACEHOLDER until the bracket exists: 0.0355 (gripper box half-width)
+                              # + 5 mm gap + 12.5 mm (half the D435i's 25 mm depth); lens 25 mm past
+                              # the flange; x = 0 (the colour sensor's offset along the body: measure)
+  rpy_deg: [0.0, 0.0, 0.0]    # parallel to the approach (user 2026-12-04: no inward tilt)
+  hfov_deg: 69.4              # the D435i colour stream, as the global camera (user 2026-12-04)
+  vfov_deg: 42.5
+  depth_range: [0.2, 3.0]     # m; the D435i measures no depth nearer than ~0.2 m
+  body_size: [0.090, 0.025, 0.025]     # D435i body (m), long side along tool x; for collision (later)
+  body_centre: [0.0, -0.053, 0.0125]   # in tool0

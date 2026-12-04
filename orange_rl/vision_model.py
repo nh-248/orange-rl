@@ -465,6 +465,90 @@ class GlobalCamera:
                     arm_rays=int((kinds == 3).sum()), rays=len(D), step_px=int(step))
 
 
+# ───────────────────────────────── wrist camera ─────────────────────────────
+# PROPOSED 2026-12-04 (branch wrist-camera; user: side mount looking along the approach, the D435i's
+# view cone and depth window, global + wrist camera, looks along every move). Not used by any run.
+# The camera is fixed to tool0 (the wrist-3 flange). Its optical frame follows the ROS convention
+# (z forward, x image right, y image down); its pose in tool0 is a URDF fixed joint (xyz + roll-pitch-
+# yaw, fixed axes: R = Rz(yaw) Ry(pitch) Rx(roll)), so the SAME numbers go into the robot description
+# for the real TF tree (checked by offline_checks/check_wrist_camera.py against xacro + URDF FK).
+_FALLBACK_WRIST = dict(parent='tool0', xyz=(0.0, -0.053, 0.025), rpy_deg=(0.0, 0.0, 0.0),
+                       hfov_deg=69.4, vfov_deg=42.5, depth_range=(0.2, 3.0),
+                       body_size=(0.090, 0.025, 0.025), body_centre=(0.0, -0.053, 0.0125))
+
+
+def wrist_mount(path=None):
+    """The wrist camera's mount on tool0 and its field of view: dict(parent, xyz, rpy_deg, hfov_deg,
+    vfov_deg, depth_range, body_size, body_centre, source), from the 'wrist_camera' section of the rig
+    file (as camera_mount: `path`, else $ORANGE_RL_RIG, else config/rig.yaml); missing keys fall back."""
+    path = path or os.environ.get('ORANGE_RL_RIG') or RIG_FILE_DEFAULT
+    m = dict(_FALLBACK_WRIST, source='fallback')
+    try:
+        import yaml
+        with open(path) as fh:
+            wc = (yaml.safe_load(fh) or {}).get('wrist_camera', {}) or {}
+        for k in ('hfov_deg', 'vfov_deg'):
+            if k in wc:
+                m[k] = float(wc[k])
+        for k in ('xyz', 'rpy_deg', 'depth_range', 'body_size', 'body_centre'):
+            if k in wc:
+                m[k] = tuple(float(v) for v in wc[k])
+        if 'parent' in wc:
+            m['parent'] = str(wc['parent'])
+        if wc:
+            m['source'] = path
+    except (OSError, ImportError):
+        pass
+    return m
+
+
+def rpy_matrix(rpy):
+    """URDF roll-pitch-yaw (radians, fixed axes) -> rotation matrix Rz(yaw) Ry(pitch) Rx(roll)."""
+    a, b, c = (float(v) for v in rpy)
+    rx = np.array([[1, 0, 0], [0, np.cos(a), -np.sin(a)], [0, np.sin(a), np.cos(a)]])
+    ry = np.array([[np.cos(b), 0, np.sin(b)], [0, 1, 0], [-np.sin(b), 0, np.cos(b)]])
+    rz = np.array([[np.cos(c), -np.sin(c), 0], [np.sin(c), np.cos(c), 0], [0, 0, 1]])
+    return rz @ ry @ rx
+
+
+class PoseCamera(GlobalCamera):
+    """A camera at any pose: optical centre c (3,) and optical-frame rotation R (3, 3) in base_link,
+    columns = image right (x), image down (y), forward (z). Same field of view, depth window and ray
+    model as GlobalCamera, whose methods read only c, forward, right, down, hfov, vfov and depth.
+    (GlobalCamera keeps the image horizontal; a wrist camera rolls with the wrist.)"""
+
+    def __init__(self, c, R, hfov_deg, vfov_deg, depth_range=DEPTH_RANGE):
+        R = np.asarray(R, dtype=float)
+        self.c = np.asarray(c, dtype=float).copy()
+        self.right, self.down, self.forward = R[:, 0].copy(), R[:, 1].copy(), R[:, 2].copy()
+        self.hfov, self.vfov = np.deg2rad(hfov_deg), np.deg2rad(vfov_deg)
+        self.depth = tuple(float(v) for v in depth_range)
+        f = self.forward                                   # for logs only (GlobalCamera's convention)
+        self.tilt_deg = float(np.rad2deg(np.arcsin(np.clip(f[2], -1.0, 1.0))))
+        self.pan_deg = float(np.rad2deg(np.arctan2(-f[0], f[1])))
+
+
+class WristCamera:
+    """The camera fixed to tool0: pose(q) -> (centre, R) of its optical frame in base_link for the
+    joint state q; at(q) -> a PoseCamera there (same visibility / detection code as the global one)."""
+
+    def __init__(self, mount=None):
+        m = wrist_mount() if mount is None else dict(mount)
+        if m['parent'] != 'tool0':
+            raise ValueError(f"wrist camera parent {m['parent']!r}: only tool0 is modelled")
+        self.mount = m
+        self.t = np.asarray(m['xyz'], dtype=float)
+        self.R = rpy_matrix(np.deg2rad(m['rpy_deg']))
+
+    def pose(self, q):
+        o, Rt = ur5e_tool0(np.asarray(q, dtype=float))
+        return o + Rt @ self.t, Rt @ self.R
+
+    def at(self, q):
+        c, R = self.pose(q)
+        return PoseCamera(c, R, self.mount['hfov_deg'], self.mount['vfov_deg'], self.mount['depth_range'])
+
+
 # ───────────────────────────────── detection ────────────────────────────────
 # Probability that the detector reports a fruit, by its visible share. PROVISIONAL shape
 # (clear fruit ~97%, half-hidden ~70%, mostly hidden rarely); to be replaced by the curve
