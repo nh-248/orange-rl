@@ -1,0 +1,25 @@
+# Wrist camera (branch wrist-camera, 2026-12-04). Read by orange_rl/wrist_camera.py; override with
+# ORANGE_RL_WRIST_RIG=/path/to/other.yaml. Separate from rig.yaml so the older environments are untouched.
+#
+# User decisions 2026-12-04: global + wrist camera; the D435i's view cone and depth window; mounted on top
+# of wrist 3, beside the gripper, EXACTLY PARALLEL to it; the fruit map updated along every executed move.
+#
+# Pose of the camera's OPTICAL frame (ROS: z forward, x image right, y image down) in tool0, as a URDF fixed
+# joint: xyz in m, roll-pitch-yaw in degrees (fixed axes, R = Rz Ry Rx). The SAME values go into
+# urdf/ur5e_2fg7_wristcam.urdf.xacro (fixed joint tool0 -> wrist_camera_color_optical_frame), so the
+# simulator and the real TF tree use one transform (offline_checks/check_wrist_camera.py checks both).
+# rpy 0: optical axes = tool0 axes: looking along the approach (tool z), image right = tool x (the 2FG7
+# closing axis), image down = tool y. With the fingers_horizontal approach tool -y points up, so y < 0 puts
+# the camera ON TOP of the gripper and the image is upright.
+wrist_camera:
+  parent: tool0
+  xyz: [0.0, -0.053, 0.025]   # PLACEHOLDER until the bracket exists: 0.0355 (2FG7 coupling half-width)
+                              # + 5 mm gap + 12.5 mm (half the D435i's 25 mm depth); lens 25 mm past the
+                              # flange; x = 0 (the colour sensor's offset along the body: measure it)
+  rpy_deg: [0.0, 0.0, 0.0]    # exactly parallel to the gripper (user 2026-12-04)
+  hfov_deg: 69.4              # the D435i colour stream, as the global camera (user 2026-12-04)
+  vfov_deg: 42.5
+  depth_range: [0.2, 3.0]     # m; the D435i measures no depth nearer than ~0.2 m
+  body_size: [0.090, 0.025, 0.025]     # D435i body (m), long side along tool x: a collision object
+  body_centre: [0.0, -0.053, 0.0125]   # in tool0 (PLACEHOLDER with xyz; add the bracket when known)
+  look_hz: 5.0                # looks per second of robot time along every executed move

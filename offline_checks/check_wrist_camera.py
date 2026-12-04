@@ -18,7 +18,13 @@ just make sure the transformations relative to base frame are correct"). Needs R
      is upright (image down has a downward world component).
   7. INFO (no pass/fail): where the TARGET fruit is in the wrist camera at the grasp pose and further
      back along the approach (angle below the image centre, depth), ignoring occlusion.
-Usage: ORANGE_RL_SRC (default: this file's repository) and ORANGE_RL_RIG (default: its config/rig.yaml)."""
+  8. 2FG7 MODEL vs OnRobot's CAD: every vertex of the body / finger meshes (src/onrobot_2fg7/meshes, fingers
+     open) lies inside the boxes (1 mm tolerance), and each box is tight (no face > 4 mm beyond the mesh).
+  9. SELF-OCCLUSION: the lens is outside every gripper box; the segment test (slab method) on known cases;
+     the arm kept behind the camera (to wrist 2) blocks no forward ray; INFO: the target's visible share
+     along the approach with the gripper in the picture.
+ 10. path_samples: fixed robot-time steps, end included, linear in joint space.
+Usage: ORANGE_RL_SRC (default: this file's repository); ORANGE_RL_WRIST_RIG (default: its config/wrist_camera.yaml)."""
 import os
 import subprocess
 import sys
@@ -26,10 +32,11 @@ import tempfile
 import xml.etree.ElementTree as ET
 
 ROOT = os.environ.get('ORANGE_RL_SRC', os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-os.environ.setdefault('ORANGE_RL_RIG', os.path.join(ROOT, 'config', 'rig.yaml'))
+os.environ.setdefault('ORANGE_RL_WRIST_RIG', os.path.join(ROOT, 'config', 'wrist_camera.yaml'))
 sys.path.insert(0, ROOT)
 import numpy as np
 from orange_rl import vision_model as vm
+from orange_rl import wrist_camera as wc
 
 ok_all = True
 
@@ -41,13 +48,13 @@ def show(msg, cond):
 
 
 # ── 1. the rig file ──
-m = vm.wrist_mount()
+m = wc.wrist_mount()
 show(f"rig file read ({os.path.relpath(m['source'], ROOT) if m['source'] != 'fallback' else 'FALLBACK'}): "
      f"parent {m['parent']}, xyz {m['xyz']} m, rpy {m['rpy_deg']} deg, {m['hfov_deg']} x {m['vfov_deg']} deg, "
      f"depth {m['depth_range']} m", m['source'] != 'fallback' and m['parent'] == 'tool0')
-cam = vm.WristCamera()
-show("vm.WristCamera() takes the rig file's values", np.allclose(cam.t, m['xyz']) and
-     np.allclose(cam.R, vm.rpy_matrix(np.deg2rad(m['rpy_deg']))))
+cam = wc.WristCamera()
+show("wc.WristCamera() takes the rig file's values", np.allclose(cam.t, m['xyz']) and
+     np.allclose(cam.R, wc.rpy_matrix(np.deg2rad(m['rpy_deg']))))
 
 # ── 2. base frame: against the URDF ──
 XACRO = '/opt/ros/iron/share/ur_description/urdf/ur.urdf.xacro'
@@ -74,7 +81,7 @@ def _axis_angle(ax, t):
     return np.eye(3) + np.sin(t) * k + (1 - np.cos(t)) * k @ k
 
 
-def _rot_urdf(rpy):                       # written independently of vm.rpy_matrix
+def _rot_urdf(rpy):                       # written independently of wc.rpy_matrix
     r, p, y = rpy
     cr, sr, cp, sp, cy, sy = np.cos(r), np.sin(r), np.cos(p), np.sin(p), np.cos(y), np.sin(y)
     return np.array([[cy * cp, cy * sp * sr - sy * cr, cy * sp * cr + sy * sr],
@@ -119,7 +126,7 @@ show(f"camera optical frame in base_link = URDF FK of tool0 -> {CAM} ({len(qs)} 
      f"max position error {ep:.1e} m, max rotation-matrix error {er:.1e}", ep < 1e-9 and er < 1e-9)
 # a wrong convention must be caught: the same check with the rpy order reversed (only when rpy != 0)
 alt = dict(m, rpy_deg=(5.0, -10.0, 20.0))
-ca, cb = vm.WristCamera(alt), vm.rpy_matrix(np.deg2rad([20.0, -10.0, 5.0]))
+ca, cb = wc.WristCamera(alt), wc.rpy_matrix(np.deg2rad([20.0, -10.0, 5.0]))
 show("rpy convention: rpy_matrix = URDF (Rz Ry Rx, fixed axes) and differs from the reversed order",
      np.allclose(ca.R, _rot_urdf(np.deg2rad(alt['rpy_deg'])), atol=1e-12) and not np.allclose(ca.R, cb, atol=1e-3))
 
@@ -137,7 +144,7 @@ show("a point 0.5 m along the optical z axis is at the image centre (x = y = 0, 
 # ── 4. field of view + depth window, from tool0 coordinates ──
 o, Rt = vm.ur5e_tool0(q)
 to_base = lambda p_tool: o + Rt @ np.asarray(p_tool, float)
-Rc = vm.rpy_matrix(np.deg2rad(m['rpy_deg']))
+Rc = wc.rpy_matrix(np.deg2rad(m['rpy_deg']))
 lens = np.asarray(m['xyz'], float)
 
 
@@ -164,7 +171,7 @@ show("the wide 69.4-deg direction is the tool x (closing) axis, the narrow one t
 
 # ── 5. same ray model as the global camera ──
 g = vm.GlobalCamera()
-pg = vm.PoseCamera(g.c, np.column_stack([g.right, g.down, g.forward]), np.rad2deg(g.hfov), np.rad2deg(g.vfov),
+pg = wc.PoseCamera(g.c, np.column_stack([g.right, g.down, g.forward]), np.rad2deg(g.hfov), np.rad2deg(g.vfov),
                    g.depth)
 r2 = np.random.default_rng(1)
 fruit = g.c + g.forward * r2.uniform(0.4, 1.6, (40, 1)) + r2.normal(0, 0.25, (40, 3))
@@ -221,6 +228,83 @@ for back in (0.0, 0.01, 0.02, 0.03, 0.05, 0.10, 0.15, 0.30):
     print(f"INFO  tool0 {back * 100:4.0f} cm back from the grasp: target centre {ang:5.1f} deg below the image "
           f"centre (edge {w:.2f}, fruit's half-angle {half:4.1f}), depth {p_opt[2]:.3f} m -> {view}, "
           f"{'depth OK' if near < p_opt[2] < far else 'NO DEPTH (too close)'}")
+
+# ── 8. the 2FG7 boxes vs OnRobot's CAD meshes (points sampled over every triangle, 4 per mm^2) ──
+import struct
+
+
+def stl_tris(p):
+    b = open(p, 'rb').read()
+    n = struct.unpack('<I', b[80:84])[0]
+    a = np.frombuffer(b[84:84 + n * 50], dtype=np.dtype([('n', '<3f4'), ('v', '<9f4'), ('a', '<u2')]))
+    return a['v'].reshape(-1, 3, 3).astype(float) * 0.001
+
+
+def surface(T, per_mm2=4.0):
+    r = np.random.default_rng(0)
+    area = 0.5 * np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1)
+    k = np.maximum(1, (area * 1e6 * per_mm2).astype(int))
+    idx = np.repeat(np.arange(len(T)), k)
+    u = r.random((len(idx), 2)); f = u.sum(1) > 1; u[f] = 1 - u[f]
+    P = T[idx, 0] + u[:, :1] * (T[idx, 1] - T[idx, 0]) + u[:, 1:] * (T[idx, 2] - T[idx, 0])
+    return np.concatenate([P, T.reshape(-1, 3)])
+
+
+MESH = '/home/eue/agri_ws/src/onrobot_2fg7/meshes/'
+if os.path.isdir(MESH):
+    B = wc.GRIPPER_2FG7_BOXES
+    inbox = lambda V, lo, hi: np.all((V >= lo - 0.001) & (V <= hi + 0.001), 1)
+    parts = [('body', surface(stl_tris(MESH + 'base_link.stl')), wc.GRIPPER_BODY_BOXES),
+             ('left finger', surface(stl_tris(MESH + 'left_finger_link.stl')), [B[3], B[5]]),
+             ('right finger', surface(stl_tris(MESH + 'right_finger_link.stl')), [B[4], B[6]])]
+    for name, V, bx in parts:
+        ok = np.any([inbox(V, lo, hi) for lo, hi in bx], 0)
+        show(f"2FG7 {name}: all {len(V)} surface points of OnRobot's mesh inside the model's boxes (1 mm tolerance)",
+             ok.all())
+    Vall = np.concatenate([V for _, V, _ in parts])
+    loose = []
+    for lo, hi in B:
+        sel = Vall[inbox(Vall, lo, hi)]
+        loose.append(float(np.max(np.concatenate([sel.min(0) - lo, hi - sel.max(0)]))) if len(sel) else 1.0)
+    print("INFO  box slack (mm):", [round(v * 1000, 1) for v in loose])
+    show(f"2FG7 boxes are tight: every box face within 4 mm of the mesh (worst {max(loose) * 1000:.1f} mm; the flare "
+         f"tapers 35->42 mm over 15 mm, so one box cannot be closer)", max(loose) < 0.004)
+else:
+    show(f"2FG7 meshes not found at {MESH}", False)
+
+# ── 9. self-occlusion ──
+boxes = cam.gripper_boxes(q)
+show("the lens is outside every gripper box (else the camera would see nothing)",
+     not wc.segs_hit_boxes(pc.c, pc.c[None] + 1e-6 * pc.forward[None], boxes)[0])
+I3 = (np.zeros(3), np.eye(3), np.array([0.0, 0.0, 0.0]), np.array([1.0, 1.0, 1.0]))
+segcases = [((-1, .5, .5), (2, .5, .5), True), ((-1, 2, .5), (2, 2, .5), False), ((-1, .5, .5), (-.1, .5, .5), False),
+            ((.5, .5, -1), (.5, .5, .2), True), ((-1, 1.0, .5), (2, 1.0, .5), True), ((-1, -1, -1), (2, 2, 2), True),
+            ((1.5, .5, .5), (1.5, .5, .9), False)]
+r9 = [bool(wc.segs_hit_boxes(np.array(a, float), np.array([b], float), [I3])[0]) == want for a, b, want in segcases]
+show(f"segment-vs-box test on known cases: {sum(r9)}/{len(r9)} correct", all(r9))
+far = np.array([pc.c + 0.5 * (pc.forward + x * np.tan(pc.hfov / 2 * 0.9) * pc.right + y * np.tan(pc.vfov / 2 * 0.9) * pc.down)
+                for x in (-1, 0, 1) for y in (-1, 0, 1)])
+arm8 = pc.arm_override
+hit_arm = vm.seg_seg_dist(pc.c, far, arm8[:-1], arm8[1:]) < 0.07
+show(f"the arm kept for the wrist camera (skeleton to wrist 2, {len(arm8)} points) blocks no forward ray "
+     f"at 0.5 m ({int(hit_arm.any(1).sum())}/9 blocked)", not hit_arm.any())
+print("INFO  target fruit's visible share in the wrist camera along the approach (gripper in the picture, "
+      "no other objects; 9-ray model):")
+for back in (0.0, 0.03, 0.05, 0.10, 0.15, 0.30):
+    centre = o + Rt @ np.array([0.0, 0.0, grasp + back])
+    tc = cam.at(q)
+    iv, fr = tc.visibility(centre[None], float(E.ORANGE_RADIUS))
+    tn = wc.PoseCamera(tc.c, np.column_stack([tc.right, tc.down, tc.forward]), m['hfov_deg'], m['vfov_deg'],
+                       m['depth_range'])
+    iv0, fr0 = tn.visibility(centre[None], float(E.ORANGE_RADIUS))
+    print(f"INFO    tool0 {back * 100:4.0f} cm back: in view {bool(iv[0])}, visible share {fr[0]:.2f} with the "
+          f"gripper (without it {fr0[0]:.2f})")
+
+# ── 10. path samples ──
+P = np.array([[0.0] * 6, [1.0] * 6, [3.0] * 6]); T = np.array([0.0, 1.0, 2.0])
+S = wc.path_samples(P, T, 5.0)
+show("path_samples at 5 Hz over a 2 s path: 10 samples (0.2 .. 2.0 s), linear, end exact",
+     len(S) == 10 and np.allclose(S[:, 0], [0.2, 0.4, 0.6, 0.8, 1.0, 1.4, 1.8, 2.2, 2.6, 3.0]) and np.allclose(S[-1], 3.0))
 
 print("\nALL PASS" if ok_all else "\nSOME CHECKS FAILED")
 sys.exit(0 if ok_all else 1)
