@@ -154,6 +154,27 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
   - chain_retrain_r124.sh's revision guard pins "6-R124" and must be updated at the bump.
 - **Consequence for the current chain:** its remaining 6-R124 pose runs (shortest, random, oracle) become a preview. The N5 comparison uses the new revision's runs.
 
+**DECISIONS 2026-12-04 (user, in agri-ws-e1's session, after reviewing an outside critique; recorded by agri-ws-17):**
+1. **N5: train BOTH cycles, re-confirmed** ("I still lean towards training both… agreed"). The basket has little room (oracle − shortest +1.5 / +3.6, n.s.), but a trained selector that ties is stronger evidence than the oracle bound alone. The standing decision is unchanged.
+2. **TEST-SET RULES (user: "Agreed"), fixed before the 90 test trees run:**
+   - (a) beside every tie, report the smallest difference the comparison would detect with 80% power (two-sided 5%);
+   - (b) a pre-set tie margin X per comparison: a tie reads "no effect larger than X" only if the 95% CI lies inside ±X. **The X values are NOT set yet** (Saturday agenda);
+   - (c) more fruit-to-fruit test trees (≈ 150 to detect 10 fruit/h): to decide on cost;
+   - (d) order comparisons get the same power check. Every comparison also reports the per-tree SD of the paired difference.
+   - agri-ws-e1's numbers (6-R124 camera pose contrasts, 80% power): basket ≈ 9.3 fruit/h at 60 trees, 7.6 at 90; fruit to fruit ≈ 15.7 at 60, 12.8 at 90. At 90 trees fruit to fruit catches a true 10 fruit/h only ≈ 59% of the time; ≈ 150 trees are needed.
+3. **DEAD-TREE RULE (user: "yes to this"):** exclusions in the sensitivity line are defined by a method-independent property, not by a run's behaviour. Headlines stay on all trees, both versions are always reported, fixed before the test set.
+   - agri-ws-e1's proposed definition: n_reach = 0 (alternative: oracle zero picks). Wording to confirm Saturday.
+   - **NOTE (agri-ws-17, checked 2026-12-04):** n_reach = 0 excludes NO tree in the 60-tree camera sets, and tree 9054 has n_reach = 3, so it would not catch the 9054 type.
+   - A method-independent property that does: "at the first look, before any decision, the robot's state is in collision with its own map and the step away cannot clear it" (camera only; recorded as step_away_detected_failed at the first look; identical for every arm).
+4. **WRIST CAMERA, new condition [wrist camera]** (user: "lets start work on creating this environment"); kept apart from [camera].
+   - Global + wrist camera; the global camera builds the first map. D435i cone 69.4 × 42.5°, depth 0.2–3.0 m.
+   - Mounted on the side of wrist 3, above the gripper (tool0 −y under fingers_horizontal), looking parallel to the approach, no tilt.
+   - The fruit map is updated along every executed move at fixed robot-time steps (e.g. 5 Hz) and at stops; compute cost measured first.
+   - Code ONLY on branch `wrist-camera`, worktree `~/agri_ws/wt/orange_rl_wrist` (COLCON_IGNORE in wt/), by agri-ws-e1. src and the install are untouched.
+   - No simulator time until a free slot AND the user's go. Revision bump settled when it touches the env.
+   - Step 1 done (commit 7b5c41a on the branch): rig.yaml wrist_camera section; vision_model PoseCamera / WristCamera; check_wrist_camera.py (camera pose = URDF FK over 302 joint states, error 2e-10 m, ALL PASS).
+- OPEN for the user (not decided): the handling section (agri-ws-e1 recommends offline from existing logs, no simulator time); an R132 gate (agri-ws-e1 elaborating).
+
 **ISSUES FOR REVIEW (2026-12-04, for the Saturday review):**
 - (Novelty, `docs/NOVELTY_CHECK_2026-12-04.md`, PROPOSAL for the user) The two-level framework has a close 2026 counterpart (Lang et al., IJCAI 2026, tomato), and the cycle advantage is known qualitatively (pick-and-catch / drop designs). The most defensible contribution found: a strong-baseline, headroom-bounded test of learning in harvest decisions.
   - Proposed: add one WEAK baseline of the kind published RL work compares against (left-to-right / fixed order), evaluation only, ≈ 1.5 h per cycle, to show learning beats weak baselines but not strong ones.
