@@ -372,7 +372,15 @@ Camera block `chain_cam1_r124`, running since 2026-12-01 12:16: V4 (basket rules
 
 ## 6h. [camera] env-v6, revision 6-R137: the step away (from 2026-12-04)
 
-6-R137 = 6-R124 + the step away from a mapped fruit, camera only (R137). Full-knowledge rows stay 6-R124 (§6f; identical definition). **Never pooled with §6g.** The camera pose level (learned selector vs shortest / random) and the [oracle] ceiling are measured here: the comparison base for the camera-trained pose selector (N5). Rules runs V3 / V4 stay in §6g. Rows land here as the runs are logged (R140).
+6-R137 = 6-R124 + the step away from a mapped fruit, camera only (R137). Full-knowledge rows stay 6-R124 (§6f; identical definition). **Never pooled with §6g.** The camera pose level (learned selector vs shortest / random) and the [oracle] ceiling are measured here: the comparison base for the camera-trained pose selector (N5). Rules runs V3 / V4 stay in §6g. Rows land here as the runs are logged.
+
+| result | [basket] | [direct] | status | ledger |
+|---|---|---|---|---|
+| pose level: fruit/h, selector / shortest / random / [oracle] (60 trees, nearest-first) | 138.5 / 141.1 / 137.4 / 144.6 | 154.0 / **165.2** / 148.7 / 170.1 | QUOTE (validation), "(6-R137)" | R140 |
+| **learned selector (full-knowledge-trained) − shortest, under the camera** | −2.6 (−8.9 to +3.6), no difference shown | **−11.1 (−22.0 to −0.7): the shortest rule is better** (borderline; the 6-R124 preview gave +0.8, n.s.) | QUOTE (validation), "(6-R137)" | R140 |
+| selector − random; shortest − random | +1.1 (−6.6 to +8.7); +3.7 (−3.0 to +10.4) | +5.4 (−6.0 to +16.3); **+16.5 (+5.5 to +27.6)** | QUOTE (validation) | R140 |
+| [oracle] ceiling: oracle − shortest | +3.6 (−3.7 to +10.4), not measurable | +5.0 (−4.7 to +14.8), not measurable | QUOTE (validation), [oracle] = a bound | R140 |
+| agreement with the oracle's pose (≥ 2 eligible): selector / shortest / chance | 25% / 59% / 38% | 26% / 69% / 36% | QUOTE (descriptive, post-hoc) | R139, R140 |
 
 ## 7. In progress / not yet measured
 

@@ -213,6 +213,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | measured | environment | use for the thesis | notes |
 |---|---|---|---|---|
+| R140 | 2026-12-04 | env-v6 **6-R137**, **[basket] + [direct] [camera] the POSE level: learned selector vs shortest / random + the [oracle] ceiling, 60 trees** (g1_sel, g1_short, g1_rand, g1_oracle) | VALID (validation; thresholds PROVISIONAL); the N5 comparison base | selector − shortest: basket −2.6 (−8.9 to +3.6); **fruit to fruit −11.1 (−22.0 to −0.7): shortest beats the learned selector**; no measurable ceiling; `env6-R137/analysis/pose_compare_6-R137.txt` |
 | R137 | 2026-12-04 | env-v6 **6-R137** (definition) | DEFINITION | the step away; camera only; applied 02:31 (commit 39a424d) by chain_gate1_r137; a check failure wrongly excused at the apply (check_validity_gripper; substance OK, to fix) |
 
 ### A0. NEW (FIXED) ENVIRONMENT: env-v6, revision 6-R124 (from 2026-11-29). Quote these.
@@ -395,6 +396,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | Result | Status |
 |---|---|---|
+| R140 | **[camera] pose level in 6-R137 (60 trees, nearest-first; the reference for N5): the full-knowledge-trained selector is no better than the shortest-move rule in either cycle, and WORSE in fruit to fruit: selector − shortest −11.1 (−22.0 to −0.7); basket −2.6 (−8.9 to +3.6), n.s. Shortest beats random in fruit to fruit (+16.5, +5.5 to +27.6). No measurable ceiling (oracle − shortest +3.6 / +5.0, n.s.). Borderline, and the 6-R124 preview (R139) showed +0.8, n.s.** | VALID (validation; PROVISIONAL thresholds) |
 | R137 | **Definition: 6-R137 = 6-R124 + the step away from a mapped fruit (camera only).** After every change of the fruit map, if MoveIt finds the arm in collision with mapped fruit, tool0 steps 2 / 4 / 6 cm straight away (only those fruit exempt; the end fully valid; wood never exempt; joint guard 0.35 rad; time charged). Live proof: tried on tree 9054 in both cycles (it fails there, as predicted). The apply excused a real failure of check_validity_gripper (the new validity request sets is_diff, so the substance holds; the check is to be fixed). | DEFINITION |
 
 ### A0. NEW (FIXED) ENVIRONMENT (env-v6, revision 6-R124, from 2026-11-29)
@@ -580,6 +582,60 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 # PART A00. CAMERA REVISION 6-R137 (from 2026-12-04): the step away. Full knowledge = 6-R124.
 
 **Every entry here is measured in 6-R137** = 6-R124 + the step away from a mapped fruit, camera environment only (R137). Folder `~/agri_ws/experiment_results/env6-R137/`. The full-knowledge definition is identical to 6-R124 (`FULL_KNOWLEDGE_SAME_AS = ("6-R124",)`, proved by check_step_away_bump), so full-knowledge results are quoted as 6-R124. **6-R137 camera rows are never pooled with 6-R124 camera rows.** Newest first.
+
+## R140. [basket] + [direct] [camera] The pose level in 6-R137: the learned pose selector is no better than shortest-move in either cycle, and worse in fruit to fruit; no measurable ceiling (2026-12-04)
+
+**Setting.**
+- Runs of `chain_gate1_r137.sh`, 2026-12-04 02:46 → 14:51, each handed off on its pre-set health limits (all PASS), logged afterwards (the auto-continue rule):
+  - `g1_sel_b/d`: the selector;
+  - `g1_short_b/d`: `--pose-rule shortest`;
+  - `g1_rand_b/d`: `--pose-rule random`;
+  - `g1_oracle_b/d`: `--pose-rule oracle`, **[oracle]**, N9p.
+- **Revision 6-R137** (R137), folders `env6-R137/eval_v6_perception_touch[_direct]_[pose<rule>_][llv4d_ft_]armsnearest/`. **[camera]** as R134, with the step away; thresholds PROVISIONAL.
+- **[basket]** and **[direct]** (carry-down on). Order: nearest-first only, until done.
+- Pose choice:
+  - the full-knowledge selector `lowlevel_v4` / `lowlevel_v4d_ft` (trained in 6-R88, `--policies-from 6-R88`);
+  - vs the shortest joint move;
+  - vs a random legal pose;
+  - vs the [oracle] (a bound, not a policy).
+- Trees 9000–9059. Fruit/h at τ 30 s; 95% paired percentile bootstrap, 20,000.
+- **Analysis frozen before any pose result existed:** `env6-R124/analysis/pose_compare.py` (agri-ws-e1, sha256 9b479b6898cb2595…) → `env6-R137/analysis/pose_compare_6-R137.txt`. Chance agreement: `oracle_chance_agreement.py` (sha256 21d62bcea57b6b86…, post-hoc since R139).
+
+**Status: VALID** (validation). **The reference for the camera pose training (N5)** and the L1p rule. Never pooled with the 6-R124 preview (R139).
+
+| [camera] 6-R137, 60 trees | [basket] | [direct] fruit to fruit |
+|---|---|---|
+| selector (full-knowledge-trained) | 138.5 | 154.0 |
+| shortest | 141.1 | **165.2** |
+| random | 137.4 | 148.7 |
+| [oracle] | 144.6 | 170.1 |
+| **selector − shortest (primary)** | −2.6 (−8.9 to +3.6), n.s. | **−11.1 (−22.0 to −0.7): the rule beats the selector** |
+| selector − random | +1.1 (−6.6 to +8.7) | +5.4 (−6.0 to +16.3) |
+| shortest − random | +3.7 (−3.0 to +10.4) | **+16.5 (+5.5 to +27.6)** |
+| **[oracle] − shortest (ceiling)** | +3.6 (−3.7 to +10.4), not measurable | +5.0 (−4.7 to +14.8), not measurable |
+| [oracle] − selector | +6.1 (−2.0 to +13.7) | **+16.1 (+4.0 to +27.7)** |
+| without tree 9054: selector − shortest | −2.6 (−9.0 to +3.7) | −11.3 (−22.3 to −0.7) |
+| ≥ 2 eligible poses: selector = oracle / shortest = oracle / chance (post-hoc) | 25% / 59% / 38% (143 decisions) | 26% / 69% / 36% (172) |
+
+**Step away (6-R137).**
+- Tried on tree 9054 in every run, and failed there every time, as predicted.
+- Elsewhere, 6 events in 8 runs: oracle_d tree 9009 detected OK; 9024 other (wood). Touch failed on 9032 (short_d, rand_d) and 9057 (short_d); detected failed on 9032 (short_d).
+- **No tree outside 9054 was stuck (≥ 2 failed park moves) in any run.** The 9006-type stuck arm did not recur.
+
+**Health:** every run passed the health limits (0 settle failures, 0 onsets except none; fallbacks 0).
+
+**Reading (pre-set, pose_compare.py).**
+- **Learned vs heuristic under the camera:**
+  - basket: no difference shown;
+  - **fruit to fruit: the shortest-move rule beats the full-knowledge-trained selector by ≈ 11 fruit/h (≈ 7%)**, and beats random.
+  - Where poses differ, the selector picks the oracle's pose less often than chance; shortest picks it 59–69% of the time.
+- **No measurable ceiling** in either cycle: oracle − shortest's interval contains 0, so no "share of the ceiling" is computed. The room left above shortest is at most ≈ 10–15 fruit/h (the upper bounds).
+- **Caveats:**
+  - (i) The fruit-to-fruit result is borderline (upper bound −0.7).
+  - (ii) The 6-R124 preview on the same trees gave +0.8 (−10.4 to +11.7). The step away fired on ≤ 3 trees per run, so the difference between the two versions is mostly run-to-run noise (fruit-to-fruit floor ±9, R138; shortest 155.9 → 165.2). The revisions are not pooled.
+  - (iii) Four comparisons per cycle, no multiplicity correction.
+  - **Safe statement: under the camera, shortest-move is at least as good as the full-knowledge-trained selector in both cycles, and better in fruit to fruit in 6-R137.**
+- **For N5 (the L1p rule, user 2026-12-04):** the camera-trained selector must beat the BEST other arm on the same trees. In fruit to fruit that is now shortest at 165.2, a strong bar; in the basket, shortest 141.1. If it does not win, shortest becomes that cycle's low level.
 
 ## R137. [camera] Definition: revision 6-R137 = 6-R124 + the step away from a mapped fruit (camera environment only) (2026-12-04)
 
