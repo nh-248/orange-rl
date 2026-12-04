@@ -622,7 +622,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 - Elsewhere, 6 events in 8 runs: oracle_d tree 9009 detected OK; 9024 other (wood). Touch failed on 9032 (short_d, rand_d) and 9057 (short_d); detected failed on 9032 (short_d).
 - **No tree outside 9054 was stuck (≥ 2 failed park moves) in any run.** The 9006-type stuck arm did not recur.
 
-**Health:** every run passed the health limits (0 settle failures, 0 onsets except none; fallbacks 0).
+**Health:** every run passed the health limits (0 settle failures, 0 onsets, 0 tree fallbacks).
 
 **Reading (pre-set, pose_compare.py).**
 - **Learned vs heuristic under the camera:**
