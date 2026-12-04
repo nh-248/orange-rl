@@ -173,6 +173,14 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
    - Code ONLY on branch `wrist-camera`, worktree `~/agri_ws/wt/orange_rl_wrist` (COLCON_IGNORE in wt/), by agri-ws-e1. src and the install are untouched.
    - No simulator time until a free slot AND the user's go. Revision bump settled when it touches the env.
    - Step 1 done (commit 7b5c41a on the branch): rig.yaml wrist_camera section; vision_model PoseCamera / WristCamera; check_wrist_camera.py (camera pose = URDF FK over 302 joint states, error 2e-10 m, ALL PASS).
+   - **Progress 2026-12-04** (branch commits 7b5c41a → df74d7b → fe1f8f0 → 3fdb190; all NEW files against master base 80a481d; existing envs and shared modules untouched, per the user's constraint):
+     - an env subclass that looks along every move;
+     - the 2FG7 from OnRobot's meshes;
+     - a robot-description wrapper `urdf/ur5e_2fg7_wristcam.urdf.xacro` (the transform matches the simulator to 2e-10 m);
+     - offline camera-body reach estimate: 3.7% of poses, 1.8% of fruit;
+     - checks ALL PASS.
+     Merging into master needs the user's go, with no chain running.
+   - Side finding for the rig stage (nothing to do now): `ur_moveit_config/config/ur5e_gripper.urdf.xacro` looks for package `onrobot_2fg7`, but the installed package is `onrobot_2fg7_description`, so that file does not expand in this workspace as it stands.
 - OPEN for the user (not decided): the handling section (agri-ws-e1 recommends offline from existing logs, no simulator time); an R132 gate (agri-ws-e1 elaborating).
 
 **ISSUES FOR REVIEW (2026-12-04, for the Saturday review):**
