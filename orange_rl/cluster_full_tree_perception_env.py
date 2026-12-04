@@ -89,10 +89,11 @@ from gazebo_msgs.srv import SpawnEntity
 import rclpy
 try:                                    # MoveIt messages (absent in some offline checks)
     from moveit_msgs.msg import PlanningScene, CollisionObject
+    from moveit_msgs.srv import GetStateValidity
     from geometry_msgs.msg import Pose
     from shape_msgs.msg import SolidPrimitive
 except ImportError:                     # pragma: no cover
-    PlanningScene = CollisionObject = Pose = SolidPrimitive = None
+    PlanningScene = CollisionObject = Pose = SolidPrimitive = GetStateValidity = None
 
 from orange_rl import vision_model as vm
 from orange_rl.cluster_full_tree_hier_env import ClusterFullTreeHierEnv
@@ -164,6 +165,27 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
     # the scene with the arm against it ("start state in collision", R120). Time: the motion up to the
     # stop, then the same motion back (both at the approach's own timing). See _contact_stop.
     REVERSE_AFTER_CONTACT = True
+    # STEP AWAY from a mapped fruit (R134 / R135 stuck arm; user decision 2026-12-03, fixed at gate 1). The
+    # planner's fruit map can put the arm's CURRENT state in collision with a fruit: (a) after a touch -- the
+    # reverse ends at the attempt's start, which in fruit to fruit is INSIDE the canopy and can itself touch the
+    # fruit just mapped (tree 9006; the touch error, TOUCH_POS_SIGMA, can also move it towards the arm); (b) after
+    # a look -- a detected fruit is mapped at the camera estimate (+ FRUIT_MARGIN), which can overlap the arm
+    # where the true fruit does not (tree 9054: at the first look, against the upper arm; the tree generator's
+    # home / park check runs on the TRUE positions). MoveIt then refuses every plan and the arm stays stuck.
+    # Now, after every change of the fruit map (a touch, a look, the first look): if MoveIt finds the current
+    # state in collision with MAPPED FRUIT, tool0 makes one short straight move directly away from them
+    # (_step_away_dir; orientation kept), trying STEP_AWAY_DISTS in turn. Only those fruit are exempt, only along
+    # that step: each step waypoint may touch only them, and the END state must be fully valid with nothing
+    # exempt. The step is planned and checked BEFORE anything moves; if no distance passes, nothing moves (the
+    # old behaviour), *_failed is counted. Wood and every non-fruit object are never exempt (step_away_other).
+    # Time charged: planning + the step's trajectory, to the touching motion or to the look's transition (the
+    # first look's to the first decision). Not scored for contacts (as the reverse). Distances PROVISIONAL.
+    STEP_AWAY = True
+    STEP_AWAY_DISTS = (0.02, 0.04, 0.06)       # m, tried in order (the cap is the last)
+    # A short tool0 step must also be a short ARM motion: near a singularity (the upright HOME pose every tree
+    # starts from) a few cm of tool0 can swing the elbow tens of cm, which no real controller would do to back
+    # off a fruit. A step whose path moves any joint more than this from the start is rejected (PROVISIONAL).
+    STEP_AWAY_MAX_JOINT = 0.35                 # rad
     # N8 (2026-11-27, user 2026-11-18): the occlusion grade's measure, recorded once per tree at the
     # first look (output only: no decision reads it). green_share = leaf pixels / crown pixels on the
     # D435i colour grid (GlobalCamera.green_share). The grade (light / medium / dense) is assigned in
@@ -229,6 +251,7 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
             self.percept["wood_known_at_start"] = int(self._wseg["known"].sum())
         self._update_planning_scene()                 # drop undetected fruit from the scene
         self._access_key = None
+        self._step_away_pending_s = self._step_away(charge="return")   # charged to the first decision
 
     # ── sensing ──────────────────────────────────────────────────
     def _first_look_green(self):
@@ -488,8 +511,10 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
                 depth_max=round(float(depth[hit].max()), 4)))
         return [int(j) for j in hit]
 
-    def _discover_wood(self, segs):
-        """N11: touched wood is felt -> known, into the scene at once (as _discover_by_touch)."""
+    def _discover_wood(self, segs, charge="approach"):
+        """N11: touched wood is felt -> known, into the scene at once (as _discover_by_touch). Then the step-away
+        check: wood is never exempt, so an arm left in collision with the new wood is only COUNTED
+        (step_away_other), unless a mapped fruit is in contact too (charge: as _discover_by_touch)."""
         if not segs:
             return 0
         w = self._wseg
@@ -502,6 +527,7 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
         self._wood_changed()
         self._scene_version += 1
         self._update_planning_scene()
+        self._step_away(charge)
         return len(new)
 
     # ── decision-side accessibility: only from what the robot knows ──
@@ -557,11 +583,17 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
         obs, reward, terminated, truncated, info = super().step(action)
         if info.get("outcome") == "leave":             # LEAVE (R51): the tree is over, no more looks
             info["final_look"] = False
+            reward -= self._time_cost(self._charge_transition(info, float(getattr(self, "_step_away_pending_s", 0.0))))
+            self._step_away_pending_s = 0.0
             return obs, reward, terminated, truncated, self._percept_info(info)
         if 0 <= idx < len(self.oranges) and self.oranges[idx].get("missed"):
             self.oranges[idx]["resolved"] = True       # given up: estimate not good enough
+        extra = float(getattr(self, "_step_away_pending_s", 0.0))   # a step away at the first look
+        self._step_away_pending_s = 0.0
         if self._observe():
             self._update_planning_scene()
+            extra += self._step_away(charge="return")
+        reward -= self._time_cost(self._charge_transition(info, extra))
         dt0 = float(info.get("dt", 0.0))
         info["final_look"] = self._final_look_from_park(info)
         if info["final_look"]:
@@ -609,6 +641,7 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
         if self._observe():
             self._update_planning_scene()
             self._spawn_stat("final_look_new_fruit")
+            self._charge_transition(info, self._step_away(charge="return"))   # in dt - dt0 (step())
         return True
 
     # ── L1p: the hidden-corridor input of a camera-trained pose selector ──
@@ -920,15 +953,17 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
                             sev("envelope", "detected_fruit", i, o, dk_, near[k])
         return dict(firm=firm, brush=brush)
 
-    def _discover_by_touch(self, idxs):
+    def _discover_by_touch(self, idxs, charge="approach"):
         """Q17: fruit the arm touched are now known (true position + the fixed touch error),
         go into the planning scene at once and become selectable. Called from inside the
         motion (_execute_approach / _after_pick), so it happens BEFORE step()'s post-option
         look and final look. A later camera detection with any visible share refines the
-        estimate (seen_frac 0). Returns the number of newly known fruit."""
+        estimate (seen_frac 0). Then the step away if the arm is now in collision with a mapped fruit
+        (STEP_AWAY; its time goes to `charge`: "approach" = the attempt, "deposit" = the carry).
+        Returns the number of newly known fruit."""
         if not self.TOUCH_DISCOVERY or self.CONTACT_RULE == "old":
             return 0
-        new = 0
+        new, mapped = 0, []
         for i in idxs:
             o = self.oranges[i]
             if o["picked"] or not o.get("unknown"):
@@ -941,6 +976,7 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
             o["dec_stale"] = True                     # decision-side IK at the touch estimate
             o["touch_discovered"] = True
             new += 1
+            mapped.append(int(i))
         if new:
             self.percept["touch_discovered"] = self.percept.get("touch_discovered", 0) + new
             self.percept["detected"] = sum(1 for o in self.oranges if not o["unknown"])
@@ -948,7 +984,177 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
             self._access_key = None
             self._mask_config = None
             self._update_planning_scene()             # the next attempt plans around them
+            self._step_away(charge, touched=mapped)
         return new
+
+    # ── step away from a mapped fruit (see STEP_AWAY) ──
+    def _state_contacts(self, q):
+        """MoveIt /check_state_validity at joint state q (attached gripper kept, is_diff). Returns
+        (valid, contacts): contacts = [(body_1, body_2, position (3,))]. valid is None when the service
+        is unavailable or the call failed (the caller then does nothing)."""
+        if not self._state_validity_client.wait_for_service(timeout_sec=1.0):
+            return None, []
+        req = GetStateValidity.Request()
+        req.group_name = "ur_manipulator"
+        req.robot_state.joint_state.name = list(self.JOINT_NAMES)
+        req.robot_state.joint_state.position = [float(v) for v in q]
+        req.robot_state.is_diff = True
+        fut = self._state_validity_client.call_async(req)
+        rclpy.spin_until_future_complete(self._node, fut, timeout_sec=2.0)
+        res = fut.result()
+        if res is None:
+            return None, []
+        return bool(res.valid), [(c.contact_body_1, c.contact_body_2,
+                                  np.array([c.position.x, c.position.y, c.position.z], float)) for c in res.contacts]
+
+    @staticmethod
+    def _quat_from_R(R):
+        """(x, y, z, w) of a rotation matrix (Shepperd)."""
+        R = np.asarray(R, float)
+        t = np.trace(R)
+        if t > 0:
+            s = 2.0 * np.sqrt(t + 1.0)
+            return np.array([(R[2, 1] - R[1, 2]) / s, (R[0, 2] - R[2, 0]) / s, (R[1, 0] - R[0, 1]) / s, 0.25 * s])
+        k = int(np.argmax(np.diag(R)))
+        i, j, m = k, (k + 1) % 3, (k + 2) % 3
+        s = 2.0 * np.sqrt(1.0 + R[i, i] - R[j, j] - R[m, m])
+        q = np.zeros(4)
+        q[i] = 0.25 * s
+        q[j] = (R[j, i] + R[i, j]) / s
+        q[m] = (R[m, i] + R[i, m]) / s
+        q[3] = (R[m, j] - R[j, m]) / s
+        return q
+
+    def _step_away(self, charge="approach", touched=()):
+        """See STEP_AWAY. Called after the planner's fruit map changed (a touch, a look, the first look).
+        If MoveIt finds the CURRENT state in collision with one or more MAPPED FRUIT, step away from them
+        (they alone are exempt along the step; the end must be fully valid). `touched` = the fruit this
+        touch just mapped (counter split only). charge: "approach" / "deposit" -> the time is added to
+        that motion; "return" -> the modelled seconds are returned for the caller to charge.
+        Counters step_away_<touch|detected>_ok / _failed (no step passed: nothing moved), step_away_other
+        (in collision, but with no mapped fruit: left as before). Logged in percept step_away_log."""
+        from rclpy.node import Node
+        if not self.STEP_AWAY or not isinstance(getattr(self, "_node", None), Node):
+            return 0.0                                 # off, or offline (stub node): no simulator, no MoveIt
+        if getattr(self, "_joint_positions", None) is None or getattr(self, "_state_validity_client", None) is None:
+            return 0.0                                 # no joint record / validity service (offline stubs)
+        q0 = np.asarray(self._joint_positions, dtype=float)
+        valid, contacts = self._state_contacts(q0)
+        if valid is None or valid:
+            return 0.0                                 # not in collision (the usual case), or no service
+        ids = {f"col_{o['name']}": i for i, o in enumerate(self.oranges) if not o["picked"] and not o.get("unknown")}
+        mine = [(b1, b2, p) for b1, b2, p in contacts if b1 in ids or b2 in ids]
+        fruit = sorted({ids[b] for b1, b2, _ in mine for b in (b1, b2) if b in ids})
+        kind = "touch" if set(fruit) & {int(i) for i in touched} else "detected"
+        rec = dict(kind=kind, fruit=fruit, links=sorted({b for b1, b2, _ in mine for b in (b1, b2) if b not in ids}),
+                   others=sorted({f"{b1}|{b2}" for b1, b2, _ in contacts if not (b1 in ids or b2 in ids)}),
+                   dist=None, ok=False, plan_s=0.0, traj_s=0.0, max_joint=None)
+        log = self.percept.setdefault("step_away_log", [])
+        if not mine:                                   # in collision, but not with a mapped fruit: not this case
+            rec.update(kind=None, ok=None)
+            log.append(rec)
+            self._spawn_stat("step_away_other")
+            return 0.0
+        o_t, R_t = vm.ur5e_tool0(q0)
+        us = []
+        for k in fruit:                                # one direction per fruit in contact, averaged
+            pts = [p for b1, b2, p in mine if ids.get(b1) == k or ids.get(b2) == k]
+            lk = {b for b1, b2, _ in mine for b in (b1, b2) if b not in ids and (ids.get(b1) == k or ids.get(b2) == k)}
+            us.append(self._step_away_dir(q0, np.asarray(self.oranges[k]["pos"], float), pts, "gripper" in lk))
+        u = np.mean(us, axis=0)
+        u = u / max(np.linalg.norm(u), 1e-9)
+        quat = self._quat_from_R(R_t)
+        exempt = {f"col_{self.oranges[k]['name']}" for k in fruit}
+        plan_tot = 0.0
+        for d in self.STEP_AWAY_DISTS:
+            res, plan_s, traj_s, path = self._cartesian_plan(o_t + u * float(d), quat, self.APPROACH_VEL,
+                                                             avoid_collisions=False)
+            plan_tot += float(plan_s)
+            if res is None or not path:
+                continue
+            jmax = float(np.max(np.abs(np.asarray(path, float) - q0[None])))
+            rec["max_joint"] = round(max(float(rec.get("max_joint") or 0.0), jmax), 3)
+            if jmax > self.STEP_AWAY_MAX_JOINT:
+                continue                               # not a short arm motion (near a singularity)
+            good = True
+            for j, qw in enumerate(path[1:], start=1):
+                v, cs = self._state_contacts(qw)
+                if v is None:
+                    good = False
+                    break
+                if j == len(path) - 1:                 # the END: fully valid, nothing exempt
+                    good = bool(v)
+                elif not v and any(not (b1 in exempt or b2 in exempt) for b1, b2, _ in cs):
+                    good = False                       # on the way: only those fruit may be touched
+                if not good:
+                    break
+            if not good:
+                continue
+            ok = self._cartesian_execute(res, traj_s)
+            if ok:
+                rec.update(dist=float(d), ok=True, plan_s=round(plan_tot, 3), traj_s=round(float(traj_s), 3))
+                log.append(rec)
+                self._spawn_stat(f"step_away_{kind}_ok")
+                return self._charge_step_away(plan_tot, float(traj_s), charge)
+            break                                      # execution failed: do not try a longer step
+        rec.update(plan_s=round(plan_tot, 3))
+        log.append(rec)
+        self._spawn_stat(f"step_away_{kind}_failed")
+        self._node.get_logger().warn(f"[step away] fruit {fruit} vs {rec['links']}: no step of "
+                                     f"{self.STEP_AWAY_DISTS} m cleared it -> arm stays")
+        return self._charge_step_away(plan_tot, 0.0, charge)
+
+    @staticmethod
+    def _step_away_dir(q, centre, points, gripper):
+        """Unit direction tool0 steps in, away from the fruit at `centre` (PURE). Against the GRIPPER the
+        planner's own box (vision_model, = the MoveIt box): outside it, from the centre to the box's closest
+        point; centre inside it, out through the nearest face (the gripper moves the other way). Against
+        another link: from the centre to MoveIt's mean contact point (tool0's side if that is the centre)."""
+        o, R = vm.ur5e_tool0(np.asarray(q, float))
+        c = np.asarray(centre, float)
+        if gripper:
+            p, d = vm._box_closest(c[None], o, R)
+            if d[0] > 1e-6:
+                u = p[0] - c
+            else:
+                loc = (c - o) @ R
+                lo, hi = loc - vm.GRIPPER_BOX_LO, vm.GRIPPER_BOX_HI - loc
+                ax = int(np.argmin(np.minimum(lo, hi)))
+                u = R[:, ax] * (1.0 if lo[ax] < hi[ax] else -1.0)   # fruit leaves through that face
+        else:
+            u = np.mean(np.asarray(points, float), axis=0) - c if len(points) else o - c
+            if np.linalg.norm(u) < 1e-3:
+                u = o - c
+        return u / max(np.linalg.norm(u), 1e-9)
+
+    def _charge_step_away(self, plan_s, traj_s, charge):
+        """The step's modelled time: planning + trajectory at the approach timing. "approach" / "deposit":
+        added to the motion that made the contact (the attempt's _last_exec / the carry's _last_deposit),
+        returns 0; "return": returns the seconds (the caller adds them to the transition)."""
+        if charge == "deposit":
+            dep = getattr(self, "_last_deposit", None)
+            if dep is not None:
+                dep["plan_s"] = float(dep.get("plan_s", 0.0)) + plan_s
+                dep["retreat_s"] = float(dep.get("retreat_s", 0.0)) + traj_s
+            return 0.0
+        if charge == "approach":
+            ex = getattr(self, "_last_exec", None)
+            if ex is not None:
+                ex["plan_s"] = float(ex.get("plan_s", 0.0)) + plan_s
+                ex["exec_s"] = float(ex.get("exec_s", 0.0)) + traj_s
+            return 0.0
+        return float(plan_s) + float(traj_s) * float(self.REAL_TRAJ_SCALE)
+
+    def _charge_transition(self, info, extra):
+        """Add `extra` modelled seconds (a step away after a look) to this transition, as the final look
+        does: dt, ep_time, discount and the option log's escape time. The caller charges the reward."""
+        if extra <= 0.0:
+            return 0.0
+        self._ep_time += extra
+        dt = float(info.get("dt", 0.0)) + extra
+        info.update(dt=dt, ep_time=self._ep_time, discount=self._transition_discount(dt))
+        self._option_escape_dt = float(getattr(self, "_option_escape_dt", 0.0)) + extra
+        return extra
 
     def _path_times(self, ex, n_standoff, n_cart):
         """Times (s from the attempt's start, approach-speed sim seconds) of the executed waypoints:
@@ -1193,7 +1399,7 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
             firm, _brush = self._classify_contacts(path, unk, held=True)   # brushes: counted, no effect
             if firm:
                 self.percept["carry_contacts"] += 1    # counted; the pick stands
-                self._discover_by_touch(firm)          # felt -> known (Q17)
+                self._discover_by_touch(firm, charge="deposit")   # felt -> known (Q17)
         det = self._detected_fruit()                   # Q20: detected fruit on the way out
         if det and path:
             firm, _brush = self._classify_detected(path, det, held=True)
@@ -1205,7 +1411,7 @@ class ClusterFullTreePerceptionEnv(ClusterFullTreeHierEnv):
             if hit:
                 self.percept["carry_contacts"] += 1    # counted; the pick stands (as for fruit)
                 self.percept["carry_wood_contacts"] = self.percept.get("carry_wood_contacts", 0) + 1
-                self._discover_wood(hit)
+                self._discover_wood(hit, charge="deposit")
 
     def _primitive_dt(self, picked):
         dt = super()._primitive_dt(picked)

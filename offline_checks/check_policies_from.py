@@ -34,7 +34,8 @@ def refused(rev, flag, eval_only):
 
 
 show(f"revision {er.ENV_REVISION}; POLICIES_VALID_FROM {er.POLICIES_VALID_FROM}; FULL_KNOWLEDGE_SAME_AS {er.FULL_KNOWLEDGE_SAME_AS}",
-     er.ENV_REVISION == "6-R124" and er.POLICIES_VALID_FROM == ("6-R88",) and er.FULL_KNOWLEDGE_SAME_AS == ())
+     er.POLICIES_VALID_FROM == ("6-R88",) and ((er.ENV_REVISION == "6-R124" and er.FULL_KNOWLEDGE_SAME_AS == ())
+     or (er.ENV_REVISION == "6-R137" and er.FULL_KNOWLEDGE_SAME_AS == ("6-R124",))))
 show("evaluation + --policies-from 6-R88 + a 6-R88 policy -> accepted", refused("6-R88", "6-R88", True) == ('ok', True))
 show("the current revision needs nothing (returns False = not a cross-revision policy)",
      refused(er.ENV_REVISION, None, True) == ('ok', False) and refused(er.ENV_REVISION, None, False) == ('ok', False))

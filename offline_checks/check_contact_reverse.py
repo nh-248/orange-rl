@@ -238,7 +238,8 @@ show("offline (stub node): the time rule applies, nothing is moved",
 show("on by default", PEnv.REVERSE_AFTER_CONTACT is True)
 from orange_rl.env_revision import ENV_REVISION, FULL_KNOWLEDGE_SAME_AS, POLICIES_VALID_FROM
 show(f"revision {ENV_REVISION}; full-knowledge-identical {FULL_KNOWLEDGE_SAME_AS}; policies evaluable from {POLICIES_VALID_FROM}",
-     ENV_REVISION == "6-R124" and FULL_KNOWLEDGE_SAME_AS == () and POLICIES_VALID_FROM == ("6-R88",))
+     ((ENV_REVISION == "6-R124" and FULL_KNOWLEDGE_SAME_AS == ()) or (ENV_REVISION == "6-R137" and FULL_KNOWLEDGE_SAME_AS == ("6-R124",)))
+     and POLICIES_VALID_FROM == ("6-R88",))
 
 print("\nALL CHECKS PASSED" if ok_all else "\nSOME CHECKS FAILED")
 sys.exit(0 if ok_all else 1)

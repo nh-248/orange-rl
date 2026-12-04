@@ -588,7 +588,7 @@ show("... and not counted without the held fruit (approach geometry: the box end
      m._wood_hits(STAND).max() <= 0)
 
 # ───────────── F. revision + provenance ─────────────
-show(f"ENV_REVISION is 6-R119 or later (6-R121, R120; bumped from 6-R88): {ENV_REVISION}", ENV_REVISION in ("6-R119", "6-R121", "6-R124")
+show(f"ENV_REVISION is 6-R119 or later (6-R121, R120; bumped from 6-R88): {ENV_REVISION}", ENV_REVISION in ("6-R119", "6-R121", "6-R124", "6-R137")
      and 'ENV_REVISION = "6-R88"' in (git_show(REF, 'orange_rl/env_revision.py') or ''))
 argv = sys.argv[:]
 sys.argv = [a for a in sys.argv if a != '--cross-version']
