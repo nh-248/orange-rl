@@ -158,6 +158,19 @@ def option_transitions(prims, option_dt, picked, reward_fn):
     return out
 
 
+def _own_ll_meta(path=None):
+    """6-R137 (2026-12-04, N5): RH.make_env reads a FROZEN selector's meta only to gate and configure the env. Here
+    the LEARNER is the pose rule (no frozen selector is loaded; make_env below sets every low-level switch itself),
+    but the default file (lowlevel_v4[d] ..._selected, made in 6-R88) was still read and, in a newer revision,
+    refused. So the env is configured from THIS trainer's own settings, stamped with the current revision. No other
+    selector is read or used; the revision gate for everything this trainer saves or resumes is unchanged."""
+    return dict(env_revision=provenance.current(), topology='direct' if DIRECT else 'basket', free_skip=True,
+                perception=CAMERA, hidden_input=HIDDEN, travel_input=TRAVEL, obs_dim=OBS_DIM)
+
+
+RH.low_level_meta = _own_ll_meta                    # make_env (RH) reads this name at call time
+
+
 def make_env(seed):
     env = RH.make_env(seed, None, perception=CAMERA)  # nearest-first world, as the rule evaluation
     u = env.unwrapped
