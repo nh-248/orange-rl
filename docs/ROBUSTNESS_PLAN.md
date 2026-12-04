@@ -154,6 +154,14 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
   - chain_retrain_r124.sh's revision guard pins "6-R124" and must be updated at the bump.
 - **Consequence for the current chain:** its remaining 6-R124 pose runs (shortest, random, oracle) become a preview. The N5 comparison uses the new revision's runs.
 
+**ISSUES FOR REVIEW (2026-12-04, for the Saturday review):**
+- (R137) **A real check failure was wrongly excused at the 6-R137 apply:** check_validity_gripper ("no other module builds its own validity request": the step away's `_state_contacts`). The chain's pre-existing test ran the check on a HEAD worktree, but the check reads hard-coded `src/` paths, so it tested the patched code again.
+  - Substance: the request sets `is_diff = True`, so no result is affected.
+  - The check was rewritten by agri-ws-e1 (`env6-R124/supervise/check_validity_gripper_r137.patch`, sha256 ce6c903bf6a34f0e…): every GetStateValidity request anywhere must set is_diff, checked on the syntax tree, with a mutation test; it honours `ORANGE_RL_SRC`. Applied as its own commit after g1_oracle_d.
+  - The commit message of 39a424d ("full offline suite PASS") is wrong for this one check; noted in R137, history not rewritten.
+  - Future apply chains: never excuse a check whose source hard-codes `/home/eue/agri_ws/src` unless it honours an override variable.
+- (R139) 6-R124 pose-level preview: the learned selector shows no difference from shortest / random under the camera, and no ceiling is measurable. The 6-R137 version (R140) is the reference.
+
 **ISSUES FOR REVIEW (2026-12-03, for the gate-1 review with the user):**
 - (R135, DECISION FOR THE USER, not blocking) **Stuck arm under the camera in fruit to fruit.** A fruit can enter the planner's map overlapping the arm while the arm waits inside the canopy. MoveIt then rejects every plan, including the escape to park, and the arm stays stuck for the rest of the tree.
   - Seen once in 420 rule-trees outside tree 9054 (random on tree 9006: 1 pick vs nearest's 5), never in the basket. It decided the only "significant" order effect in V3 (random −11.5 → −10.5, n.s., without that tree).

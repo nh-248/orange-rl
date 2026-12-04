@@ -138,6 +138,7 @@ Handover summary for a new chat. Sources of truth: `docs/RESULTS_LEDGER.md` (eve
 ### Camera
 - **6-R124 (NEW), 60 trees:** V4 basket rules: nearest 139.8; no rule differs from nearest (best lam1.0 +4.4, −1.7 to +10.3). The camera costs −25.4 (−39.1 to −12.1), −15%, vs full knowledge in 6-R124 [R134].
 - **6-R124:** V3 fruit-to-fruit rules: nearest 158.5; no deterministic rule differs from nearest. **Fruit to fruit − basket under the camera +19.1 (+9.2 to +28.9), +13%**, best vs best; narrower than under full knowledge by −13.4 (n.s.). Random −11.5 is not robust (one stuck-arm tree) [R135].
+- **6-R124 pose level (PREVIEW, re-run in 6-R137):** the full-knowledge-trained selector does not beat shortest or random under the camera (selector − shortest −4.7 basket, +0.8 fruit to fruit, n.s.); no measurable ceiling [R139]. Noise floors ±5.6 / ±9 [R136, R138].
 - **6-R88 (OLD), 30 trees, below:**
 - **V4 basket rules:** nearest 140.8, lam0.5 141.3; quickest, lam1.0 and keystone are worse than nearest [R97].
 - **V3 fruit-to-fruit rules:** best quickest 160.2, nearest 151.3; no rule beats nearest [R99].
@@ -242,7 +243,7 @@ Reward and learner stay unchanged; the full-knowledge selectors are untouched [R
 - tags [basket] / [direct], [full knowledge] / [camera], and **[oracle]** for oracle runs;
 - a row in the G4 run register.
 
-Next free ID: **R137**. Current revision **6-R124** (both conditions, R124; 6-R119 kept no result). In the ledger, 6-R124 entries are Part A0 (NEW) and 6-R88 entries Part A (OLD); in THESIS_RESULTS, 6-R124 rows are §6f (full knowledge) and §6g (camera), and §6d / §6e are the 6-R88 record.
+Next free ID: **R140**. Camera revision **6-R137** (R137, from 2026-12-04; full knowledge = 6-R124). Current revision **6-R124** (both conditions, R124; 6-R119 kept no result). In the ledger, 6-R124 entries are Part A0 (NEW) and 6-R88 entries Part A (OLD); in THESIS_RESULTS, 6-R124 rows are §6f (full knowledge) and §6g (camera), and §6d / §6e are the 6-R88 record.
 
 **Plan.** Document every agreed trial in `ROBUSTNESS_PLAN.md` the same turn.
 

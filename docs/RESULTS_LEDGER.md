@@ -167,6 +167,14 @@ Pose-level runs (`run_fulltree_diagnostic.py`) always use the **nearest-first** 
 | `cam_rules_b` (`chain_cam1_r124.sh`) | V4: basket rules under the camera, 60 trees 9000–9059 | R134 | camera | basket | the seven rules | `lowlevel_v4` (6-R88, via --policies-from) | — | the camera rules (and the camera's cost vs full knowledge) |
 | `cam_rules_d` (`chain_cam1_r124.sh`) | V3: fruit-to-fruit rules under the camera, 60 trees 9000–9059 | R135 | camera | direct | the eight rules (+ tsp) | `lowlevel_v4d_ft` (6-R88, via --policies-from) | on | the camera rules; fruit to fruit − basket under the camera |
 | `cam_rep_b` (`chain_cam1_r124.sh`) | camera nearest-first replicate (noise floor) | R136 | camera | basket | nearest | `lowlevel_v4` (6-R88, via --policies-from) | — | the camera noise floor |
+| `cam_rep_d` (`chain_cam1_r124.sh`) | camera nearest-first replicate (noise floor) | R138 | camera | direct | nearest | `lowlevel_v4d_ft` (6-R88) | on | the camera noise floor |
+| `cam_short_b/d`, `cam_rand_b/d`, `cam_oracle_b/d` (`chain_cam1_r124.sh`) | camera pose level: shortest / random / [oracle] (N9p) | R139 | camera | basket / direct | nearest | shortest / random / oracle | direct: on | learned selector vs heuristics + the ceiling (6-R124 preview) |
+
+**6-R137 (camera revision, from 2026-12-04; full knowledge = 6-R124).**
+
+| run (supervise name) | code | ledger | knowledge | cycle | order | pose choice | carry-down | evaluates |
+|---|---|---|---|---|---|---|---|---|
+| `g1_smoke_b/d`, `g1_sel_b/d`, `g1_short_b/d`, `g1_rand_b/d`, `g1_oracle_b/d` (`chain_gate1_r137.sh`) | the camera pose level re-run in 6-R137 | R137, R140 | camera | basket / direct | nearest | selector (6-R88) / shortest / random / oracle | direct: on | the N5 comparison base + the ceiling |
 
 **6-R61 (previous revision; still the evidence where not re-measured).** No carry-down, no drop rule, no catch net.
 
@@ -199,12 +207,22 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 - **env-v5:** from 2026-10-23. Validated 6 cm post-grasp retreat, carry recovery; perception (global camera) from 2026-10-26. 80 mm fruit.
 - **env-v6:** from 2026-11-04. 65 mm fruit, real arm speed, fruit clusters + gripper envelope (R56), and further corrections. Redefined several times before any valid result (revisions R50, R56, R58, R59); its first valid revision is 6-R61 (from 2026-11-07); 6-R88 (2026-11-16 → 29) = 6-R61 + the catch net (R79) + release rule and stepped net (R85) + the gripper-validity fix (R88), now the OLD environment; **the CURRENT revision is 6-R124 (from 2026-11-29) = 6-R88 + the settle safety net + the camera reverse-out (R124), the NEW (fixed) environment**; 6-R79 / 6-R85 were intermediate (geometry and smokes only). Earlier env-v6 revisions belong to the old record.
 
+### A00. CAMERA REVISION 6-R137 (from 2026-12-04): the camera environment with the step away. Full knowledge = 6-R124 (identical).
+
+6-R137 = 6-R124 + the step away from a mapped fruit (camera only, R137). Folder `experiment_results/env6-R137/`. The 6-R124 camera results (R134–R136, R138, R139) stay labelled 6-R124 and are never pooled with 6-R137 rows. Full-knowledge results are 6-R124 (`FULL_KNOWLEDGE_SAME_AS = ("6-R124",)`).
+
+| ID | measured | environment | use for the thesis | notes |
+|---|---|---|---|---|
+| R137 | 2026-12-04 | env-v6 **6-R137** (definition) | DEFINITION | the step away; camera only; applied 02:31 (commit 39a424d) by chain_gate1_r137; a check failure wrongly excused at the apply (check_validity_gripper; substance OK, to fix) |
+
 ### A0. NEW (FIXED) ENVIRONMENT: env-v6, revision 6-R124 (from 2026-11-29). Quote these.
 
 6-R124 = 6-R88 + the settle safety net (the start-state glitch removed) + the camera reverse-out + the onset recorder (R124). Folder `experiment_results/env6-R124/`. Full-knowledge models in 6-R124 are 6-R88-trained (`--policies-from 6-R88`) until the R132 retrain. R125–R131 compare 6-R124 with the 6-R88 records as paired contrasts.
 
 | ID | measured | environment | use for the thesis | notes |
 |---|---|---|---|---|
+| R139 | 2026-12-04 | env-v6 (6-R124), **[basket] + [direct] [camera] the POSE level: learned selector vs shortest / random, and the [oracle] ceiling, 60 trees** (cam_rep, cam_short, cam_rand, cam_oracle) | VALID (validation; thresholds PROVISIONAL); a 6-R124 PREVIEW, re-run in 6-R137 | selector − shortest: basket −4.7 (−11.1 to +1.9), fruit to fruit +0.8 (−10.4 to +11.7); no ceiling measurable (oracle − shortest +1.5 / +10.6, both n.s.); `env6-R124/analysis/pose_compare_6-R124.txt` |
+| R138 | 2026-12-03 | env-v6 (6-R124), **[direct] [camera] nearest-first replicate, 60 trees** (`cam_rep_d`): the camera noise floor | VALID (method) | −1.9 (−10.8 to +7.3); per-tree SD 22.1 per run |
 | R136 | 2026-12-03 | env-v6 (6-R124), **[basket] [camera] nearest-first replicate, 60 trees** (`cam_rep_b`): the camera noise floor | VALID (method) | replicate − original nearest −2.5 (−8.2 to +3.0); per-tree noise SD 16.3 per run; `env6-R124/analysis/auto_cam_rep_b.txt` |
 | R135 | 2026-12-02 | env-v6 (6-R124), **[direct] [camera] V3: the order rules under the camera, 60 trees** (`cam_rules_d`), and **fruit to fruit − basket under the camera** | VALID (validation; contact thresholds PROVISIONAL) | nearest 158.5; no deterministic rule differs from nearest; random −11.5 (−21.8 to −0.7) but n.s. without tree 9006, where its arm got stuck; **fruit to fruit − basket [camera] best vs best +19.1 (+9.2 to +28.9), +13%**; camera cost nearest −31.7 (−16%); `env6-R124/analysis/cam_r124_direct.txt`, `cam_cycle_r124.txt` |
 | R134 | 2026-12-01 | env-v6 (6-R124), **[basket] [camera] V4: the order rules under the camera, 60 trees** (`cam_rules_b`, chain_cam1_r124) | VALID (validation; contact thresholds PROVISIONAL) | nearest 139.8; no rule differs from nearest (lam1.0 +4.4, −1.7 to +10.3; random +0.1); the camera costs nearest −25.4 (−39.1 to −12.1), −15%, vs [full knowledge] 6-R124 on trees 9000–9029; `env6-R124/analysis/cam_r124_basket.txt` |
@@ -373,10 +391,18 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 ## Summary table
 
+### A00. CAMERA REVISION 6-R137 (from 2026-12-04; full knowledge = 6-R124)
+
+| ID | Result | Status |
+|---|---|---|
+| R137 | **Definition: 6-R137 = 6-R124 + the step away from a mapped fruit (camera only).** After every change of the fruit map, if MoveIt finds the arm in collision with mapped fruit, tool0 steps 2 / 4 / 6 cm straight away (only those fruit exempt; the end fully valid; wood never exempt; joint guard 0.35 rad; time charged). Live proof: tried on tree 9054 in both cycles (it fails there, as predicted). The apply excused a real failure of check_validity_gripper (the new validity request sets is_diff, so the substance holds; the check is to be fixed). | DEFINITION |
+
 ### A0. NEW (FIXED) ENVIRONMENT (env-v6, revision 6-R124, from 2026-11-29)
 
 | ID | Result | Status |
 |---|---|---|
+| R139 | **[camera] pose level in 6-R124 (60 trees, nearest-first; a PREVIEW, re-run in 6-R137): the learned selector (full-knowledge-trained, 6-R88) does not beat the simple rules. Selector − shortest: basket −4.7 (−11.1 to +1.9), fruit to fruit +0.8 (−10.4 to +11.7); selector − random +0.6 / +5.4, all n.s. No measurable ceiling: oracle − shortest +1.5 (−5.7 to +8.7) basket, +10.6 (−0.0 to +20.8) fruit to fruit. Where poses differ, shortest picks the oracle's pose 54% / 69% of the time, the selector 28% / 27%.** | VALID (validation; PROVISIONAL thresholds); preview |
+| R138 | **[direct] [camera] noise floor in 6-R124: nearest-first re-run unchanged on the same 60 trees: −1.9 (−10.8 to +7.3); per-tree SD 22.1 per run.** A fruit-to-fruit camera lead within about ±9 fruit/h is within run-to-run noise. | VALID (method) |
 | R136 | **[basket] [camera] noise floor in 6-R124: the same rule (nearest-first) re-run unchanged on the same 60 trees differs by −2.5 (−8.2 to +3.0) fruit/h; per-tree noise SD 16.3 per run; 27 of 60 trees pick a different number of fruit.** A camera lead within about ±5.6 fruit/h (basket, 60 trees) is within run-to-run noise. | VALID (method) |
 | R135 | **[direct] [camera] V3 in 6-R124 (60 trees): nearest-first 158.5 fruit/h; no deterministic rule differs from nearest (best lam0.5 163.3, +4.7, −6.2 to +15.0). Random −11.5 (−21.8 to −0.7) is NOT robust: without tree 9006 (random's arm stuck after a contact) −10.5 (−20.9 to +0.2). The thesis comparison under the camera: fruit to fruit − basket best vs best +19.1 (+9.2 to +28.9), +13%; every deterministic rule positive. The camera narrows the cycle lead by −13.4 (−31.4 to +3.2) best vs best, n.s.** The camera costs fruit to fruit 16–25% against full knowledge. | VALID (validation; contact thresholds PROVISIONAL) |
 | R134 | **[basket] [camera] V4 in 6-R124 (60 trees 9000–9059): nearest-first 139.8 fruit/h; no order rule differs measurably from nearest (best lam1.0 144.2, +4.4, −1.7 to +10.3; random +0.1). The camera costs 12–19% against [full knowledge] in 6-R124 (nearest −25.4, −39.1 to −12.1, trees 9000–9029), about one pick fewer per tree.** Most reverse-out stops are hidden wood (47 of 70 for nearest); every reverse succeeded. Start-state failures 2–11 per rule, clustered on a few trees, with 0 oscillation onsets: flagged. | VALID (validation; contact thresholds PROVISIONAL) |
@@ -551,9 +577,101 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 ---
 ---
 
+# PART A00. CAMERA REVISION 6-R137 (from 2026-12-04): the step away. Full knowledge = 6-R124.
+
+**Every entry here is measured in 6-R137** = 6-R124 + the step away from a mapped fruit, camera environment only (R137). Folder `~/agri_ws/experiment_results/env6-R137/`. The full-knowledge definition is identical to 6-R124 (`FULL_KNOWLEDGE_SAME_AS = ("6-R124",)`, proved by check_step_away_bump), so full-knowledge results are quoted as 6-R124. **6-R137 camera rows are never pooled with 6-R124 camera rows.** Newest first.
+
+## R137. [camera] Definition: revision 6-R137 = 6-R124 + the step away from a mapped fruit (camera environment only) (2026-12-04)
+
+**Setting.**
+- Environment definition (no measurement). New revision **6-R137**, results folder `experiment_results/env6-R137/`. **Camera environment only**; full knowledge unchanged (= 6-R124).
+- User decisions 2026-12-03: fix the stuck arm at gate 1 ("Yes, confirm", incl. the oracle re-run; confirmed in agri-ws-17's session); apply automatically before the review ("Start automatically"). The design was widened from "after a touch" to "after any change of the fruit map" (agri-ws-17 + agri-ws-e1), because the generator rule first agreed would have changed nothing (R135 addendum 2 / ROBUSTNESS_PLAN). To be confirmed at the Saturday review.
+- Patches: `env6-R124/supervise/step_away_gate1.patch` (agri-ws-e1, sha256 17f2ac3b14a59ef2…, reviewed by agri-ws-17) + `r137_bump.patch` (agri-ws-17, sha256 1647890769f50e8a…, reviewed by agri-ws-e1). Applied by `chain_gate1_r137.sh` on 2026-12-04 at 02:31, commit 39a424d.
+
+**Status: DEFINITION** (in force from commit 39a424d).
+
+1. **The step away.**
+   - After every change of the planner's fruit map (a touch, the post-option look, the final look, the first look), MoveIt `/check_state_validity` checks the arm's CURRENT state.
+   - If it is in collision with MAPPED FRUIT, tool0 makes one short straight move directly away from them, orientation kept, at 2, then 4, then 6 cm (`STEP_AWAY_DISTS`, PROVISIONAL).
+   - Only those fruit are exempt, only along the step; every waypoint may touch only them, and the END must be fully valid with nothing exempt.
+   - **Joint guard:** a step whose path moves any joint more than 0.35 rad is rejected (`STEP_AWAY_MAX_JOINT`, PROVISIONAL), because near the singular HOME pose a few cm of tool0 can swing the elbow.
+   - Planned and checked before anything moves. If no distance passes, nothing moves (the old behaviour) and `*_failed` is counted.
+   - Wood and non-fruit objects are never exempt (`step_away_other`; touched wood is only counted).
+   - **Time charged:** to the touching motion (attempt or carry), to the look's transition, or (first look) to the first decision.
+   - Counters `step_away_touch_ok/_failed`, `step_away_detected_ok/_failed`, `step_away_other`; per-call `step_away_log`.
+2. **Why:**
+   - R135: on tree 9006 a fruit mapped by touch overlapped the arm at the attempt's start inside the canopy, and every later plan failed.
+   - R134: on tree 9054 a detected fruit, mapped at the camera estimate + 5 mm (`FRUIT_MARGIN`), overlaps the upper arm at HOME; the true fruit does not.
+   - A real fruit touching the arm does not block motion.
+3. **Unchanged:** the tree generator (its home / park check already uses the true fruit), every full-knowledge module (byte-identical to 6-R124, check_step_away_bump), `POLICIES_VALID_FROM = ("6-R88",)`.
+
+**The apply (chain_gate1_r137).**
+- It waited for chain_cam1_r124's end (02:18; cam_oracle_d passed its health limits). Shas, dry runs, one build, the full suite, one commit, the 6-R88 selectors linked, smokes PASS (exit 0, no Traceback).
+- **A real check failure was wrongly excused:** `check_validity_gripper` fails ("no other module builds its own validity request": the step away's `_state_contacts`).
+  - The chain's rule was "a check that also fails on HEAD without the patches is pre-existing and not blocking". But this check reads the hard-coded `src/orange_rl/` files, so on the HEAD worktree it still read the PATCHED files. It "failed on HEAD" for that reason and was logged as PRE-EXISTING. The commit message's "Full offline suite PASS" is therefore wrong for this check.
+  - **Substance:** the new request sets `is_diff = True` (the attached gripper kept), which is what the check protects (R88), so no result is affected in agri-ws-17's reading.
+  - **To do (flagged):** fix the check's rule ("every GetStateValidity request anywhere sets is_diff") with agri-ws-e1's review, and fix the pre-existing logic so a check with hard-coded src paths cannot be excused.
+- **Live proof (the pre-set step-away rule, `env6-R124/analysis/step_away_rule.py`, sha256 a5a5438b0b1d974e…):** g1_sel_b and g1_sel_d each logged `step_away_detected_failed: 1` on tree 9054, so MoveIt's contact list is read live. It fails there, as predicted (upper arm at the singular HOME pose). Elsewhere 0 / 0. No stuck tree outside 9054 in fruit to fruit. PASS in both cycles.
+
+**Consequences.**
+- From 2026-12-04 every camera run is 6-R137. The camera pose runs (selector, shortest, random) and the oracle are re-run in 6-R137 (g1_*; R140 when complete). The 6-R124 versions (R138, R139) are a preview.
+- The camera rules runs V3 / V4 (R134, R135) stay as the 6-R124 validation.
+- Tree 9054 stays a dead tree (the step cannot clear it); the pre-set exclusion rule for such trees is proposed for the test trees (ROBUSTNESS_PLAN).
+
+---
+---
+
 # PART A0. NEW (FIXED) ENVIRONMENT: env-v6, revision 6-R124 (from 2026-11-29)
 
 **Every entry in this part is measured in the new, fixed environment** 6-R124 = 6-R88 + the settle safety net in both conditions + the camera reverse-out after a firm contact + the onset recorder (R124). Results folder `~/agri_ws/experiment_results/env6-R124/`. Full-knowledge models are 6-R88-trained and evaluated here (`--policies-from 6-R88`) until the retrain (R132). Newest first.
+
+## R139. [basket] + [direct] [camera] The pose level in 6-R124 (a preview): the learned pose selector does not beat shortest-move or random, and no ceiling is measurable (2026-12-04)
+
+**Setting.**
+- Runs (chain_cam1_r124, 2026-12-03 → 12-04, handed off automatically, health limits PASS; logged afterwards under the auto-continue rule): `cam_rep_b/d` (the selector, R136 / R138), `cam_short_b/d` (`--pose-rule shortest`), `cam_rand_b/d` (`--pose-rule random`), `cam_oracle_b/d` (`--pose-rule oracle`, **[oracle]** N9p).
+- **Revision 6-R124**, folders `env6-R124/eval_v6_perception_touch[_direct]_pose<rule>[_llv4d_ft]_armsnearest/`. **[camera]** as R134; thresholds PROVISIONAL.
+- **[basket]** and **[direct]** (carry-down on). Order: nearest-first only, until done. Pose choice: the full-knowledge selector `lowlevel_v4` / `lowlevel_v4d_ft` (trained in 6-R88, `--policies-from 6-R88`), vs shortest joint move, vs a random legal pose, vs the oracle.
+- The [oracle] probes every legal pose against the camera's scene AND the true hidden fruit, and executes the cheapest eligible one. It is a bound, not a policy.
+- Trees 9000–9059. Fruit/h at τ 30 s; 95% paired percentile bootstrap, 20,000.
+- **Analysis frozen before any of these results existed:** `env6-R124/analysis/pose_compare.py` (agri-ws-e1, sha256 9b479b6898cb2595…) → `pose_compare_6-R124.txt`. Its pre-set reading: a learned win / loss only if the interval excludes 0; the ceiling share only if oracle − shortest's interval is above 0.
+
+**Status: VALID** (validation), a **PREVIEW**: the same runs are repeated in 6-R137 (R137), and that version is the one the camera pose training (N5) is compared against. Never pooled with 6-R137.
+
+| [camera] 6-R124, 60 trees | [basket] | [direct] fruit to fruit |
+|---|---|---|
+| selector (full-knowledge-trained) | 137.2 | 156.6 |
+| shortest | 141.9 | 155.9 |
+| random | 136.6 | 151.2 |
+| [oracle] | 143.4 | 166.4 |
+| **selector − shortest (primary)** | **−4.7 (−11.1 to +1.9)** | **+0.8 (−10.4 to +11.7)** |
+| selector − random | +0.6 (−5.9 to +7.2) | +5.4 (−3.4 to +14.2) |
+| shortest − random | +5.2 (−1.4 to +12.0) | +4.7 (−7.6 to +16.5) |
+| **[oracle] − shortest (the ceiling)** | +1.5 (−5.7 to +8.7) | +10.6 (−0.0 to +20.8) |
+| [oracle] − selector | +6.2 (−0.4 to +12.5) | **+9.8 (+0.2 to +19.6)** |
+| decisions with ≥ 2 eligible poses: selector = oracle / shortest = oracle | 28% / 54% (158 decisions) | 27% / 69% (177) |
+| without the gap trees 9054 + 9006: selector − shortest | −3.9 (−10.4 to +2.7) | +0.6 (−10.6 to +11.8) |
+
+**Contacts (60 trees, PROVISIONAL):** firm fruit contacts 14–25 per run; brushes per pick 0.66–0.80 (basket), 0.46–0.58 (fruit to fruit), with no consistent ordering between pose rules. All reverse-out stops were reversed.
+
+**Health:** every run passed the health limits (instant plan failures 2–13, 0 settle failures, ≤ 4 zero-pick trees, onsets ≤ 1).
+
+**Reading (pre-set).**
+- **Learned vs heuristic under the camera (the user's main question): no difference shown in either cycle.** The full-knowledge-trained selector neither beats nor loses to shortest-move or random. The basket point estimate favours shortest (−4.7), inside the noise floor (±5.6, R136).
+- **No measurable ceiling:** in neither cycle is oracle − shortest's interval above 0, so no "share of the ceiling" is computed. Fruit to fruit comes close (+10.6, −0.0 to +20.8), and there the oracle beats the selector (+9.8, +0.2 to +19.6).
+- **Per decision:** where poses differ, the shortest rule picks the oracle's pose about twice as often as the selector (54% / 69% vs 28% / 27%). The selector's choices look different from the oracle's without costing measurable fruit/h.
+- This is the 6-R124 PREVIEW; the 6-R137 re-run is the reference (R140).
+
+## R138. [direct] [camera] Nearest-first replicate in 6-R124: the camera noise floor for fruit to fruit is ≈ ±9 fruit/h on 60 trees (2026-12-03)
+
+**Setting.**
+- Run `cam_rep_d` (the camera nearest-first replicate, fruit to fruit), chain_cam1_r124, 2026-12-03 15:21 → 16:43, handed off automatically (health limits PASS), logged afterwards.
+- **Revision 6-R124**, folder `env6-R124/eval_v6_perception_touch_direct_llv4d_ft_armsnearest/`. **[camera]** as R134. **[direct]**, carry-down on. Nearest-first only. Pose choice `lowlevel_v4d_ft` (6-R88). Trees 9000–9059. The same setting as R135's nearest row, re-run unchanged.
+- Note: agri-ws-e1 ran the full offline suite on the same machine from 15:25 to 15:39 (load ≈ 9.7). Planning wall time counts in the modelled time, so this run's times may be slightly inflated in that window.
+
+**Status: VALID** (method: the noise floor).
+- Replicate 156.6 vs the original 158.5: **−1.9 (−10.8 to +7.3)**; half-width ≈ ±9 on 60 trees. Per-tree SD ≈ 22.1 per run; 24 of 60 trees pick a different number of fruit.
+- Health: instant plan failures 13; 0 settle failures, 0 onsets; 1 zero-pick tree; 74 reverse-out stops, all reversed.
+- **Reading:** under the camera, fruit-to-fruit differences of a few fruit/h are within run-to-run noise. Every deterministic rule − nearest in R135 (−7.9 to +4.7) is inside it, and so is random's −11.5 once tree 9006 is set aside. The fruit-to-fruit floor is wider than the basket's (±5.6, R136), consistent with its larger per-tree spread.
 
 ## R136. [basket] [camera] Nearest-first replicate in 6-R124: the camera noise floor for the basket is ≈ ±5.6 fruit/h on 60 trees (2026-12-03)
 
