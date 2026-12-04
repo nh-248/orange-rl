@@ -155,6 +155,11 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
 - **Consequence for the current chain:** its remaining 6-R124 pose runs (shortest, random, oracle) become a preview. The N5 comparison uses the new revision's runs.
 
 **ISSUES FOR REVIEW (2026-12-04, for the Saturday review):**
+- (Novelty, `docs/NOVELTY_CHECK_2026-12-04.md`, PROPOSAL for the user) The two-level framework has a close 2026 counterpart (Lang et al., IJCAI 2026, tomato), and the cycle advantage is known qualitatively (pick-and-catch / drop designs). The most defensible contribution found: a strong-baseline, headroom-bounded test of learning in harvest decisions.
+  - Proposed: add one WEAK baseline of the kind published RL work compares against (left-to-right / fixed order), evaluation only, ≈ 1.5 h per cycle, to show learning beats weak baselines but not strong ones.
+  - Real-robot cycle timing for the cycle-design claim.
+  - A systematic literature search before claiming novelty.
+  - Not agreed yet.
 - (R137) **A real check failure was wrongly excused at the 6-R137 apply:** check_validity_gripper ("no other module builds its own validity request": the step away's `_state_contacts`). The chain's pre-existing test ran the check on a HEAD worktree, but the check reads hard-coded `src/` paths, so it tested the patched code again.
   - Substance: the request sets `is_diff = True`, so no result is affected.
   - The check was rewritten by agri-ws-e1 (`env6-R124/supervise/check_validity_gripper_r137.patch`, sha256 ce6c903bf6a34f0e…): every GetStateValidity request anywhere must set is_diff, checked on the syntax tree, with a mutation test; it honours `ORANGE_RL_SRC`. Applied as its own commit after g1_oracle_d.
