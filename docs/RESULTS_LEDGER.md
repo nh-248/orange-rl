@@ -661,6 +661,13 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 - **Per decision:** where poses differ, the shortest rule picks the oracle's pose about twice as often as the selector (54% / 69% vs 28% / 27%). The selector's choices look different from the oracle's without costing measurable fruit/h.
 - This is the 6-R124 PREVIEW; the 6-R137 re-run is the reference (R140).
 
+**Addendum (2026-12-04), POST-HOC, outside the pre-set reading: the selector agrees with the oracle less often than chance.** agri-ws-e1, `env6-R124/analysis/oracle_chance_agreement.py` (sha256 21d62bcea57b6b86…) → `oracle_chance_agreement_6-R124.txt`; checked by agri-ws-17.
+- Chance = how often a random eligible pose equals the oracle's pick: the mean of 1 / (number of eligible poses), over the same decisions as above (≥ 2 eligible, no fallback).
+- **[basket]**, cam_oracle_b, 158 decisions on 54 trees: random 40%, **selector 28%**, shortest 54%.
+- **[direct]**, cam_oracle_d, 177 decisions on 57 trees: random 35%, **selector 27%**, shortest 69%.
+- Reading (descriptive only; decisions cluster by tree, so no test): under the camera, the full-knowledge-trained selector picks the oracle's pose LESS often than chance in both cycles, while shortest is well above chance. Its full-knowledge preferences do not carry over to the camera. The throughput difference (selector − shortest) is not measurable at 60 trees, so the disagreement costs no measurable fruit/h here.
+- It frames the camera pose training (N5, already decided): shortest is close to the oracle's choice, so a camera-trained selector has to beat a strong rule.
+
 ## R138. [direct] [camera] Nearest-first replicate in 6-R124: the camera noise floor for fruit to fruit is ≈ ±9 fruit/h on 60 trees (2026-12-03)
 
 **Setting.**
