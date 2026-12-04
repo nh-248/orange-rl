@@ -222,6 +222,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | measured | environment | use for the thesis | notes |
 |---|---|---|---|---|
+| R141 | 2026-12-04 | env-v6 (6-R124), **[full knowledge] + [camera] × [basket] + [direct] ORDER HEADROOM in travel (offline proxy, before R132)** | VALID (method; a bound on one channel only) | best possible order vs nearest-first, travel only: direct full knowledge +3.4 (+0.9 to +6.5); basket 0 by construction; direct camera +0.1; all below the detectable difference; `env6-R124/analysis/order_headroom.txt` |
 | R139 | 2026-12-04 | env-v6 (6-R124), **[basket] + [direct] [camera] the POSE level: learned selector vs shortest / random, and the [oracle] ceiling, 60 trees** (cam_rep, cam_short, cam_rand, cam_oracle) | VALID (validation; thresholds PROVISIONAL); a 6-R124 PREVIEW, re-run in 6-R137 | selector − shortest: basket −4.7 (−11.1 to +1.9), fruit to fruit +0.8 (−10.4 to +11.7); no ceiling measurable (oracle − shortest +1.5 / +10.6, both n.s.); `env6-R124/analysis/pose_compare_6-R124.txt` |
 | R138 | 2026-12-03 | env-v6 (6-R124), **[direct] [camera] nearest-first replicate, 60 trees** (`cam_rep_d`): the camera noise floor | VALID (method) | −1.9 (−10.8 to +7.3); per-tree SD 22.1 per run |
 | R136 | 2026-12-03 | env-v6 (6-R124), **[basket] [camera] nearest-first replicate, 60 trees** (`cam_rep_b`): the camera noise floor | VALID (method) | replicate − original nearest −2.5 (−8.2 to +3.0); per-tree noise SD 16.3 per run; `env6-R124/analysis/auto_cam_rep_b.txt` |
@@ -403,6 +404,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | Result | Status |
 |---|---|---|
+| R141 | **Order headroom through TRAVEL (offline, 6-R124): the best possible picking order saves at most ≈ +3.4 fruit/h (+0.9 to +6.5) over nearest-first in fruit to fruit under full knowledge, 0 in the basket (by construction), +0.1 under the camera; every value below the smallest difference the runs can detect (≈ 8 at 30 trees).** A retrain cannot produce a detectable win through travel alone; reachability, failures, LEAVE timing and (camera) what each pick reveals are NOT covered. | VALID (method) |
 | R139 | **[camera] pose level in 6-R124 (60 trees, nearest-first; a PREVIEW, re-run in 6-R137): the learned selector (full-knowledge-trained, 6-R88) does not beat the simple rules. Selector − shortest: basket −4.7 (−11.1 to +1.9), fruit to fruit +0.8 (−10.4 to +11.7); selector − random +0.6 / +5.4, all n.s. No measurable ceiling: oracle − shortest +1.5 (−5.7 to +8.7) basket, +10.6 (−0.0 to +20.8) fruit to fruit. Where poses differ, shortest picks the oracle's pose 54% / 69% of the time, the selector 28% / 27%.** | VALID (validation; PROVISIONAL thresholds); preview |
 | R138 | **[direct] [camera] noise floor in 6-R124: nearest-first re-run unchanged on the same 60 trees: −1.9 (−10.8 to +7.3); per-tree SD 22.1 per run.** A fruit-to-fruit camera lead within about ±9 fruit/h is within run-to-run noise. | VALID (method) |
 | R136 | **[basket] [camera] noise floor in 6-R124: the same rule (nearest-first) re-run unchanged on the same 60 trees differs by −2.5 (−8.2 to +3.0) fruit/h; per-tree noise SD 16.3 per run; 27 of 60 trees pick a different number of fruit.** A camera lead within about ±5.6 fruit/h (basket, 60 trees) is within run-to-run noise. | VALID (method) |
@@ -681,6 +683,37 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 # PART A0. NEW (FIXED) ENVIRONMENT: env-v6, revision 6-R124 (from 2026-11-29)
 
 **Every entry in this part is measured in the new, fixed environment** 6-R124 = 6-R88 + the settle safety net in both conditions + the camera reverse-out after a firm contact + the onset recorder (R124). Results folder `~/agri_ws/experiment_results/env6-R124/`. Full-knowledge models are 6-R88-trained and evaluated here (`--policies-from 6-R88`) until the retrain (R132). Newest first.
+
+## R141. [basket] + [direct] [full knowledge] + [camera] Order headroom through travel (offline, before R132): the best possible order saves at most ≈ 3 fruit/h over nearest-first, below what the runs can detect (2026-12-04)
+
+**Setting.**
+- Offline analysis (no simulator time) by agri-ws-e1 at the user's request ("lets do this"), for the user's R132 decision at the Saturday review. Script `env6-R124/analysis/order_headroom.py` (sha256 9be0b99e79ae8524…) → `order_headroom.txt`; output checked by agri-ws-17.
+- **Revision 6-R124**, nearest-first option logs of: `fk_d_s0` ([direct] [full knowledge], 30 trees 9000–9029), `fk_b_s0` ([basket] [full knowledge], 30 trees), `cam_rep_d` ([direct] [camera], 60 trees 9000–9059), `cam_rep_b` ([basket] [camera], 60 trees). Pose choice: the 6-R88 full-knowledge selectors. Carry-down on (direct).
+- **Method:**
+  - The approach time (plan + trajectory) is fitted against the distance from the gripper's aim point to the target; only that slope part depends on the order.
+  - The best order over the fruit that nearest-first picked is found by exact search (fruit to fruit: start → fruit … → park).
+  - 95% bootstrap over trees (20,000, seed 0), refitting the slope each time.
+  - A no-model upper bound removes ALL distance-dependent approach time.
+
+**Status: VALID** (method). A bound on ONE channel (travel), not on the order's whole effect.
+
+| 6-R124, nearest-first | approach-time model | best order: travel | **headroom (best order − nearest), fruit/h** | no-model upper bound |
+|---|---|---|---|---|
+| [direct] [full knowledge], 30 trees (197.0) | 3.40 s + 3.60 s/m · distance, R² 0.05 | 63.4 vs 77.4 m (18% shorter); 1.68 s per tree | **+3.4 (+0.9 to +6.5)** | +15.9 (up to +28.7) |
+| [basket] [full knowledge], 30 trees (167.4) | 4.05 s + 0.86 s/m · d, R² 0.01 | every approach starts at the basket | **0 by construction** | +4.5 (up to +18.1) |
+| [direct] [camera], 60 trees (156.6) | 4.33 s + 0.32 s/m · d, R² 0.00 | 110.8 vs 126.2 m (12% shorter); 0.08 s per tree | **+0.1 (−0.6 to +1.1)** | +1.0 (up to +7.0) |
+| [basket] [camera], 60 trees (137.2) | 3.38 s + 1.78 s/m · d, R² 0.02 | from the basket | **0 by construction** | +6.0 (up to +14.9) |
+
+**Detectable difference (80% power, two-sided 5%):**
+- basket full knowledge, from two nearest-first runs on the same 30 trees (fk_b_s0 vs confirm_end_b_s0, −0.2, SE 3.0): ≈ 8.3 fruit/h at 30 trees, 4.8 at 90;
+- direct full knowledge has no second nearest-first run. The camera replicate (R138) implies ≈ 13 at 60 trees, ≈ 18 at 30; if full-knowledge noise is like the basket's, ≈ 8 at 30.
+
+**Reading (for the user's R132 decision; not a decision):**
+- Approach time is mostly planning and fixed parts (R² ≤ 0.05), so travel distance matters little.
+- **Through travel, even a perfect order gains at most ≈ +3.4 fruit/h (upper +6.5) in fruit to fruit under full knowledge, and nothing in the basket. This is below the detectable difference in every cell, so a retrain cannot produce a detectable win through travel.**
+- Consistent with R133 (no order rule beats nearest-first) and R126 / R127 / R129 (the learned models' lead is not significant).
+- **NOT covered:** unlocking or blocking reachability, failed attempts, LEAVE timing, and under the camera what each pick reveals. These are the channels left for a learned order.
+- Labels kept apart: [full knowledge] / [camera] × [basket] / [direct], never pooled.
 
 ## R139. [basket] + [direct] [camera] The pose level in 6-R124 (a preview): the learned pose selector does not beat shortest-move or random, and no ceiling is measurable (2026-12-04)
 

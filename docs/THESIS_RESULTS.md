@@ -351,6 +351,8 @@ The robot knows only what the fixed global camera detects (hidden fruit found by
 | run-to-run noise in 6-R124 (same weights, same trees, basket) | nearest +0.2 (−5.7 to +6.0), end +1.7 (−6.2 to +9.9), save-best +4.0 (−0.2 to +8.2) | — | QUOTE (method): agrees with the 6-R88 noise floor (R114) | R131 |
 | [diagnostic] what starts the oscillation | ≈ 1 onset per tree, a median 0.02 s after Gazebo spawns or deletes models (tree reset 41%, picked-fruit removal 25%); half with the arm at home | (same) | QUOTE (Methods: simulator validity) | R130 |
 
+| order headroom through travel (offline; best possible order − nearest-first) | 0 by construction (from the basket) | **+3.4 (+0.9 to +6.5)** fruit/h; under the camera +0.1 | QUOTE (method): below the detectable difference (≈ 8 at 30 trees); travel only | R141 |
+
 **Not re-measured in 6-R124 (still 6-R88 only, §6d):** the pose-level studies (N1, N2p, the N9 oracle), V1h, S1, the ρ check and fine-tune, the carry-down cost, the noise floor (R114), the headroom checks (R108, R115), model selection (R116, R117) and the release-height share. The retrain (R132) redoes model selection in 6-R124.
 
 ## 6g. [camera] env-v6, revision 6-R124: NEW (fixed) environment
