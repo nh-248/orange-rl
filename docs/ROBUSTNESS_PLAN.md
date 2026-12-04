@@ -176,7 +176,12 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
 - OPEN for the user (not decided): the handling section (agri-ws-e1 recommends offline from existing logs, no simulator time); an R132 gate (agri-ws-e1 elaborating).
 
 **ISSUES FOR REVIEW (2026-12-04, for the Saturday review):**
-- (Foresight / γ, user's question 2026-12-04; for the review) The effect of foresight (γ) is NOT currently scheduled.
+- **FORESIGHT / γ, DECIDED 2026-12-04 (user, agri-ws-17's session: "I need to do this anyway for comparison purposes … yes to suggestion 3 but also agree with 1 and 2"):** all three are AGREED.
+  - (1) **V8 is no longer optional:** one γ-discounted sequencer per cycle (`--discounted`, 'g' in the names), compared with the average-reward one. It runs with the sequencer training it compares with (the full-knowledge retrain R132; same recipe, seeds and trees), in the same revision.
+  - (2) **A γ sweep in fruit to fruit:** γ per 10 s, e.g. 0.8 / 0.95 / 0.99. The values, seeds and the pre-set reading are to be fixed at the Saturday review, before any run.
+  - (3) **An offline "defer-and-return" count** from the existing option logs: how often the learner postpones a blocked fruit, clears what blocks it, and returns. No simulator time. agri-ws-17 drafts the measure with its definition fixed before reading the logs; agri-ws-e1 reviews.
+  - Cost of (1) + (2): ≈ 11–22 h per trained model plus evaluations; scheduled with R132 (after the camera programme).
+- (Foresight / γ, background) Before this decision the effect of foresight (γ) was NOT scheduled.
   - Since R51 (2026-11-05) the sequencer learns the AVERAGE reward 10·(picks − ρ·dt) with a LEAVE action, so there is no γ. Foresight enters only through ρ (the opportunity cost of time) and the learned values. The low level uses the same currency (R54).
   - The γ-discounted learner survives only as the OPTIONAL row V8 ("does the objective matter?", `--discounted`, one seed per cycle, ≈ 2 × 11 h + evaluations), never queued.
   - It can only be measured where a sequencer is trained: in the full-knowledge retrain (R132) or the camera sequencer (#19).
