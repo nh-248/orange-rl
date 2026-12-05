@@ -166,6 +166,10 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
   - the FINAL headline is on the test trees: each cycle's best rule is chosen BEFOREHAND from the validation results (no selection on the measured trees), with nearest vs nearest beside it;
   - on the validation trees: nearest vs nearest is primary, best vs best secondary with its split-half check (R135);
   - applies to both knowledge levels.
+- **Full-knowledge retrain R132 (DECIDED: "Decide after N5's result"):** R132 stays in the plan. It is needed as the average-reward reference for V8 and the γ sweep, even though R141 bounds the order gain through travel below what can be detected. Its pose rule (shortest-move or the frozen 6-R88 selector) is chosen once N5's L1p reading is in, so both knowledge levels follow one logic.
+- **Weak baseline (DECIDED: "Yes, as an arm in the test runs"):** "left-to-right order + one fixed approach pose" as one extra evaluation arm on the test trees, both cycles and both knowledge levels. No training. It needs a small order-rule addition (left-to-right sweep), written as a patch and reviewed before the test set. ≈ 2–4 h of simulator time in all.
+- **Real-robot cycle timing (DECIDED: "Yes, plan it"):** agri-ws-17 drafts a short protocol (moves, repeats, what is timed) for the user to run on the artificial tree in the lab: basket vs fruit-to-fruit cycles, to back the cycle-design result and the simulated time model.
+- **Wrist camera (DECIDED: "Merge + test runs, then ask"):** after N5 is logged, merge the wrist-camera branch (new files only, reviewed by agri-ws-17), run the full suite, then only its short test runs. The full wrist-camera runs wait for the user's go.
 
 **DECISIONS 2026-12-04 (user, in agri-ws-e1's session, after reviewing an outside critique; recorded by agri-ws-17):**
 1. **N5: train BOTH cycles, re-confirmed** ("I still lean towards training both… agreed"). The basket has little room (oracle − shortest +1.5 / +3.6, n.s.), but a trained selector that ties is stronger evidence than the oracle bound alone. The standing decision is unchanged.
