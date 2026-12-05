@@ -154,6 +154,16 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
   - chain_retrain_r124.sh's revision guard pins "6-R124" and must be updated at the bump.
 - **Consequence for the current chain:** its remaining 6-R124 pose runs (shortest, random, oracle) become a preview. The N5 comparison uses the new revision's runs.
 
+**SATURDAY REVIEW 2026-12-05 (user, agri-ws-17's session):**
+- **Dead-tree rule (DECIDED: "Start in collision"):** for the sensitivity line only, a tree is excluded if, at the first look and before any decision, the robot is in collision with its own map and the step away cannot clear it. Camera only, identical for every method. Headlines stay on all trees; both versions are always reported. Fixed before the test trees.
+- **Test trees (DECIDED: "X = 10 fruit/h, 150 FtF trees"):**
+  - one tie margin X = 10 fruit/h for every comparison: a tie reads "no effect larger than 10 fruit/h" only if the 95% CI lies inside ±10;
+  - basket on the 90 test trees 9100–9189;
+  - fruit to fruit on 150 trees: 9100–9189 plus 60 NEW seeds 9300–9359 (never used; 9200–9229 are the selection trees);
+  - the 80%-power smallest detectable difference and the per-tree SD of the paired difference are reported beside every tie.
+- **Foresight sweep (DECIDED: "0.8 / 0.95 / 0.99, seed 0"):** fruit to fruit, γ per 10 s of robot time = 0.8 / 0.95 / 0.99, one seed (0) each, with the full-knowledge retrain (same recipe, trees, revision). A second seed only for a γ whose result differs from the average-reward learner. The pre-set reading is written before the runs.
+- Main cycle comparison: the user asked why not best vs best (is it selection bias?); answered, decision pending.
+
 **DECISIONS 2026-12-04 (user, in agri-ws-e1's session, after reviewing an outside critique; recorded by agri-ws-17):**
 1. **N5: train BOTH cycles, re-confirmed** ("I still lean towards training both… agreed"). The basket has little room (oracle − shortest +1.5 / +3.6, n.s.), but a trained selector that ties is stronger evidence than the oracle bound alone. The standing decision is unchanged.
 2. **TEST-SET RULES (user: "Agreed"), fixed before the 90 test trees run:**
