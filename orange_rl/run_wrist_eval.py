@@ -11,8 +11,9 @@ Same flags as run_hier_eval_only.py (it IS run_hier_eval_only.main(), configured
       results folder   eval_v6<tag>_wrist/   (curves, partial file, pose usage, health, TensorBoard)
       census cache     census_cache_eval_v6_perception_wrist.json  (the camera body changes what is reachable)
       option logs      v6/<cycle>_perception_touch_wrist/
-      META             + wrist_camera: the mount and view cone used (config/wrist_camera.yaml), so a partial file
-                       of another condition is never reused (load_partial compares META)
+      META             + wrist_camera: the mount and view cone used (config/wrist_camera.yaml) and the wrist
+                       sub-revision (wrist_revision, e.g. W1), so a partial file of another condition or W version
+                       is never reused (load_partial compares META)
   - --perception is required (the wrist camera is added to the global one).
 Usage: run_wrist_eval.py --perception [--direct] --trees 60 --arms nearest [...]   (as run_hier_eval_only.py)"""
 import json
@@ -66,8 +67,9 @@ def install():
         m = wcam.wrist_mount()
         EV.META['wrist_camera'] = {k: m[k] for k in ('parent', 'xyz', 'rpy_deg', 'hfov_deg', 'vfov_deg',
                                                      'depth_range', 'body_size', 'body_centre', 'look_hz', 'source')}
+        EV.META['wrist_camera']['wrist_revision'] = wcam.WRIST_REVISION     # W sub-revision (user 2026-12-05)
         EV.META = json.loads(json.dumps(EV.META))
-        print(f"[wrist camera] {m['source']}: on {m['parent']} at {m['xyz']} m, rpy {m['rpy_deg']} deg, "
+        print(f"[wrist camera] {wcam.WRIST_REVISION} ({EV.META['env_revision']}), {m['source']}: on {m['parent']} at {m['xyz']} m, rpy {m['rpy_deg']} deg, "
               f"{m['hfov_deg']} x {m['vfov_deg']} deg, depth {m['depth_range']} m, looks {m['look_hz']} Hz; "
               f"results -> {EV.RUN_DIR}", flush=True)
     return EV

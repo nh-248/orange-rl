@@ -34,6 +34,14 @@ import numpy as np
 
 from orange_rl import vision_model as vm
 
+# WRIST SUB-REVISION (user 2026-12-05, "Yes, add W1 tag"): wrist results are stamped with the env revision (6-R137
+# when this was written) AND this tag, written into every run's META.wrist_camera. A change to the WRIST condition
+# only (this module, cluster_full_tree_wrist_env.py, config/wrist_camera.yaml, run_wrist_eval.py) bumps it (W2, ...);
+# a change to shared code bumps ENV_REVISION as before. Records of different W versions are never reused or pooled.
+#   W1 (2026-12-05): global + wrist camera (D435i cone, parallel, on top of wrist 3), looks along every move at
+#      5 Hz, the 2FG7 as boxes from OnRobot's meshes, the camera body attached in MoveIt (branch wrist-camera d4ab25e).
+WRIST_REVISION = "W1"
+
 WRIST_RIG_DEFAULT = os.path.expanduser('~/agri_ws/src/orange_rl/config/wrist_camera.yaml')
 _FALLBACK = dict(parent='tool0', xyz=(0.0, -0.053, 0.025), rpy_deg=(0.0, 0.0, 0.0),
                  hfov_deg=69.4, vfov_deg=42.5, depth_range=(0.2, 3.0),

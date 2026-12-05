@@ -1,6 +1,6 @@
 """Offline check of run_wrist_eval.py (agri-ws-e1, 2026-12-05; user: "Separate runner script"). Each case runs in its
 own Python process with its own command line (the evaluator reads it at import). No ROS node, no simulator.
-  1. With the wrapper: run_hier_experiments.make_env's import of ClusterFullTreePerceptionEnv resolves to the WRIST
+  1. With the wrapper (META.wrist_camera.wrist_revision = wrist_camera.WRIST_REVISION = "W1"): run_hier_experiments.make_env's import of ClusterFullTreePerceptionEnv resolves to the WRIST
      class; results folder, partial file, pose-usage file and census cache carry '_wrist'; option logs go to
      <cycle>_perception_touch_wrist; META has the wrist mount (and survives the JSON round trip); install() twice
      changes nothing more.
@@ -42,6 +42,8 @@ print('RUN_DIR', os.path.basename(EV.RUN_DIR)); print('PARTIAL', os.path.basenam
 print('POSE_CSV', os.path.basename(EV.POSE_CSV)); print('CENSUS', EV._CENSUS_TAG)
 print('OPTLOG', OL.condition_name('basket', True, False, touch=True), OL.condition_name('direct', True, False, touch=True))
 print('META', sorted(EV.META.get('wrist_camera', {}).keys()), EV.META['wrist_camera']['rpy_deg'])
+from orange_rl import wrist_camera as wcam
+print('WREV', EV.META['wrist_camera'].get('wrist_revision'), wcam.WRIST_REVISION)
 '''.replace('import orange_rl.run_wrist_eval', 'import os\nimport orange_rl.run_wrist_eval')
 PLAIN = r'''
 import os
@@ -59,9 +61,10 @@ for cyc, extra in (('basket', []), ('fruit to fruit', ['--direct'])):
             and L.get('RUN_DIR', '').endswith('_wrist') and L.get('PARTIAL', '').endswith('_wrist.json')
             and L.get('POSE_CSV', '').endswith('_wrist.csv') and L.get('CENSUS') == '_perception_wrist'
             and L.get('OPTLOG') == 'basket_perception_touch_wrist direct_perception_touch_wrist'
-            and 'xyz' in L.get('META', '') and 'look_hz' in L.get('META', ''))
+            and 'xyz' in L.get('META', '') and 'look_hz' in L.get('META', '')
+            and L.get('WREV', '').split() == ['W1', 'W1'])
     show(f"[{cyc}] wrapper: wrist class built; folder {L.get('RUN_DIR')}; census {L.get('CENSUS')}; option logs "
-         f"*_wrist; META has the mount; install() is idempotent" + ('' if good else f"\n{out[-1500:]}\n{err[-2500:]}"), good)
+         f"*_wrist; META has the mount and wrist_revision {L.get('WREV', '?').split()[0]}; install() is idempotent" + ('' if good else f"\n{out[-1500:]}\n{err[-2500:]}"), good)
     rc, out, err = run(PLAIN, argv)
     L = dict(l.split(' ', 1) for l in out.splitlines() if ' ' in l and l.split(' ', 1)[0].isupper())
     good = (rc == 0 and L.get('CLASS') == 'ClusterFullTreePerceptionEnv' and '_wrist' not in out
