@@ -162,7 +162,10 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
   - fruit to fruit on 150 trees: 9100–9189 plus 60 NEW seeds 9300–9359 (never used; 9200–9229 are the selection trees);
   - the 80%-power smallest detectable difference and the per-tree SD of the paired difference are reported beside every tie.
 - **Foresight sweep (DECIDED: "0.8 / 0.95 / 0.99, seed 0"):** fruit to fruit, γ per 10 s of robot time = 0.8 / 0.95 / 0.99, one seed (0) each, with the full-knowledge retrain (same recipe, trees, revision). A second seed only for a γ whose result differs from the average-reward learner. The pre-set reading is written before the runs.
-- Main cycle comparison: the user asked why not best vs best (is it selection bias?); answered, decision pending.
+- **Main cycle comparison (DECIDED: "Best vs best, chosen in advance"), after the user asked about selection bias:**
+  - the FINAL headline is on the test trees: each cycle's best rule is chosen BEFOREHAND from the validation results (no selection on the measured trees), with nearest vs nearest beside it;
+  - on the validation trees: nearest vs nearest is primary, best vs best secondary with its split-half check (R135);
+  - applies to both knowledge levels.
 
 **DECISIONS 2026-12-04 (user, in agri-ws-e1's session, after reviewing an outside critique; recorded by agri-ws-17):**
 1. **N5: train BOTH cycles, re-confirmed** ("I still lean towards training both… agreed"). The basket has little room (oracle − shortest +1.5 / +3.6, n.s.), but a trained selector that ties is stronger evidence than the oracle bound alone. The standing decision is unchanged.
