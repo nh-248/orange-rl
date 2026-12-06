@@ -213,6 +213,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | measured | environment | use for the thesis | notes |
 |---|---|---|---|---|
+| R143 | 2026-12-06 | env-v6 **6-R137 / W1**, **[wrist camera] definition + smokes** | DEFINITION | merged 6bdb84f (new files only); smokes PASS; flag: census n_reach differs from [camera] in both directions, to check before the full runs |
 | R142 | 2026-12-06 | env-v6 **6-R137**, **[basket] + [direct] [camera] N5 / L1p: the CAMERA-TRAINED pose selector (seed 0, END model) vs the best other arm, 60 trees** (n5_c_b, n5_c_d) | VALID (validation; PROVISIONAL thresholds) | **no win in either cycle (pre-set rule) → the low level becomes SHORTEST in both**; basket C − shortest +4.1 (−2.1 to +10.2), fruit to fruit −9.3 (−20.3 to +0.9); `env6-R137/analysis/l1p_read.txt` |
 | R140 | 2026-12-04 | env-v6 **6-R137**, **[basket] + [direct] [camera] the POSE level: learned selector vs shortest / random + the [oracle] ceiling, 60 trees** (g1_sel, g1_short, g1_rand, g1_oracle) | VALID (validation; thresholds PROVISIONAL); the N5 comparison base | selector − shortest: basket −2.6 (−8.9 to +3.6); **fruit to fruit −11.1 (−22.0 to −0.7): shortest beats the learned selector**; no measurable ceiling; `env6-R137/analysis/pose_compare_6-R137.txt` |
 | R137 | 2026-12-04 | env-v6 **6-R137** (definition) | DEFINITION | the step away; camera only; applied 02:31 (commit 39a424d) by chain_gate1_r137; a check failure wrongly excused at the apply (check_validity_gripper; substance OK, to fix) |
@@ -398,6 +399,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | Result | Status |
 |---|---|---|
+| R143 | **Definition: the [wrist camera] condition (6-R137 / W1) = the camera environment + a D435i on wrist 3, parallel to the gripper, looking along every move at 5 Hz; camera body attached in MoveIt; separate runner; never pooled.** Smokes PASS. | DEFINITION |
 | R142 | **[camera] N5 / L1p in 6-R137 (60 trees, nearest-first): the pose selector TRAINED under the camera (hidden-corridor + joint-travel inputs, seed 0, END model named in advance) does not beat the best other arm in either cycle. Basket: C 145.1 vs shortest 141.1, +4.1 (−2.1 to +10.2); C beats random (+7.8, +1.3 to +13.8) and matches the [oracle] (+0.5). Fruit to fruit: C 155.8 vs shortest 165.2, −9.3 (−20.3 to +0.9). By the pre-set rule the low level becomes SHORTEST in both cycles; no follow-ups (seed 1, controls) run.** | VALID (validation; PROVISIONAL thresholds) |
 | R140 | **[camera] pose level in 6-R137 (60 trees, nearest-first; the reference for N5): the full-knowledge-trained selector is no better than the shortest-move rule in either cycle, and WORSE in fruit to fruit: selector − shortest −11.1 (−22.0 to −0.7); basket −2.6 (−8.9 to +3.6), n.s. Shortest beats random in fruit to fruit (+16.5, +5.5 to +27.6). No measurable ceiling (oracle − shortest +3.6 / +5.0, n.s.). Borderline, and the 6-R124 preview (R139) showed +0.8, n.s.** | VALID (validation; PROVISIONAL thresholds) |
 | R137 | **Definition: 6-R137 = 6-R124 + the step away from a mapped fruit (camera only).** After every change of the fruit map, if MoveIt finds the arm in collision with mapped fruit, tool0 steps 2 / 4 / 6 cm straight away (only those fruit exempt; the end fully valid; wood never exempt; joint guard 0.35 rad; time charged). Live proof: tried on tree 9054 in both cycles (it fails there, as predicted). The apply excused a real failure of check_validity_gripper (the new validity request sets is_diff, so the substance holds; the check is to be fixed). | DEFINITION |
@@ -587,6 +589,37 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 **Every entry here is measured in 6-R137** = 6-R124 + the step away from a mapped fruit, camera environment only (R137). Folder `~/agri_ws/experiment_results/env6-R137/`. The full-knowledge definition is identical to 6-R124 (`FULL_KNOWLEDGE_SAME_AS = ("6-R124",)`, proved by check_step_away_bump), so full-knowledge results are quoted as 6-R124. **6-R137 camera rows are never pooled with 6-R124 camera rows.** Newest first.
 
+## R143. [wrist camera] Definition: the wrist-camera condition, 6-R137 / W1, and its smokes (2026-12-06)
+
+**Setting.**
+- Definition (with smokes; no result). Condition **[wrist camera]** = the camera environment of 6-R137 + a WRIST camera. Sub-revision **W1** (`WRIST_REVISION`, user 2026-12-05: "Yes, add W1 tag").
+- User decisions: "lets start work on creating this environment" (2026-12-04); the mount "exactly parallel to the gripper, on top of wrist 3"; a separate runner, no changes to older environments ("make no changes to the older environments… inherit then change in our own class"); "Merge + test runs, then ask"; "Keep 6-R137, own label".
+- Code: branch wrist-camera (agri-ws-e1, steps 1–7, head ed915f5; reviewed by agri-ws-17), merged into master as commit 6bdb84f. 10 files, all NEW, so no existing env, config or xacro changed. The merge also bumps the module count pinned in check_legacy.py (36 → 39, a test-only pin). Full offline suite PASS after the merge.
+- Two earlier merge attempts were aborted cleanly by the suite:
+  - (1) a stale module count, plus an own-files check that compared against the working tree, tripped by an uncommitted ledger edit of agri-ws-17's during the merge;
+  - (2) agri-ws-17's script ran the suite before committing the merge, while the fixed check reads commits.
+- Results folder: `env6-R137/eval_v6…_wrist/` (+ census `census_cache_eval_v6_perception[_smoke]_wrist.json`, option logs `…_perception_touch_wrist/`).
+
+**Status: DEFINITION** (W1, in force from commit 6bdb84f).
+
+1. **What it adds to [camera] 6-R137 (agri-ws-e1's text):**
+   - an Intel D435i view cone (69.4 × 42.5°, depth 0.2–3.0 m), mounted on top of wrist 3, beside the OnRobot 2FG7 and exactly parallel to it (optical frame in tool0: xyz (0, −0.053, 0.025) m, a PLACEHOLDER until the bracket exists; rpy 0);
+   - the global camera is kept and builds the first map;
+   - the wrist camera looks after every global look and along every executed move, at 5 looks per robot-second;
+   - the same detector and fruit / wood maps; map changes update the planning scene, and the 6-R137 step away runs if needed (time charged to the decision);
+   - the 2FG7 occludes the view as 7 boxes from OnRobot's CAD meshes, fingers open;
+   - the camera body (D435i box) is attached to tool0 in MoveIt.
+   - Class `ClusterFullTreeWristEnv`; runner `run_wrist_eval.py` (separate; shared files untouched). META.wrist_camera includes wrist_revision W1.
+   - **Never pooled with [camera] or [full knowledge].**
+2. **Not modelled:** the camera body in the hidden-object contact scoring; depth noise growing with distance; motion blur; the body in the global camera's view.
+3. **Offline estimates:** a look takes ≈ 17 ms of compute (check_wrist_env, 200 looks); the camera body blocks ≈ 3.7% of grasp poses and 1.8% of fruit (30 offline trees, final pose only).
+4. **Rule:** a wrist-only change bumps W (W2, …); a change to shared code bumps ENV_REVISION.
+
+**Smokes (2026-12-06, `merge_wrist_w1.sh`; nearest-first, pose rule SHORTEST as the camera low level after R142, 3 trees each, `--smoke`):** `smoke_wrist_b` and `smoke_wrist_d` exit 0, no Traceback; META wrist_revision W1, env_revision 6-R137.
+- Per tree: wrist looks 77–153 (70–142 of them during moves), map changes 11–26, wrist look compute 0.9–3.8 s, picks 4–5. No step away was needed.
+- **Flag, to check before the full runs:** the smokes' reachability census (`n_reach`) differs from the [camera] runs on the same trees IN BOTH DIRECTIONS (tree 9001: 2 vs 4; 9000: 5 vs 4), with the same layouts (n_spawn equal). An attached camera body can only REDUCE reachability, so an INCREASE needs an explanation: possibly the smoke census file. Picks above n_reach also occur in the [camera] runs (fruit unlocked by earlier picks), so that part is normal.
+- **The full wrist runs wait for the user's go.**
+
 ## R142. [basket] + [direct] [camera] N5 / L1p: the camera-trained pose selector does not beat the best simple rule in either cycle; the low level becomes shortest-move in both (2026-12-06)
 
 **Setting.**
@@ -634,6 +667,17 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
   - (1) R132's pose rule was to be decided after this result. The same logic now points to SHORTEST below the full-knowledge retrain.
   - (2) The camera sequencer (#19) would be trained with SHORTEST below it. The sequencer trainer may need a pose-rule option (to check).
   - (3) Since a ±10 margin was set for the test trees, this validation tie is reported with its CI. The final claim comes from the test trees.
+
+**Addendum (2026-12-06), POST-HOC and EXPLORATORY, not a pre-set rule: no detectable contact benefit of the camera-trained selector.** The user asked whether C's gains could be reported as fewer contacts. agri-ws-e1, `env6-R137/analysis/n5_contacts_posthoc.py` (sha256 008c6142a37691e3…) → `n5_contacts_posthoc.txt`; output checked by agri-ws-17.
+- Setting: [basket] + [direct] [camera] 6-R137, trees 9000–9059, nearest-first; C = n5_c_* (END model, seed 0) vs g1_short / g1_rand / g1_sel / g1_oracle. Metric: contacts per 100 picks (ratio of sums); 95% paired percentile bootstrap over trees, 20,000 resamples, seed 0. Thresholds PROVISIONAL (R134, Q21d).
+- **[basket], C vs shortest:**
+  - firm fruit 6.6 vs 9.5 per 100 picks, −2.9 (−8.2 to +1.8);
+  - wood 35.1 vs 40.9, −5.9 (−13.8 to +2.0);
+  - brushes 61.0 vs 68.1, −7.1 (−21.9 to +7.2).
+  All three point the right way, but no interval excludes 0. C ≈ RANDOM on every contact metric (firm 6.6 vs 6.0, wood 35.1 vs 32.3, brushes 61.0 vs 59.7). So the lower rate looks like "not shortest's systematic pose", not learned avoidance. The only interval that excludes 0 is brushes, C − the full-knowledge selector, −20.3 (−36.7 to −4.1): 1 of 18 comparisons, about what chance gives.
+- **[direct], C vs shortest:** firm fruit +1.0 (−4.3 to +5.9), wood +0.9 (−7.6 to +8.9), brushes +7.0 (−10.4 to +24.1). C is slightly worse on all three, none significant.
+- **Reading:** no detectable contact benefit of the camera-trained selector over shortest in either cycle. The reward did not penalise contacts (R104). Do not report C's basket contact numbers as a benefit.
+
 ## R140. [basket] + [direct] [camera] The pose level in 6-R137: the learned pose selector is no better than shortest-move in either cycle, and worse in fruit to fruit; no measurable ceiling (2026-12-04)
 
 **Setting.**
