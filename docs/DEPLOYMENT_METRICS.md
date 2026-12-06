@@ -100,3 +100,6 @@ Scope: the **[camera]** and **[wrist camera]** conditions. Full knowledge is a r
   - All new-objective runs (learned AND simple-rule re-runs) use the new class. The wrist version later = the same mixin on the wrist env.
   - The carry tag is done by wrapping (no copy of `_after_pick`). Runners and trainers get a class swap, as the wrist runner does.
 - **Contact weights FROZEN (2026-12-06, user):** firm 0.3 / brush 0.025 / wood 0.125 fruit per event (docs/LITERATURE_CONTACT_WEIGHTS.md).
+- **C1 (2026-12-06, user): "Merge + short tests, then ask".** The contact-aware class (agri-ws-e1, 18206b0, reviewed by agri-ws-17) is merged with the suite, then smokes only; the contact-aware training waits for the user's go.
+- **The order learner's ρ under C1 (user: "Best rule's marketable rate"):** re-run the camera order rules under C1 first (needed anyway as the comparison), then set ρ from the best rule's marketable fruit/h.
+- The order learner's forecast input: pending (the user asked whether the learned pose selector is dropped; answered, see the reply).
