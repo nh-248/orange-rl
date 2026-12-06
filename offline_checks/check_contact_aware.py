@@ -69,6 +69,17 @@ show(f"shared env / runner / trainer / buffer / logger files identical at the fo
      f"({sorted(f[-1] for s, *f in rows if s != 'A') or 'none modified'})",
      not changed and all(s == 'A' for s, *f in rows))
 
+# ── 1b. motion log v2 (logging only): its commit changes only the C1 files ──
+FORK2, SUBJ2 = '6490ec9', 'Motion log v2:'
+tips2 = [l.split('\t')[0] for l in git('log', '--format=%H\t%s', f'{FORK2}..HEAD').splitlines()
+         if l.split('\t', 1)[-1].startswith(SUBJ2)]
+if tips2:
+    ch2 = sorted(git('diff', '--name-only', FORK2, tips2[0]).split())
+    show(f"motion log v2 commit {tips2[0][:7]} changes only {ch2}",
+         ch2 == ['offline_checks/check_contact_aware.py', 'orange_rl/contact_aware.py'])
+else:
+    print("NOTE  motion log v2 not committed yet (1b skipped)")
+
 # ── 2. the class ──
 mro = [c.__name__ for c in CON.__mro__]
 show(f"MRO: {mro[:3]} ...; ENV_REVISION {CON.ENV_REVISION} = the camera env's; objective {CON.OBJECTIVE_REVISION}, "
@@ -134,7 +145,7 @@ def _base_after_pick(self):
 FT.ClusterFullTreeEnv._after_pick = _base_after_pick
 
 # ── 3. same world ──
-NEW_KEYS = {'motion_log', 'motion_log_errors', 'contact_cost', 'objective_revision'}
+NEW_KEYS = {'motion_log', 'motion_log_errors', 'contact_cost', 'objective_revision', 'motion_log_version'}
 
 
 def run(cls, seed):
@@ -290,12 +301,113 @@ dx = np.linalg.norm(np.diff(tool, axis=0), axis=1)
 exp = dict(kind='cartesian', ok=True, n=5, dur_s=2.0, joint_rad=round(float(dq.sum()), 4),
            joint_max_rad=round(float(dq.sum(axis=0).max()), 4), tool_m=round(float(dx.sum()), 4),
            peak_joint_rad_s=round(float((dq.max(axis=1) / np.diff(T)).max()), 3),
-           peak_tool_m_s=round(float((dx / np.diff(T)).max()), 3))
+           peak_tool_m_s=round(float((dx / np.diff(T)).max()), 3), role='')
 show(f"one entry per motion, values = direct computation (joint order by name): {m}",
      len(e.percept['motion_log']) == n0 + 1 and m == exp)
 e._execute_joint_path([[0.0] * 5], [0.0])
 show("a malformed trajectory is counted, not raised",
      e.percept['motion_log_errors'] == 1 and len(e.percept['motion_log']) == n0 + 1)
+
+# ── 6b. motion log v2: every executed MoveGroup goal, roles, the contact attempt ──
+import orange_rl.cluster_orange_approach_env as AMOD                     # noqa: E402
+from moveit_msgs.action import MoveGroup                                 # noqa: E402
+_real_mgr = AMOD.ClusterOrangeApproachEnv._move_group_result
+_MG = dict(code=1)
+
+
+def fake_mgr(self, goal, *a, **k):
+    r = types.SimpleNamespace(error_code=types.SimpleNamespace(val=_MG['code']), planning_time=0.1,
+                              planned_trajectory=types.SimpleNamespace(joint_trajectory=jt_msg(P, T, list(range(6)))))
+    return r, 0
+AMOD.ClusterOrangeApproachEnv._move_group_result = fake_mgr
+saved = {n: CAM.__dict__.get(n) for n in ('_execute_approach', '_contact_stop', '_recover_carry', '_validated_descent',
+                                         '_escape_backout', '_escape_to_park', '_step_away')}
+try:
+    e = make(CON, SEEDS[0])
+    e._motion_live = False
+    e._init_perception()
+    L = e.percept['motion_log']
+    n0 = len(L)
+    g = MoveGroup.Goal()
+    g.planning_options.plan_only = True
+    e._move_group_result(g)
+    show("a plan_only MoveGroup goal (oracle / pose-rule probe) is not logged", len(L) == n0)
+    ok_mtj = e._move_to_joints(list(HOME))
+    _MG['code'] = -4
+    e._move_group_result(MoveGroup.Goal())
+    _MG['code'] = 1
+    show(f"_move_to_joints logged ONCE (through _move_group_result), kind move_group, code 1; a failed goal "
+         f"ok=False code -4: {[(m['kind'], m['ok'], m.get('code')) for m in L[n0:]]}",
+         ok_mtj[0] and len(L) == n0 + 2 and L[n0]['kind'] == 'move_group' and L[n0]['ok'] and L[n0]['code'] == 1
+         and not L[n0 + 1]['ok'] and L[n0 + 1]['code'] == -4 and L[n0]['dur_s'] == 2.0)
+
+    # roles: each wrapped method passes its arguments and return value through, with its role set
+    seen = {}
+
+    def stub(name):
+        def f(self, *a, **k):
+            seen[name] = (list(self._motion_roles), a, k)
+            return ('ret', name)
+        return f
+    for n in ('_recover_carry', '_validated_descent', '_escape_backout', '_escape_to_park', '_step_away'):
+        setattr(CAM, n, stub(n))
+    outs = [e._recover_carry(1.0, 2.0, 3.0), e._validated_descent(0.1, (0, 0, 0, 1)), e._escape_backout(),
+            e._escape_to_park(stat='final_look'), e._step_away('return', touched=(1,))]
+    exp_r = {'_recover_carry': (['recovery'], (1.0, 2.0, 3.0), {}),
+             '_validated_descent': (['carry_down'], (0.1, (0, 0, 0, 1)), {}), '_escape_backout': (['backout'], (), {}),
+             '_escape_to_park': (['park_final_look'], (), {'stat': 'final_look'}),
+             '_step_away': (['step_away'], ('return',), {'touched': (1,)})}
+    show(f"roles set, arguments and returns passed through: {[v[0] for v in seen.values()]}",
+         seen == exp_r and all(o == ('ret', n) for o, n in zip(outs, exp_r)) and e._motion_roles == [])
+
+    # the contact attempt: approach (MoveGroup, whole path in the sim), stop at t_stop, simulated retrace
+    T_STOP = 1.2
+
+    def fake_contact_stop(self, *a, **k):
+        self.percept.setdefault('contact_stop_log', []).append(dict(kind='fruit', t_stop=T_STOP))
+        self._execute_joint_path([list(p) for p in P[::-1]], list(T))
+        return None
+
+    def fake_approach(self, pose):
+        self._move_group_result(MoveGroup.Goal())
+        self._step_away('approach')                              # stub above: no motion, role nested
+        self._contact_stop()
+        return False, True
+    CAM._contact_stop, CAM._execute_approach = fake_contact_stop, fake_approach
+    n1 = len(L)
+    e._execute_approach(0)
+    a, rv = L[n1], L[n1 + 1]
+    k = int(np.searchsorted(T, T_STOP, side='right'))
+    q = P[k - 1] + (T_STOP - T[k - 1]) / (T[k] - T[k - 1]) * (P[k] - P[k - 1])
+    exp_cut = CA._path_metrics(np.vstack([P[:k], q]), np.append(T[:k], T_STOP))
+    tot = CA.motion_totals(e.percept)
+    show(f"contact attempt: approach role '{a['role']}', to_stop {a.get('to_stop')} (= direct computation up to "
+         f"t_stop {T_STOP}); retrace role '{rv['role']}' sim_only; step-away role nested",
+         len(L) == n1 + 2 and a['role'] == 'approach' and a['to_stop'] == exp_cut and a['t_stop'] == T_STOP
+         and rv['role'] == 'approach/contact_reverse_sim' and rv.get('sim_only') is True
+         and seen['_step_away'][0] == ['approach', 'step_away'] and e._motion_attempt is None)
+    real = [m for m in L if m['ok'] and not m.get('sim_only')]
+    exp_tot = sum(2 * m['to_stop']['tool_m'] if m.get('to_stop') else m['tool_m'] for m in real)
+    show(f"motion_totals: to_stop counted out and back, sim_only left out, failures counted apart: {tot}",
+         abs(tot['tool_m'] - exp_tot) < 1e-9 and tot['n'] == len(real) and tot['n_failed'] == 1
+         and abs(tot['tool_m'] - (sum(m['tool_m'] for m in real if not m.get('to_stop'))
+                                  + 2 * exp_cut['tool_m'])) < 1e-9
+         and CA.motion_totals(dict(motion_log=[dict(ok=True, tool_m=1.0)])) is None)
+    # an approach with no contact: no to_stop
+    CAM._execute_approach = lambda self, pose: (self._move_group_result(MoveGroup.Goal()), (True, False))[1]
+    n2 = len(L)
+    e._execute_approach(0)
+    show("an approach without a contact: logged with role approach, no to_stop, nothing sim_only",
+         len(L) == n2 + 1 and L[n2]['role'] == 'approach' and 'to_stop' not in L[n2] and 'sim_only' not in L[n2])
+finally:
+    AMOD.ClusterOrangeApproachEnv._move_group_result = _real_mgr
+    for n, f in saved.items():
+        if f is None:
+            if n in CAM.__dict__:
+                delattr(CAM, n)
+        else:
+            setattr(CAM, n, f)
+show("META objective carries motion_log_version 2", CA.objective_meta().get('motion_log_version') == 2)
 
 # ── 7. runner and trainer wrappers ──
 
