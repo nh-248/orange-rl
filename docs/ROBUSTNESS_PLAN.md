@@ -210,7 +210,8 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
 - **Contact weights from the citrus-bruising LITERATURE** ("citrus bruising literature, i cant rig test at the time being"). The rig test (Q21d) stays pinned for later.
 - **Contact-aware retrain: YES** for the camera pose selector and the camera sequencer, under a NEW objective-revision label (earlier results stay valid under theirs).
 - **NO further full-knowledge retraining** (user: "i am no longer concerned with retraining under full-knowledge environments, this was a design error in the first place, there is no such thing as 'full-knowledge' in occluded orchard environments anyway and this is only valid in the earlier single-branch environments").
-  - R132 (the full-knowledge sequencer retrain) is CANCELLED, so the V8 / γ sweep planned WITH it needs a new home or a decision (asked).
+  - R132 (the full-knowledge sequencer retrain) is CANCELLED.
+  - **V8 + the γ sweep MOVE into the camera sequencer training** (user: "Into the camera sequencer training"): the average-reward vs γ-discounted comparison (V8) and the γ sweep 0.8 / 0.95 / 0.99 (fruit to fruit, seed 0), run beside the camera order learner under the contact-aware objective. The reading is pre-set before the runs.
   - Existing full-knowledge results stay as the record / reference.
 - **Reporting rule (user):** "I need to report BOTH throughput AND contact frequency and severity. I need to report any metric that is essential to real orchard deployment… I'd rather not start a new run without considering all aspects." So NO new run starts until the deployment-metric list is agreed (agri-ws-17 + agri-ws-e1 draft; the user decides).
 
