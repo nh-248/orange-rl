@@ -99,3 +99,4 @@ Scope: the **[camera]** and **[wrist camera]** conditions. Full knowledge is a r
   - The existing camera env stays BYTE-IDENTICAL, so every earlier [camera] result stays reproducible.
   - All new-objective runs (learned AND simple-rule re-runs) use the new class. The wrist version later = the same mixin on the wrist env.
   - The carry tag is done by wrapping (no copy of `_after_pick`). Runners and trainers get a class swap, as the wrist runner does.
+- **Contact weights FROZEN (2026-12-06, user):** firm 0.3 / brush 0.025 / wood 0.125 fruit per event (docs/LITERATURE_CONTACT_WEIGHTS.md).

@@ -58,3 +58,7 @@ sources found; test methods differ. Verify every row in the full paper before it
 ## 7. Gaps to state as limitations
 Bend / twist detachment forces; citrus stem lateral stiffness; a direct citrus rind-damage threshold in force; wood-contact damage
 costs; stem-end damage (plugging) per detachment method; a modern picker-productivity source (most are 10–25 years old).
+
+## USER DECISION (2026-12-06, agri-ws-17's session): weights FROZEN ("Freeze 0.3 / 0.025 / 0.125")
+- Firm fruit contact (incl. the held fruit's): **0.3**; brush: **0.025**; wood: **0.125** (an assumption; low 0.05 / high 0.20 reported as sensitivity), in fruit lost per event.
+- Used in the contact-aware objective (the new class) and as the headline weights of marketable fruit/h. Low / high sets stay as sensitivity.
