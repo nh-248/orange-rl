@@ -382,6 +382,7 @@ Camera block `chain_cam1_r124`, running since 2026-12-01 12:16: V4 (basket rules
 | selector − random; shortest − random | +1.1 (−6.6 to +8.7); +3.7 (−3.0 to +10.4) | +5.4 (−6.0 to +16.3); **+16.5 (+5.5 to +27.6)** | QUOTE (validation) | R140 |
 | [oracle] ceiling: oracle − shortest | +3.6 (−3.7 to +10.4), not measurable | +5.0 (−4.7 to +14.8), not measurable | QUOTE (validation), [oracle] = a bound | R140 |
 | **camera-TRAINED pose selector (N5 / L1p, seed 0, END model) − best other arm (shortest)** | +4.1 (−2.1 to +10.2): no win (C 145.1, best non-oracle arm; beats random +7.8) | −9.3 (−20.3 to +0.9): no win | QUOTE (validation), "(6-R137)"; pre-set rule → the low level becomes SHORTEST in both cycles | R142 |
+| contact rescoring (offline, weights PROVISIONAL): U_mid = shortest's contact cost + time headroom | 26.6 → GO | 21.2 → GO | QUOTE (method), "(6-R137)": room for a contact-aware learner is a bound, not a forecast | R144 |
 | agreement with the oracle's pose (≥ 2 eligible): selector / shortest / chance | 25% / 59% / 38% | 26% / 69% / 36% | QUOTE (descriptive, post-hoc) | R139, R140 |
 
 ## 7. In progress / not yet measured

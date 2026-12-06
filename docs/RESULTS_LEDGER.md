@@ -213,6 +213,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | measured | environment | use for the thesis | notes |
 |---|---|---|---|---|
+| R144 | 2026-12-06 | env-v6 **6-R137**, **[camera] contact rescoring (offline, pre-set GO / NO-GO)** | VALID (method; weights PROVISIONAL) | **GO in both cycles** (U_mid 26.6 basket / 21.2 fruit to fruit vs X 10); pose changes approach-wood contacts, order changes firm contacts; `env6-R137/analysis/contact_rescore.txt` |
 | R143 | 2026-12-06 | env-v6 **6-R137 / W1**, **[wrist camera] definition + smokes** | DEFINITION | merged 6bdb84f (new files only); smokes PASS; flag: census n_reach differs from [camera] in both directions, to check before the full runs |
 | R142 | 2026-12-06 | env-v6 **6-R137**, **[basket] + [direct] [camera] N5 / L1p: the CAMERA-TRAINED pose selector (seed 0, END model) vs the best other arm, 60 trees** (n5_c_b, n5_c_d) | VALID (validation; PROVISIONAL thresholds) | **no win in either cycle (pre-set rule) → the low level becomes SHORTEST in both**; basket C − shortest +4.1 (−2.1 to +10.2), fruit to fruit −9.3 (−20.3 to +0.9); `env6-R137/analysis/l1p_read.txt` |
 | R140 | 2026-12-04 | env-v6 **6-R137**, **[basket] + [direct] [camera] the POSE level: learned selector vs shortest / random + the [oracle] ceiling, 60 trees** (g1_sel, g1_short, g1_rand, g1_oracle) | VALID (validation; thresholds PROVISIONAL); the N5 comparison base | selector − shortest: basket −2.6 (−8.9 to +3.6); **fruit to fruit −11.1 (−22.0 to −0.7): shortest beats the learned selector**; no measurable ceiling; `env6-R137/analysis/pose_compare_6-R137.txt` |
@@ -399,6 +400,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | Result | Status |
 |---|---|---|
+| R144 | **Contact rescoring in 6-R137 [camera] (offline; rule frozen first): GO in both cycles (U_mid = shortest's contact cost + time headroom = 26.6 basket, 21.2 fruit to fruit ≥ 10). No existing arm avoids contacts at no time cost; marketable fruit/h does not separate the arms; the pose lever is approach wood, the order lever is firm fruit contacts (fruit to fruit). Weights are guesses.** | VALID (method) |
 | R143 | **Definition: the [wrist camera] condition (6-R137 / W1) = the camera environment + a D435i on wrist 3, parallel to the gripper, looking along every move at 5 Hz; camera body attached in MoveIt; separate runner; never pooled.** Smokes PASS. | DEFINITION |
 | R142 | **[camera] N5 / L1p in 6-R137 (60 trees, nearest-first): the pose selector TRAINED under the camera (hidden-corridor + joint-travel inputs, seed 0, END model named in advance) does not beat the best other arm in either cycle. Basket: C 145.1 vs shortest 141.1, +4.1 (−2.1 to +10.2); C beats random (+7.8, +1.3 to +13.8) and matches the [oracle] (+0.5). Fruit to fruit: C 155.8 vs shortest 165.2, −9.3 (−20.3 to +0.9). By the pre-set rule the low level becomes SHORTEST in both cycles; no follow-ups (seed 1, controls) run.** | VALID (validation; PROVISIONAL thresholds) |
 | R140 | **[camera] pose level in 6-R137 (60 trees, nearest-first; the reference for N5): the full-knowledge-trained selector is no better than the shortest-move rule in either cycle, and WORSE in fruit to fruit: selector − shortest −11.1 (−22.0 to −0.7); basket −2.6 (−8.9 to +3.6), n.s. Shortest beats random in fruit to fruit (+16.5, +5.5 to +27.6). No measurable ceiling (oracle − shortest +3.6 / +5.0, n.s.). Borderline, and the 6-R124 preview (R139) showed +0.8, n.s.** | VALID (validation; PROVISIONAL thresholds) |
@@ -588,6 +590,48 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 # PART A00. CAMERA REVISION 6-R137 (from 2026-12-04): the step away. Full knowledge = 6-R124.
 
 **Every entry here is measured in 6-R137** = 6-R124 + the step away from a mapped fruit, camera environment only (R137). Folder `~/agri_ws/experiment_results/env6-R137/`. The full-knowledge definition is identical to 6-R124 (`FULL_KNOWLEDGE_SAME_AS = ("6-R124",)`, proved by check_step_away_bump), so full-knowledge results are quoted as 6-R124. **6-R137 camera rows are never pooled with 6-R124 camera rows.** Newest first.
+
+## R144. [basket] + [direct] [camera] Contact rescoring (offline, pre-set rule): GO in both cycles. Room for a contact-aware learner exists in principle, and both levels move contacts (2026-12-06)
+
+**Setting.**
+- OFFLINE rescoring of existing runs (no simulator time), step 1 of contact-awareness. User decisions, in agri-ws-e1's session, recorded in ROBUSTNESS_PLAN "CONTACT-AWARENESS":
+  - "contact-awareness should have been included in the first place, my aim is to justify real-life deployment";
+  - "both throughput and contact frequency are metrics of success";
+  - the weight range: "agree, rather guesstimating but a good place to start".
+- **Rule and script FROZEN before any rescored number was seen:** `env6-R137/analysis/contact_rescore.py` (agri-ws-e1, sha256 80656a3a710b8737…, 2026-12-06 16:03) → `contact_rescore.txt`; output checked by agri-ws-17.
+- **Revision 6-R137**, **[camera]**, trees 9000–9059, nearest-first, **[basket]** and **[direct]** (carry-down on). Pose arms: C (camera-trained, R142), the full-knowledge selector, shortest, random, [oracle] (R140). Thresholds and weights PROVISIONAL (guesses).
+- **Events per tree** (non-overlapping, from the event logs):
+  - F = firm fruit contacts (contact-log firm entries + carry contacts, i.e. the held fruit hitting a fruit or unseen wood);
+  - W = approach / envelope wood contacts;
+  - B = brushes (non-firm contact-log entries).
+- **Marketable fruit/h:** M_w = fruit/h − K_w, with K_w = Σ(cF·F + cW·W + cB·B)·3600 / Σ(T + 30). Weights in fruit lost per event, [cF, cW, cB]: low (0.10, 0.05, 0), **MID (0.30, 0.125, 0.025)**, high (0.50, 0.20, 0.05). Paired 95% CIs over trees.
+- **Pre-set rule, per cycle, the MID weights decide:** U = K_mid(shortest) + max(0, fruit/h(oracle) − fruit/h(shortest)). GO (a contact-aware retrain is worth running, on the user's go) if U ≥ X = 10 fruit/h; else NO-GO.
+
+**Status: VALID** (method; pre-set rule). The weights are guesses until the bruising literature or the rig test (Q21d) fixes them.
+
+| | [basket] | [direct] fruit to fruit |
+|---|---|---|
+| **U_mid = K_mid(shortest) + time headroom** | **23.0 + 3.6 = 26.6 → GO** | **16.2 + 5.0 = 21.2 → GO** |
+| sensitivity: U_low / U_high | 10.7 (borderline GO) / 42.4 | 10.0 (borderline GO) / 32.3 |
+| post-hoc: U on approach-side contacts only (carry contacts excluded; `contact_rescore_carry_split.py`, sha256 5e155d41ca5a3e71…) | 17.3 (carry = 9.3 of the 23.0) | 18.1 (carry = 3.1 of the 16.2) |
+| F / W / B per 100 picks: shortest; C; random | 38.8 / 23.7 / 68.1; 45.6 / 15.4 / 61.0; 46.0 / 16.9 / 59.7 | 20.8 / 19.6 / 44.6; 16.3 / 19.1 / 51.6; — |
+| approach wood (W) vs shortest | **C −8.4 (−15.0 to −1.7); random −6.8 (−12.9 to −0.8)** | n.s. |
+| marketable fruit/h (mid) vs shortest | C +2.2 (−4.9 to +9.1); oracle +1.0; none differs | C −6.5 (−18.8 to +5.0); oracle +5.1; **random −14.6 (−27.2 to −2.0)** |
+| harvest fraction (picks / reachable, the shared census) | shortest 0.676, C 0.665, **random 0.723 (+4.7 points, +0.3 to +9.1)** | shortest 0.700, **C 0.627 (−7.3 points, −13.0 to −2.1)** |
+| legal poses per pose decision (option logs) | mean 3.3–3.7, median 3; exactly 1 legal in 17–21%; ≥ 4 in 40–47% (both cycles) | (same) |
+
+**Secondary, 6-R124 order rules** (cam_rules_b / _d, own revision, never pooled):
+- fruit to fruit, firm fruit contacts per 100 picks vs nearest: easiest −9.0 (−15.2 to −2.6), lam0.5 −7.7 (−14.5 to −1.2), keystone −7.3 (−14.2 to −0.3), tsp −7.8 (−15.4 to −0.8). The ORDER changes contacts too.
+- No rule differs from nearest in marketable fruit/h (best lam0.5 +8.8, −3.4 to +20.6).
+- Basket: no contact differences.
+
+**Reading (pre-set): GO in both cycles.**
+- A contact-aware retrain is worth considering: shortest's contact cost plus the time headroom exceed the 10 fruit/h margin at the mid weights.
+- It is a BOUND, not a forecast: no existing arm shows a contact-avoiding policy at no time cost.
+- **Both levels have a contact lever:** the pose changes approach-wood contacts (basket), and the order changes firm fruit contacts (fruit to fruit, 6-R124).
+- Masking leaves a real pose choice in ≈ 80% of decisions.
+- Fruit to fruit: the camera-trained selector leaves more reachable fruit (harvest fraction −7.3 points).
+- **Next steps are the user's decisions:** the weight source (literature / rig), the new objective-revision label, and the retrain of the pose selector + camera sequencer.
 
 ## R143. [wrist camera] Definition: the wrist-camera condition, 6-R137 / W1, and its smokes (2026-12-06)
 
