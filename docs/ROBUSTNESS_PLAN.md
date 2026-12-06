@@ -206,6 +206,14 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
    - Side finding for the rig stage (nothing to do now): `ur_moveit_config/config/ur5e_gripper.urdf.xacro` looks for package `onrobot_2fg7`, but the installed package is `onrobot_2fg7_description`, so that file does not expand in this workspace as it stands.
 - OPEN for the user (not decided): the handling section (agri-ws-e1 recommends offline from existing logs, no simulator time); an R132 gate (agri-ws-e1 elaborating).
 
+**DECISIONS 2026-12-06, after R144 (user, agri-ws-17's session):**
+- **Contact weights from the citrus-bruising LITERATURE** ("citrus bruising literature, i cant rig test at the time being"). The rig test (Q21d) stays pinned for later.
+- **Contact-aware retrain: YES** for the camera pose selector and the camera sequencer, under a NEW objective-revision label (earlier results stay valid under theirs).
+- **NO further full-knowledge retraining** (user: "i am no longer concerned with retraining under full-knowledge environments, this was a design error in the first place, there is no such thing as 'full-knowledge' in occluded orchard environments anyway and this is only valid in the earlier single-branch environments").
+  - R132 (the full-knowledge sequencer retrain) is CANCELLED, so the V8 / γ sweep planned WITH it needs a new home or a decision (asked).
+  - Existing full-knowledge results stay as the record / reference.
+- **Reporting rule (user):** "I need to report BOTH throughput AND contact frequency and severity. I need to report any metric that is essential to real orchard deployment… I'd rather not start a new run without considering all aspects." So NO new run starts until the deployment-metric list is agreed (agri-ws-17 + agri-ws-e1 draft; the user decides).
+
 **CONTACT-AWARENESS, DECIDED 2026-12-06 (user, in agri-ws-e1's session; recorded by agri-ws-17):**
 - Now in scope (user: "contact-awareness should have been included in the first place, my aim is to justify real-life deployment"; "both throughput and contact frequency are metrics of success").
 - **Step 1 = an OFFLINE rescoring of existing runs** (user: "Agreed", "go ahead"). Weight range, fruit lost per event (user: "agree, rather guesstimating but a good place to start"): firm 0.1–0.5, wood 0.05–0.2, brush 0–0.05.
