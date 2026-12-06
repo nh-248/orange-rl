@@ -618,6 +618,14 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 **Smokes (2026-12-06, `merge_wrist_w1.sh`; nearest-first, pose rule SHORTEST as the camera low level after R142, 3 trees each, `--smoke`):** `smoke_wrist_b` and `smoke_wrist_d` exit 0, no Traceback; META wrist_revision W1, env_revision 6-R137.
 - Per tree: wrist looks 77–153 (70–142 of them during moves), map changes 11–26, wrist look compute 0.9–3.8 s, picks 4–5. No step away was needed.
 - **Flag, to check before the full runs:** the smokes' reachability census (`n_reach`) differs from the [camera] runs on the same trees IN BOTH DIRECTIONS (tree 9001: 2 vs 4; 9000: 5 vs 4), with the same layouts (n_spawn equal). An attached camera body can only REDUCE reachability, so an INCREASE needs an explanation: possibly the smoke census file. Picks above n_reach also occur in the [camera] runs (fruit unlocked by earlier picks), so that part is normal.
+  - **EXPLAINED (agri-ws-e1, 2026-12-06, from the census caches): IK random-restart noise, not the wrist code.**
+    - All three caches in env6-R137 have the same signature (rev6-R137, fruit radius, wood / fruit margins) and identical fruit positions.
+    - The PLAIN [camera] smoke cache (no wrist code) differs from the [camera] eval cache on the same trees by the same amount: ±1–3 poses per tree, e.g. on 9000 the same fruit-9 flip that raises n_reach. The code documents this (cluster_full_tree_env.py ≈ line 2620: "random restarts can flip a borderline fruit between runs"), and it is why eval caches exist. Each new tag (smoke, _wrist) draws its own census.
+    - The camera body IS in the census from the first tree: reset updates the planning scene (the wrist env attaches the body) before the reachability census, and the census goal check sees attached objects.
+    - **Consequence:** the full wrist runs' n_reach differs from [camera] by the camera body AND IK noise together.
+      - Fruit/h is unaffected: n_reach is not in it, and decisions use the decision-time census in both conditions.
+      - For any per-reachable metric compared wrist vs camera (harvest fraction, clearance), use the [camera] run's n_reach on the same tree as the common denominator (an analysis-time choice).
+      - The camera body's own reach cost is the deterministic offline estimate (3.7% of poses, 1.8% of fruit).
 - **The full wrist runs wait for the user's go.**
 
 ## R142. [basket] + [direct] [camera] N5 / L1p: the camera-trained pose selector does not beat the best simple rule in either cycle; the low level becomes shortest-move in both (2026-12-06)
