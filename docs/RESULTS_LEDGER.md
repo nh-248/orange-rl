@@ -213,7 +213,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | measured | environment | use for the thesis | notes |
 |---|---|---|---|---|
-| R144 | 2026-12-06 | env-v6 **6-R137**, **[camera] contact rescoring (offline, pre-set GO / NO-GO)** | VALID (method; weights PROVISIONAL) | **GO in both cycles** (U_mid 26.6 basket / 21.2 fruit to fruit vs X 10); pose changes approach-wood contacts, order changes firm contacts; `env6-R137/analysis/contact_rescore.txt` |
+| R144 | 2026-12-06 | env-v6 **6-R137**, **[camera] contact rescoring (offline, pre-set GO / NO-GO)** | VALID (method; weights PROVISIONAL) | **GO in both cycles** (U_mid 24.5 basket / 20.1 fruit to fruit vs X 10, corrected v2; v1 26.6 / 21.2); pose changes approach-wood contacts, order changes firm contacts; `env6-R137/analysis/contact_rescore.txt` |
 | R143 | 2026-12-06 | env-v6 **6-R137 / W1**, **[wrist camera] definition + smokes** | DEFINITION | merged 6bdb84f (new files only); smokes PASS; flag: census n_reach differs from [camera] in both directions, to check before the full runs |
 | R142 | 2026-12-06 | env-v6 **6-R137**, **[basket] + [direct] [camera] N5 / L1p: the CAMERA-TRAINED pose selector (seed 0, END model) vs the best other arm, 60 trees** (n5_c_b, n5_c_d) | VALID (validation; PROVISIONAL thresholds) | **no win in either cycle (pre-set rule) → the low level becomes SHORTEST in both**; basket C − shortest +4.1 (−2.1 to +10.2), fruit to fruit −9.3 (−20.3 to +0.9); `env6-R137/analysis/l1p_read.txt` |
 | R140 | 2026-12-04 | env-v6 **6-R137**, **[basket] + [direct] [camera] the POSE level: learned selector vs shortest / random + the [oracle] ceiling, 60 trees** (g1_sel, g1_short, g1_rand, g1_oracle) | VALID (validation; thresholds PROVISIONAL); the N5 comparison base | selector − shortest: basket −2.6 (−8.9 to +3.6); **fruit to fruit −11.1 (−22.0 to −0.7): shortest beats the learned selector**; no measurable ceiling; `env6-R137/analysis/pose_compare_6-R137.txt` |
@@ -400,7 +400,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | Result | Status |
 |---|---|---|
-| R144 | **Contact rescoring in 6-R137 [camera] (offline; rule frozen first): GO in both cycles (U_mid = shortest's contact cost + time headroom = 26.6 basket, 21.2 fruit to fruit ≥ 10). No existing arm avoids contacts at no time cost; marketable fruit/h does not separate the arms; the pose lever is approach wood, the order lever is firm fruit contacts (fruit to fruit). Weights are guesses.** | VALID (method) |
+| R144 | **Contact rescoring in 6-R137 [camera] (offline; rule frozen first): GO in both cycles (U_mid = shortest's contact cost + time headroom = 24.5 basket, 20.1 fruit to fruit ≥ 10; corrected v2, carry double count removed). No existing arm avoids contacts at no time cost; marketable fruit/h does not separate the arms; the pose lever is approach wood, the order lever is firm fruit contacts (fruit to fruit). Weights are guesses.** | VALID (method) |
 | R143 | **Definition: the [wrist camera] condition (6-R137 / W1) = the camera environment + a D435i on wrist 3, parallel to the gripper, looking along every move at 5 Hz; camera body attached in MoveIt; separate runner; never pooled.** Smokes PASS. | DEFINITION |
 | R142 | **[camera] N5 / L1p in 6-R137 (60 trees, nearest-first): the pose selector TRAINED under the camera (hidden-corridor + joint-travel inputs, seed 0, END model named in advance) does not beat the best other arm in either cycle. Basket: C 145.1 vs shortest 141.1, +4.1 (−2.1 to +10.2); C beats random (+7.8, +1.3 to +13.8) and matches the [oracle] (+0.5). Fruit to fruit: C 155.8 vs shortest 165.2, −9.3 (−20.3 to +0.9). By the pre-set rule the low level becomes SHORTEST in both cycles; no follow-ups (seed 1, controls) run.** | VALID (validation; PROVISIONAL thresholds) |
 | R140 | **[camera] pose level in 6-R137 (60 trees, nearest-first; the reference for N5): the full-knowledge-trained selector is no better than the shortest-move rule in either cycle, and WORSE in fruit to fruit: selector − shortest −11.1 (−22.0 to −0.7); basket −2.6 (−8.9 to +3.6), n.s. Shortest beats random in fruit to fruit (+16.5, +5.5 to +27.6). No measurable ceiling (oracle − shortest +3.6 / +5.0, n.s.). Borderline, and the 6-R124 preview (R139) showed +0.8, n.s.** | VALID (validation; PROVISIONAL thresholds) |
@@ -632,6 +632,16 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 - Masking leaves a real pose choice in ≈ 80% of decisions.
 - Fruit to fruit: the camera-trained selector leaves more reachable fruit (harvest fraction −7.3 points).
 - **Next steps are the user's decisions:** the weight source (literature / rig), the new objective-revision label, and the retrain of the pose selector + camera sequencer.
+
+**CORRECTION (2026-12-06, agri-ws-e1, from reading the env code): v1 double-counted the held fruit's firm fruit contacts on the carry.**
+- `_after_pick` already puts them in contact_log (with depth, stem and backing; Q20 detected fruit too), and v1 added `carry_contacts` on top, which counts those events AND carry-wood events. Correct F = contact_log firm + carry_wood_contacts.
+- Fixed in `env6-R137/analysis/contact_rescore_v2.py` (sha256 f11b184a404b6e28…; it runs v1 with that one line replaced) → `contact_rescore_v2.txt`; checked by agri-ws-17. v1 stays as the frozen record.
+- **The pre-set reading is UNCHANGED: GO in both cycles.** U_mid basket 26.6 → **24.5** (K_short 23.0 → 21.0); fruit to fruit 21.2 → **20.1** (16.2 → 15.2).
+- Sensitivity: low weights basket 10.0 (GO, at the line); **fruit to fruit 9.7, now NO-GO** (was 10.0). High weights 39.1 / 30.6.
+- F per 100 picks, shortest: basket 38.8 → 34.1; fruit to fruit 20.8 → 18.8.
+- Marketable fruit/h, C − shortest: basket +3.3 (−3.5 to +10.0); fruit to fruit −7.3 (−19.4 to +4.1). Still no arm beats shortest.
+- W, B, harvest fraction and legal poses are unchanged.
+- **The approach-only split (carry_split, 5e155d41) is SUPERSEDED:** carry-fruit entries in contact_log are not tagged, so it cannot be recomputed exactly until the logging patch tags them (src = "carry").
 
 ## R143. [wrist camera] Definition: the wrist-camera condition, 6-R137 / W1, and its smokes (2026-12-06)
 

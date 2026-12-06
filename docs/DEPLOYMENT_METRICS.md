@@ -14,7 +14,7 @@ Scope: the **[camera]** and **[wrist camera]** conditions. Full knowledge is a r
 ## 1. Throughput and time
 - fruit/h at τ 30 s (a); seconds per pick (b).
 - **Time breakdown per tree (b, option logs):** planning (wall, charged), motion, carry / release, retreat, escapes.
-  - Gap (c): reverse-out and step-away seconds are folded into the transition time, not logged separately.
+  - Reverse-out and step-away seconds ARE logged per event (a; corrected 2026-12-06): `contact_stop_log` (t_first_touch, t_stop, traj_s, charged_s = 2·t_stop, sim_reverse_s, reverse_ok) and `step_away_log` (kind, fruit, links, dist, ok, plan_s, traj_s, max_joint).
   - To verify: whether the global-camera look time is charged at all.
   - Wrist look compute is logged (a: wall time, not charged).
 - Decision latency: planning time (a); network inference is not logged (negligible; state it). Real-time factor (a: wall vs modelled time).
@@ -38,7 +38,7 @@ Scope: the **[camera]** and **[wrist camera]** conditions. Full knowledge is a r
   - Every logged contact is with a NEIGHBOUR: the target is excluded by design.
   - The target's own grasp damage is not modelled (c).
 - Brushes with depths (a); share of fruit brushed / brushed then picked (a).
-- **Carry contacts** (the held fruit): counts (a); carry-into-wood events have depth (a); carry-into-fruit severity per event is not logged (c, a small logging change).
+- **Carry contacts** (the held fruit): carry-into-fruit contacts ARE logged per event in contact_log with depth / stem / backing (a), but UNTAGGED (src = "path"); the logging patch only adds src = "carry". Carry-into-wood events have depth (a). (Corrected 2026-12-06; R144 v1 double-counted them, fixed in v2.)
 - Release drop height: a design constant per cycle (≤ 0.30 m, R85). State it.
 - **Not logged (c): contact velocity / force / impact energy.** The bruising literature measures impact energy, drop height or force; we measure penetration depth against the stem's give. Mapping one onto the other needs an assumed fruit and branch compliance (modelling). Without it, the weights stay per-event constants (firm vs brush).
 
@@ -47,7 +47,7 @@ Scope: the **[camera]** and **[wrist camera]** conditions. Full knowledge is a r
 - Not counted or modelled (c): leaf contacts, branch breakage.
 
 ## 6. Safety and downtime
-- Firm-contact stops (reverse-outs, a stand-in for protective stops) (a); time per stop (b).
+- Firm-contact stops (reverse-outs, a stand-in for protective stops) (a); time per stop (a, contact_stop_log charged_s).
 - Collisions with the net / desk during execution (c: MoveIt plans around them; the executed path is not re-scored).
 - Human-intervention rate (b), with a definition fixed first (e.g. escape failed / stuck / fallback per tree).
 
