@@ -105,3 +105,8 @@ Scope: the **[camera]** and **[wrist camera]** conditions. Full knowledge is a r
 - The order learner's forecast input: pending (the user asked whether the learned pose selector is dropped; answered, see the reply).
 - **Comparison base for the C1 pose selector (DECIDED 2026-12-06, user: "lets go with the cleaner option"):** the simple pose rules (shortest, random, + the full-knowledge selector and the [oracle] as available) are RE-RUN under the C1 class (≈ 3 h per arm per cycle), so every arm in the win rule has marketable fruit/h computed the same way AND the full new logging (carry tags, motion log). Not computed from the old 6-R137 records.
 - **Planned order (agri-ws-17):** (1) C1 merge + smokes [merge cc43479, suite PASS]; (2) camera order rules under C1 (comparison + the order learner's ρ); (3) the C1 pose selector training + the re-run pose arms + the win rule; (4) the forecast decision; (5) the camera sequencer under C1 + V8 / γ; (6) wrist full runs; (7) test trees incl. the weak arm. Each run block needs the user's go.
+- **C1 merged 2026-12-06 (cc43479, suite PASS; smokes PASS).** **C1 EVALUATION block, user GO 2026-12-06 ("Go"):** `env6-R137/supervise/chain_c1_evals.sh` (sha256 6e69bc07cbac1da7…), launched 18:40.
+  - (a) c1_rules_b / c1_rules_d: every order rule, shortest poses;
+  - (b) c1_rand / c1_sel / c1_oracle, both cycles, nearest-first;
+  - via run_contact_eval.py, 60 trees, cam_check health gates; ≈ 1.5 days.
+  - The C1 pose-selector training waits for its own go, with the win-rule reading frozen first (agri-ws-e1 asked).
