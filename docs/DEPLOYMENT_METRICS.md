@@ -74,7 +74,7 @@ Scope: the **[camera]** and **[wrist camera]** conditions. Full knowledge is a r
 
 ## Missing for deployment: modelling gaps, to state as limitations unless modelled
 - **Plugging / stem-end damage** (peel torn at the stem on detachment): the main fresh-market citrus harvest defect. Not modelled (c).
-- **Fruit knocked off by contacts:** needs a detachment-force model from the literature (c).
+- **Fruit knocked off by contacts: (b) ESTIMATED offline, assumption-bound** (R145, knockoff_estimate.py): central 0–1.3 per 100 picks; range set by the stem's lateral stiffness and the arm's stopping overshoot (to measure on the rig).
 - **Selectivity / ripeness:** not modelled; a scope statement.
 - **Human-picker benchmark, cost per fruit, labour economics:** from the literature, for the discussion chapter.
 

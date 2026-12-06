@@ -213,6 +213,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | measured | environment | use for the thesis | notes |
 |---|---|---|---|---|
+| R145 | 2026-12-06 | env-v6 **6-R137**, **[camera] fruit knocked off by contacts (offline estimate)** | VALID as an estimate (assumption-bound, descriptive) | central 0–1.34 per 100 picks across arms (min 0, max up to 21); only firm unbacked contacts; set by stem stiffness and stopping overshoot (unmeasured: rig list); `env6-R137/analysis/knockoff_estimate.txt` |
 | R144 | 2026-12-06 | env-v6 **6-R137**, **[camera] contact rescoring (offline, pre-set GO / NO-GO)** | VALID (method; weights PROVISIONAL) | **GO in both cycles** (U_mid 24.5 basket / 20.1 fruit to fruit vs X 10, corrected v2; v1 26.6 / 21.2); pose changes approach-wood contacts, order changes firm contacts; `env6-R137/analysis/contact_rescore.txt` |
 | R143 | 2026-12-06 | env-v6 **6-R137 / W1**, **[wrist camera] definition + smokes** | DEFINITION | merged 6bdb84f (new files only); smokes PASS; flag: census n_reach differs from [camera] in both directions, to check before the full runs |
 | R142 | 2026-12-06 | env-v6 **6-R137**, **[basket] + [direct] [camera] N5 / L1p: the CAMERA-TRAINED pose selector (seed 0, END model) vs the best other arm, 60 trees** (n5_c_b, n5_c_d) | VALID (validation; PROVISIONAL thresholds) | **no win in either cycle (pre-set rule) → the low level becomes SHORTEST in both**; basket C − shortest +4.1 (−2.1 to +10.2), fruit to fruit −9.3 (−20.3 to +0.9); `env6-R137/analysis/l1p_read.txt` |
@@ -400,6 +401,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | Result | Status |
 |---|---|---|
+| R145 | **Fruit knocked off by contacts (offline estimate, 6-R137 [camera]): about 0–1.3 per 100 picks at the central assumptions; only firm unbacked contacts can knock fruit off; the range (0 up to ≈ 13–21) is set by the stem's lateral stiffness and the arm's stopping overshoot, both unmeasured, so the rig should measure them.** Descriptive; arms not compared. | VALID as an estimate |
 | R144 | **Contact rescoring in 6-R137 [camera] (offline; rule frozen first): GO in both cycles (U_mid = shortest's contact cost + time headroom = 24.5 basket, 20.1 fruit to fruit ≥ 10; corrected v2, carry double count removed). No existing arm avoids contacts at no time cost; marketable fruit/h does not separate the arms; the pose lever is approach wood, the order lever is firm fruit contacts (fruit to fruit). Weights are guesses.** | VALID (method) |
 | R143 | **Definition: the [wrist camera] condition (6-R137 / W1) = the camera environment + a D435i on wrist 3, parallel to the gripper, looking along every move at 5 Hz; camera body attached in MoveIt; separate runner; never pooled.** Smokes PASS. | DEFINITION |
 | R142 | **[camera] N5 / L1p in 6-R137 (60 trees, nearest-first): the pose selector TRAINED under the camera (hidden-corridor + joint-travel inputs, seed 0, END model named in advance) does not beat the best other arm in either cycle. Basket: C 145.1 vs shortest 141.1, +4.1 (−2.1 to +10.2); C beats random (+7.8, +1.3 to +13.8) and matches the [oracle] (+0.5). Fruit to fruit: C 155.8 vs shortest 165.2, −9.3 (−20.3 to +0.9). By the pre-set rule the low level becomes SHORTEST in both cycles; no follow-ups (seed 1, controls) run.** | VALID (validation; PROVISIONAL thresholds) |
@@ -590,6 +592,48 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 # PART A00. CAMERA REVISION 6-R137 (from 2026-12-04): the step away. Full knowledge = 6-R124.
 
 **Every entry here is measured in 6-R137** = 6-R124 + the step away from a mapped fruit, camera environment only (R137). Folder `~/agri_ws/experiment_results/env6-R137/`. The full-knowledge definition is identical to 6-R124 (`FULL_KNOWLEDGE_SAME_AS = ("6-R124",)`, proved by check_step_away_bump), so full-knowledge results are quoted as 6-R124. **6-R137 camera rows are never pooled with 6-R124 camera rows.** Newest first.
+
+## R145. [basket] + [direct] [camera] Fruit knocked off by contacts (offline estimate, assumption-bound): about 0–1.3 per 100 picks at the central assumptions; the band is set by two unmeasured quantities (2026-12-06)
+
+**Setting.**
+- OFFLINE, DESCRIPTIVE estimate (no decision rule, not in the reward). The user asked "can we estimate this depending on contact severity?" (2026-12-06).
+- Method FROZEN before computing: `env6-R137/analysis/knockoff_estimate.py` (agri-ws-e1, sha256 35bdcb0b58b655c3…, 2026-12-06 16:55) → `knockoff_estimate.txt`; output checked by agri-ws-17.
+- **Revision 6-R137**, **[camera]**, trees 9000–9059, nearest-first; pose arms C (camera-trained), the full-knowledge selector, shortest, random, [oracle].
+- **Model, per contact-log event:**
+  - The fruit swings freely up to its stem give s; the pendulum load is at most ≈ 1.5 N (m 0.15 kg), so brushes cannot detach a fruit.
+  - Beyond s the stem is loaded sideways: F = k·(d_eff − s), with d_eff = d + δ for FIRM events. δ = the real arm's stopping overshoot (the simulator stops exactly where the contact turns firm).
+  - A backed fruit is pinned at its backing distance, so the stem load is limited to min(d_eff, b) − s.
+  - P(knock-off) = P(F_det < F), with the detachment force lognormal (median F50, log-SD 0.25, assumed).
+- **Grid (27 combinations):**
+  - F50 ∈ {30, 60, 100} N: the literature, 60–100 N pull for Valencia; 30 N = the bend / twist low end (docs/LITERATURE_CONTACT_WEIGHTS.md);
+  - k ∈ {0.5, 1.5, 5} N/mm: ASSUMED, not found in the literature;
+  - δ ∈ {0, 10, 20} mm: ASSUMED.
+  - **Central (60 N, 1.5 N/mm, 10 mm).**
+- Input check before freezing (inputs only): firm unbacked events have d − s median ≈ 2 mm (90th percentile 8–13 mm).
+
+**Status: VALID as an estimate** (descriptive; bound to the assumptions; arms not compared).
+
+| knocked-off fruit per 100 picks, central (min–max over 27) | [basket] | [direct] fruit to fruit |
+|---|---|---|
+| shortest | 0.45 (0–13.4) | 0.29 (0–11.7) |
+| C (camera-trained) | 1.34 (0–17.3) | 0.00 (0–8.8) |
+| full-knowledge selector | 0.58 (0–16.2) | 0.00 (0–10.2) |
+| random | 1.28 (0–21.0) | 0.25 (0–7.8) |
+| [oracle] | 0.99 (0–19.7) | 0.08 (0–8.8) |
+
+**Reading.**
+1. **Only FIRM UNBACKED contacts can knock a fruit off** in this model (a fruit pushed past its stem give with nothing behind it). Brushes and backed contacts contribute 0: a backed fruit is pinned before its stem is taut, and its damage is bruising, already in the C1 weight. The ceiling is the firm-unbacked rate (basket shortest 31 / 232 = 13.4 per 100 picks).
+2. **The band is set by two UNMEASURED quantities:**
+   - soft stems (0.5 N/mm) give ≈ 0 whatever the overshoot;
+   - stiff stems (5 N/mm) give 1–13 per 100 picks, even with δ = 0 at the low detachment force;
+   - the simulator's own stop (δ = 0) at the central stiffness gives 0.1–1.0.
+3. **Arms are NOT compared** (a handful of events, no interval).
+4. A contact-aware learner that cuts firm unbacked contacts cuts this in proportion. Knock-off is NOT added to the C1 reward (C1 frozen).
+
+**Rig measurement list (to collapse the band):**
+- (1) the LATERAL STEM STIFFNESS of the artificial (later real) fruit: force per mm once the stem's give is used up;
+- (2) the arm's STOPPING OVERSHOOT after contact (or its contact-detection force);
+- (3) if possible, the bend / twist detachment force of the fruit used.
 
 ## R144. [basket] + [direct] [camera] Contact rescoring (offline, pre-set rule): GO in both cycles. Room for a contact-aware learner exists in principle, and both levels move contacts (2026-12-06)
 
