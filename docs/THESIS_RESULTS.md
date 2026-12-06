@@ -369,7 +369,7 @@ Camera block `chain_cam1_r124`, running since 2026-12-01 12:16: V4 (basket rules
 | noise floor: nearest-first re-run unchanged (same 60 trees) | −2.5 (−8.2 to +3.0); per-tree SD 16.3 per run | −1.9 (−10.8 to +7.3); per-tree SD 22.1 per run | QUOTE (method) | R136, R138 |
 | **pose level, PREVIEW (re-run in 6-R137, §6h): learned selector (full-knowledge-trained) − shortest** | −4.7 (−11.1 to +1.9), n.s. | +0.8 (−10.4 to +11.7), n.s. | PREVIEW only; quote the 6-R137 row | R139 |
 | pose level, PREVIEW: selector − random; [oracle] − shortest (ceiling) | +0.6 (−5.9 to +7.2); ceiling +1.5 (−5.7 to +8.7), not measurable | +5.4 (−3.4 to +14.2); ceiling +10.6 (−0.0 to +20.8), not measurable; oracle − selector +9.8 (+0.2 to +19.6) | PREVIEW only | R139 |
-| contacts (nearest, 60 trees) | 16 firm fruit contacts, 79 wood contacts, 0.65 brushes per pick; 70 reverse-out stops (47 hidden wood), all reversed, 3.4 s each | 17 firm, 62 wood, 0.50 brushes per pick; 79 stops, all reversed, 3.7 s each | QUOTE (descriptive), PROVISIONAL thresholds | R134, R135 |
+| contacts (nearest, 60 trees) | 16 attempts ended by a contact (corrected 2026-12-06; was mislabelled firm fruit contacts), 79 wood contacts, 0.65 brushes per pick; 70 reverse-out stops (47 hidden wood), all reversed, 3.4 s each | 17 attempts ended by a contact, 62 wood, 0.50 brushes per pick; 79 stops, all reversed, 3.7 s each | QUOTE (descriptive), PROVISIONAL thresholds | R134, R135 |
 
 ## 6h. [camera] env-v6, revision 6-R137: the step away (from 2026-12-04)
 

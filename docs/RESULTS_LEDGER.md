@@ -656,14 +656,14 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | C − random | **+7.8 (+1.3 to +13.8)** | +7.2 (−3.4 to +17.2) |
 | C − [oracle] (bound) | +0.5 (−7.9 to +9.3) | −14.3 (−25.9 to −3.2) |
 | without tree 9054: C − shortest | +4.2 (−2.0 to +10.4) | −9.3 (−20.4 to +1.3) |
-| firm fruit contacts / wood / brushes per pick: C vs shortest | 15 / 80 / 0.61 vs 22 / 95 / 0.68 | 20 / 53 / 0.52 vs 20 / 57 / 0.45 |
+| attempts ended by a contact / wood contacts / brushes per pick: C vs shortest | 15 / 80 / 0.61 vs 22 / 95 / 0.68 | 20 / 53 / 0.52 vs 20 / 57 / 0.45 |
 
 **Health:** both evaluations passed (instant plan failures 6 / 4, 0 settle failures, 0 onsets, zero-pick trees 1 / 3; all reverse-out stops reversed).
 
 **Reading.**
 - **Pre-set: no win in either cycle, so the camera low level becomes SHORTEST-MOVE in both** (the L1p clause, 2026-12-04). The follow-ups (seed 1, control B without the hidden input, control A without the camera) were conditional on a win, so they are NOT run.
 - **Descriptive (not the reading):**
-  - In the BASKET, the camera-trained selector is the best non-oracle arm: it matches the [oracle] (+0.5), beats random (+7.8, CI above 0), and has fewer firm fruit contacts than shortest (15 vs 22). Its lead over shortest (+4.1) is inside the basket noise floor (±5.6, R136), and the interval contains 0.
+  - In the BASKET, the camera-trained selector is the best non-oracle arm: it matches the [oracle] (+0.5), beats random (+7.8, CI above 0), and has fewer attempts ended by a contact than shortest (15 vs 22) (corrected 2026-12-06: this counter, outcomes.contact, counts ATTEMPTS ENDED BY A CONTACT with fruit OR wood; it was mislabelled "firm fruit contacts"; event-level counts: contact_rescore, R144). Its lead over shortest (+4.1) is inside the basket noise floor (±5.6, R136), and the interval contains 0.
   - In FRUIT TO FRUIT, C ties the full-knowledge selector and stays below shortest (−9.3, borderline), as the full-knowledge selector did (R140).
   - **Wording for the thesis:** "a learned pose selector beats random but not the best heuristic". Never "the selector works". Cross-checked by agri-ws-e1: byte-identical l1p_read output; both C runs loaded the pre-named END models.
 - **Learned vs heuristic at the pose level, the user's main question:**
@@ -679,11 +679,11 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 **Addendum (2026-12-06), POST-HOC and EXPLORATORY, not a pre-set rule: no detectable contact benefit of the camera-trained selector.** The user asked whether C's gains could be reported as fewer contacts. agri-ws-e1, `env6-R137/analysis/n5_contacts_posthoc.py` (sha256 008c6142a37691e3…) → `n5_contacts_posthoc.txt`; output checked by agri-ws-17.
 - Setting: [basket] + [direct] [camera] 6-R137, trees 9000–9059, nearest-first; C = n5_c_* (END model, seed 0) vs g1_short / g1_rand / g1_sel / g1_oracle. Metric: contacts per 100 picks (ratio of sums); 95% paired percentile bootstrap over trees, 20,000 resamples, seed 0. Thresholds PROVISIONAL (R134, Q21d).
 - **[basket], C vs shortest:**
-  - firm fruit 6.6 vs 9.5 per 100 picks, −2.9 (−8.2 to +1.8);
+  - attempts ended by a contact (mislabelled "firm fruit" in the script's output; corrected 2026-12-06) 6.6 vs 9.5 per 100 picks, −2.9 (−8.2 to +1.8);
   - wood 35.1 vs 40.9, −5.9 (−13.8 to +2.0);
   - brushes 61.0 vs 68.1, −7.1 (−21.9 to +7.2).
-  All three point the right way, but no interval excludes 0. C ≈ RANDOM on every contact metric (firm 6.6 vs 6.0, wood 35.1 vs 32.3, brushes 61.0 vs 59.7). So the lower rate looks like "not shortest's systematic pose", not learned avoidance. The only interval that excludes 0 is brushes, C − the full-knowledge selector, −20.3 (−36.7 to −4.1): 1 of 18 comparisons, about what chance gives.
-- **[direct], C vs shortest:** firm fruit +1.0 (−4.3 to +5.9), wood +0.9 (−7.6 to +8.9), brushes +7.0 (−10.4 to +24.1). C is slightly worse on all three, none significant.
+  All three point the right way, but no interval excludes 0. C ≈ RANDOM on every contact metric (attempts ended by a contact 6.6 vs 6.0, wood 35.1 vs 32.3, brushes 61.0 vs 59.7). So the lower rate looks like "not shortest's systematic pose", not learned avoidance. The only interval that excludes 0 is brushes, C − the full-knowledge selector, −20.3 (−36.7 to −4.1): 1 of 18 comparisons, about what chance gives.
+- **[direct], C vs shortest:** attempts ended by a contact +1.0 (−4.3 to +5.9), wood +0.9 (−7.6 to +8.9), brushes +7.0 (−10.4 to +24.1). C is slightly worse on all three, none significant.
 - **Reading:** no detectable contact benefit of the camera-trained selector over shortest in either cycle. The reward did not penalise contacts (R104). Do not report C's basket contact numbers as a benefit.
 
 ## R140. [basket] + [direct] [camera] The pose level in 6-R137: the learned pose selector is no better than shortest-move in either cycle, and worse in fruit to fruit; no measurable ceiling (2026-12-04)
@@ -842,7 +842,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 | decisions with ≥ 2 eligible poses: selector = oracle / shortest = oracle | 28% / 54% (158 decisions) | 27% / 69% (177) |
 | without the gap trees 9054 + 9006: selector − shortest | −3.9 (−10.4 to +2.7) | +0.6 (−10.6 to +11.8) |
 
-**Contacts (60 trees, PROVISIONAL):** firm fruit contacts 14–25 per run; brushes per pick 0.66–0.80 (basket), 0.46–0.58 (fruit to fruit), with no consistent ordering between pose rules. All reverse-out stops were reversed.
+**Contacts (60 trees, PROVISIONAL):** attempts ended by a contact 14–25 per run (corrected 2026-12-06: this counter, outcomes.contact, counts ATTEMPTS ENDED BY A CONTACT with fruit OR wood; it was mislabelled "firm fruit contacts"; event-level counts: contact_rescore, R144); brushes per pick 0.66–0.80 (basket), 0.46–0.58 (fruit to fruit), with no consistent ordering between pose rules. All reverse-out stops were reversed.
 
 **Health:** every run passed the health limits (instant plan failures 2–13, 0 settle failures, ≤ 4 zero-pick trees, onsets ≤ 1).
 
@@ -883,7 +883,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 - Replicate 137.2 vs the original 139.8 fruit/h: **−2.5 (−8.2 to +3.0)**. The 95% half-width is ≈ ±5.6 on 60 trees.
 - Per-tree noise: SD of one run's per-tree fruit/h ≈ 16.3 (from the per-tree differences ÷ √2). 27 of the 60 trees pick a different number of fruit in the two runs.
-- Health: instant plan failures 13 (8 on tree 9054, the R134 layout gap; 1 each on 5 other trees); 0 settle failures, 0 onsets, 1 zero-pick tree (9054). 22 firm fruit contacts, 91 wood contacts, 80 reverse-out stops, all reversed.
+- Health: instant plan failures 13 (8 on tree 9054, the R134 layout gap; 1 each on 5 other trees); 0 settle failures, 0 onsets, 1 zero-pick tree (9054). 22 attempts ended by a contact (corrected 2026-12-06: this counter, outcomes.contact, counts ATTEMPTS ENDED BY A CONTACT with fruit OR wood; it was mislabelled "firm fruit contacts"; event-level counts: contact_rescore, R144), 91 wood contacts, 80 reverse-out stops, all reversed.
 
 **Reading.**
 - Under the camera, a basket lead of a few fruit/h is within run-to-run noise. Every R134 rule − nearest (−4.6 to +4.4) is inside this floor.
@@ -924,7 +924,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 **The camera's cost in fruit to fruit** ([camera] − [full knowledge], same rule, trees 9000–9029): nearest 165.4 vs 197.0, **−31.7 (−47.2 to −16.5), −16%**. Every rule is −16% to −25%, and every interval is below 0. Picks per tree are ≈ 1–1.5 lower. The basket's camera cost (R134) is −12% to −19%.
 
-**Contacts (nearest, 60 trees, PROVISIONAL):** 247 picks; 17 firm fruit contacts; 62 wood contacts; 123 brushes (0.50 per pick); 79 reverse-out stops (43 wood, 29 hidden fruit, 3 detected fruit, 4 envelope), **all reversed**, 3.7 s each. 71% of reachable fruit were detected at some point. Brushes per pick: 0.45–0.60 across rules (basket 0.56–0.83).
+**Contacts (nearest, 60 trees, PROVISIONAL):** 247 picks; 17 attempts ended by a contact (corrected 2026-12-06: this counter, outcomes.contact, counts ATTEMPTS ENDED BY A CONTACT with fruit OR wood; it was mislabelled "firm fruit contacts"; event-level counts: contact_rescore, R144); 62 wood contacts; 123 brushes (0.50 per pick); 79 reverse-out stops (43 wood, 29 hidden fruit, 3 detected fruit, 4 envelope), **all reversed**, 3.7 s each. 71% of reachable fruit were detected at some point. Brushes per pick: 0.45–0.60 across rules (basket 0.56–0.83).
 
 **Health and the automatic hold.**
 - Settle safety net: 207–230 waits per rule, 0 failures. 0 oscillation onsets. 0 tree fallbacks. Zero-pick trees 1–3 per rule.
@@ -990,10 +990,10 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 - Every rule: −20.2 to −32.0, −12% to −19%, every interval below 0.
 
 **Contacts (sums over 60 trees, nearest; the other rules are similar, in the analysis file):**
-- 234 picks; 16 firm fruit contacts (failed attempts); 79 wood contacts; 153 brushes (0.65 per pick, PROVISIONAL); 83 fruit brushed, 21 of them picked later.
+- 234 picks; 16 attempts ended by a contact (failed attempts) (corrected 2026-12-06: this counter, outcomes.contact, counts ATTEMPTS ENDED BY A CONTACT with fruit OR wood; it was mislabelled "firm fruit contacts"; event-level counts: contact_rescore, R144); 79 wood contacts; 153 brushes (0.65 per pick, PROVISIONAL); 83 fruit brushed, 21 of them picked later.
 - 70 reverse-out stops: 47 hidden wood, 22 hidden fruit, 1 grasp envelope. **All 70 reversed successfully**; each stop cost 3.4 s on average (to the stop and back).
 - 70% of the reachable fruit were detected at some point.
-- Per rule: firm contacts 16–27, brushes 0.56–0.83 per pick (lowest lam1.0, highest keystone).
+- Per rule: attempts ended by a contact 16–27, brushes 0.56–0.83 per pick (lowest lam1.0, highest keystone).
 
 **Health.**
 - The settle safety net waited 205–217 times per rule (≈ 10 s in all per rule), with 0 failures and 0 re-holds.

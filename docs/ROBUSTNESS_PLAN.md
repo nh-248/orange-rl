@@ -206,6 +206,19 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
    - Side finding for the rig stage (nothing to do now): `ur_moveit_config/config/ur5e_gripper.urdf.xacro` looks for package `onrobot_2fg7`, but the installed package is `onrobot_2fg7_description`, so that file does not expand in this workspace as it stands.
 - OPEN for the user (not decided): the handling section (agri-ws-e1 recommends offline from existing logs, no simulator time); an R132 gate (agri-ws-e1 elaborating).
 
+**CONTACT-AWARENESS, DECIDED 2026-12-06 (user, in agri-ws-e1's session; recorded by agri-ws-17):**
+- Now in scope (user: "contact-awareness should have been included in the first place, my aim is to justify real-life deployment"; "both throughput and contact frequency are metrics of success").
+- **Step 1 = an OFFLINE rescoring of existing runs** (user: "Agreed", "go ahead"). Weight range, fruit lost per event (user: "agree, rather guesstimating but a good place to start"): firm 0.1–0.5, wood 0.05–0.2, brush 0–0.05.
+- **FROZEN before any rescored number was seen:** `env6-R137/analysis/contact_rescore.py` (agri-ws-e1, sha256 80656a3a710b8737…, 2026-12-06 16:03).
+  - Events per tree (non-overlapping, from the event logs): F = firm contact-log entries + carry contacts; W = wood contact-log entries (approach / envelope); B = non-firm (brush) contact-log entries.
+  - Metric: marketable fruit/h M_w = fruit/h − K_w, with K_w = Σ(cF·F + cW·W + cB·B)·3600 / Σ(T + 30).
+  - Weight sets [cF, cW, cB]: low (0.10, 0.05, 0), **MID (0.30, 0.125, 0.025)**, high (0.50, 0.20, 0.05).
+  - **RULE, per cycle, the MID weights decide:** U = K_mid(shortest) + max(0, fruit/h(oracle) − fruit/h(shortest)), on the 6-R137 trees 9000–9059. **GO** (a contact-aware retrain is worth running, on the user's go) if U ≥ X = 10 fruit/h; otherwise **NO-GO** for that cycle (contacts are then reported per arm, without retraining). Low / high weights are sensitivity only.
+  - Descriptive: F / W / B per 100 picks, M at each weight set and the harvest fraction per arm, each vs shortest with paired CIs; legal poses per pose decision; secondary: the 6-R124 order rules (own revision, never pooled).
+- **If step 1 passes (GO):** the weights come from the citrus-bruising literature or the rig test and are frozen; then retrain the pose selector + camera sequencer under a NEW objective-revision label (old results stay valid under theirs). Pose-selector foresight possibly later. User: agreed to both.
+- **Harvest fraction:** computed now; the user decides on it after seeing it.
+- **Correction (2026-12-06):** the "firm fruit (contacts)" counter in cam_r124.py / cam_check.py / l1p_read.py / n5_contacts_posthoc.py is outcomes.contact = ATTEMPTS ENDED BY A CONTACT (fruit or wood), not firm fruit contacts. Relabelled in R134, R135, R136, R139, R142 (and its addendum) and THESIS §6g. The event-level counts come from contact_rescore.
+
 **ISSUES FOR REVIEW (2026-12-04, for the Saturday review):**
 - **FORESIGHT / γ, DECIDED 2026-12-04 (user, agri-ws-17's session: "I need to do this anyway for comparison purposes … yes to suggestion 3 but also agree with 1 and 2"):** all three are AGREED.
   - (1) **V8 is no longer optional:** one γ-discounted sequencer per cycle (`--discounted`, 'g' in the names), compared with the average-reward one. It runs with the sequencer training it compares with (the full-knowledge retrain R132; same recipe, seeds and trees), in the same revision.
