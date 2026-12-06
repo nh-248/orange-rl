@@ -1,0 +1,87 @@
+# Deployment metrics: what the thesis reports (DRAFT for the user's decision, 2026-12-06)
+
+User, 2026-12-06: "I need to report BOTH throughput AND contact frequency and severity. I need to report any metric that is
+essential to real orchard deployment… I'd rather not start a new run without considering all aspects." Drafted by agri-ws-17,
+reviewed and extended by agri-ws-e1 (field names checked against the 6-R137 curves and option logs).
+
+**Availability codes:**
+- **(a)** already in our logs;
+- **(b)** computable OFFLINE from existing records;
+- **(c)** needs code or modelling.
+
+Scope: the **[camera]** and **[wrist camera]** conditions. Full knowledge is a reference only (user 2026-12-06).
+
+## 1. Throughput and time
+- fruit/h at τ 30 s (a); seconds per pick (b).
+- **Time breakdown per tree (b, option logs):** planning (wall, charged), motion, carry / release, retreat, escapes.
+  - Gap (c): reverse-out and step-away seconds are folded into the transition time, not logged separately.
+  - To verify: whether the global-camera look time is charged at all.
+  - Wrist look compute is logged (a: wall time, not charged).
+- Decision latency: planning time (a); network inference is not logged (negligible; state it). Real-time factor (a: wall vs modelled time).
+- Dwell per tree and the LEAVE decision (a).
+
+## 2. Completeness
+- Harvest fraction: picked / reachable (a) and picked / all fruit (a).
+- Fruit left behind, split into detected-unpicked / never detected / unreachable (a).
+- By canopy zone (b: census positions matched to picks). By occlusion: per tree (a, green share); per fruit (c).
+- Caveat: wrist vs camera reachability differs by IK noise (R143), so use the [camera] reachable count as the common denominator.
+
+## 3. Attempt reliability
+- Pick success per attempt, attempts per pick (b).
+- Outcomes (a): picked, plan failure, contact-ended, "dropped".
+  - **"dropped" = the pose selector CHOSE to drop the fruit (R58), not a physical drop.**
+- Position misses (a); IK-infeasible fruit, masked and never attempted (b).
+- Escapes and stuck arms (a); zero-pick trees (b); dead trees by the agreed start-in-collision rule (b).
+
+## 4. Fruit damage (quality): frequency AND severity
+- **Approach and grasp-envelope fruit contacts, PER EVENT (a):** depth, the stem's give, backed or not, detected or hidden, firm or brush.
+  - Every logged contact is with a NEIGHBOUR: the target is excluded by design.
+  - The target's own grasp damage is not modelled (c).
+- Brushes with depths (a); share of fruit brushed / brushed then picked (a).
+- **Carry contacts** (the held fruit): counts (a); carry-into-wood events have depth (a); carry-into-fruit severity per event is not logged (c, a small logging change).
+- Release drop height: a design constant per cycle (≤ 0.30 m, R85). State it.
+- **Not logged (c): contact velocity / force / impact energy.** The bruising literature measures impact energy, drop height or force; we measure penetration depth against the stem's give. Mapping one onto the other needs an assumed fruit and branch compliance (modelling). Without it, the weights stay per-event constants (firm vs brush).
+
+## 5. Tree damage
+- Wood contacts per event (a): where (approach / envelope / carry), wood class, depth.
+- Not counted or modelled (c): leaf contacts, branch breakage.
+
+## 6. Safety and downtime
+- Firm-contact stops (reverse-outs, a stand-in for protective stops) (a); time per stop (b).
+- Collisions with the net / desk during execution (c: MoveIt plans around them; the executed path is not re-scored).
+- Human-intervention rate (b), with a definition fixed first (e.g. escape failed / stuck / fallback per tree).
+
+## 7. Perception
+- Detection share of reachable fruit (a); touch discoveries (a); position misses (a).
+- Localisation error distribution, estimate − truth per attempt (b).
+- Wrist vs global contribution: counts (a); per-fruit attribution (c).
+
+## 8. Wear and energy (proxies)
+- Joint displacement between decisions (b); trajectory time (a).
+- Full path length / velocity peaks (c: trajectories are not stored).
+
+## 9. Robustness
+- Per-tree spread, the 10th-percentile tree (b).
+- Sensitivity to fruit load, green share and cluster share (b).
+- Generalisation: the 90 / 150 test trees (planned); a tree-distribution shift (c).
+
+## 10. Combined
+- **Marketable fruit/h** = fruit/h − the contact cost at the literature weights (b once the weights are fixed). **Always shown BESIDE its parts, never instead of them.**
+
+## 11. Sim-to-real caveats
+- Time-model calibration (the rig-timing protocol); contact thresholds PROVISIONAL (Q21d).
+- **Human-robot safety** (ISO/TS 15066 speed limits for a UR5e near people): would change the time model; state it as a caveat.
+
+## Missing for deployment: modelling gaps, to state as limitations unless modelled
+- **Plugging / stem-end damage** (peel torn at the stem on detachment): the main fresh-market citrus harvest defect. Not modelled (c).
+- **Fruit knocked off by contacts:** needs a detachment-force model from the literature (c).
+- **Selectivity / ripeness:** not modelled; a scope statement.
+- **Human-picker benchmark, cost per fruit, labour economics:** from the literature, for the discussion chapter.
+
+## Decision rule (PROPOSED by agri-ws-e1; the user decides)
+- Report side by side, NOT a single number.
+- Training uses one scalar (marketable fruit/h). The WIN rule for a learned component is joint and pre-registered:
+  1. marketable fruit/h vs the BEST heuristic: 95% CI above 0, **and**
+  2. throughput not worse by more than **X = 10 fruit/h**, **and**
+  3. harvest fraction not worse by more than **Y = 5 points**.
+- Everything else is descriptive. With ≈ 30 metrics, only the pre-named ones decide; nothing is chosen afterwards.
