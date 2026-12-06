@@ -95,3 +95,7 @@ Scope: the **[camera]** and **[wrist camera]** conditions. Full knowledge is a r
   - (a) tag the held fruit's contact-log entries src = "carry";
   - (b) per executed motion: joint path length, tool path length, duration, peak joint speed.
   New log fields only; no decision, timing or RNG draw changed. A check proves every existing curve and option-log field is identical before and after on the same trees (stubbed MoveIt). agri-ws-e1 drafts it; agri-ws-17 reviews; applied before the contact-aware training. The wrist env inherits it.
+- **SUPERSEDED the same day (user: "Yes, one new class"):** the logging goes into ONE NEW class together with the contact-aware reward (e.g. `ClusterFullTreeContactEnv(ContactAwareMixin, ClusterFullTreePerceptionEnv)`), reviewed as one unit with its own objective label.
+  - The existing camera env stays BYTE-IDENTICAL, so every earlier [camera] result stays reproducible.
+  - All new-objective runs (learned AND simple-rule re-runs) use the new class. The wrist version later = the same mixin on the wrist env.
+  - The carry tag is done by wrapping (no copy of `_after_pick`). Runners and trainers get a class swap, as the wrist runner does.
