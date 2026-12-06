@@ -114,3 +114,16 @@ Scope: the **[camera]** and **[wrist camera]** conditions. Full knowledge is a r
   - agri-ws-e1 drafts a logging-only fix in contact_aware.py: log every executed MoveGroup motion with a role tag; contact approaches truncated at t_stop; reverse moves marked simulator-only; a MOTION_LOG version in META. The reward is unchanged (still C1).
   - Reviewed, then the chain is relaunched unchanged. The partial c1_rules_b records are set aside (`…_contact.stopped_motionlog_gap_20261206`).
   - The wrist env has the same gap (no wrist look after the approach move): a wrist-design question for later.
+- **WIN RULE reading FROZEN 2026-12-06 19:08:** `env6-R137/analysis/c1_win_rule.py` (agri-ws-e1, sha256 f21c0fe904fa6dc0…), written before any C1 learned-arm data existed.
+  - **User decision (in agri-ws-e1's session): criteria 2 and 3 use the POINT ESTIMATE** ("Point estimate"). The CI-bound reading is printed but does not decide.
+  - Reason: a dry run on the old 6-R137 records (not C1 data) showed 95% CI half-widths of ≈ 4.4–5.5 harvest points and ≈ 6–10.6 fruit/h on 60 trees. A CI-bound reading would fail even a selector equal to the best heuristic, in fruit to fruit almost always.
+  - **Per cycle:** (1) marketable fruit/h, learned − best heuristic, 95% CI lower bound > 0; (2) fruit/h difference ≥ −10 (point); (3) harvest fraction (Σpicks / Σn_reach) difference ≥ −5 points (point).
+  - Best heuristic = shortest or random, whichever has the higher marketable point estimate, used in all three criteria. The full-knowledge selector and the [oracle] are descriptive only. The learned arm = the END model (pre-named).
+  - Statistics: paired percentile bootstrap over trees, 20,000 resamples, seed 0, ratio of sums, τ 30.
+  - Gates: 6-R137; META objective C1 with the frozen weights; motion_log_version ≥ 2; seeds 9000–9059; contact_cost = recomputed; n_reach identical across arms.
+  - **Run names:** c1_ll_b / c1_ll_d (learned), c1_rules_b / d (their nearest curves = shortest), c1_rand_b / d, c1_sel_b / d, c1_oracle_b / d.
+- **Motion log v2** (agri-ws-e1, branch motion-log-v2 cab5a49; reviewed and approved by agri-ws-17):
+  - every executed MoveGroup goal is logged (plan-only probes skipped; no double count); role tags on every entry;
+  - contact approaches are truncated at t_stop and counted out and back; the simulator's retrace is sim_only;
+  - motion_totals() gives real-robot totals; MOTION_LOG_VERSION 2 goes in percept and META. Reward and decisions unchanged (still C1).
+  - Merged before the chain is relaunched.
