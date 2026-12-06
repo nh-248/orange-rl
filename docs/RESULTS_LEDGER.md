@@ -624,6 +624,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 - **Descriptive (not the reading):**
   - In the BASKET, the camera-trained selector is the best non-oracle arm: it matches the [oracle] (+0.5), beats random (+7.8, CI above 0), and has fewer firm fruit contacts than shortest (15 vs 22). Its lead over shortest (+4.1) is inside the basket noise floor (±5.6, R136), and the interval contains 0.
   - In FRUIT TO FRUIT, C ties the full-knowledge selector and stays below shortest (−9.3, borderline), as the full-knowledge selector did (R140).
+  - **Wording for the thesis:** "a learned pose selector beats random but not the best heuristic". Never "the selector works". Cross-checked by agri-ws-e1: byte-identical l1p_read output; both C runs loaded the pre-named END models.
 - **Learned vs heuristic at the pose level, the user's main question:**
   - under full knowledge (6-R88) the learned selector ties shortest;
   - under the camera, even a selector trained with what the camera cannot see does not beat shortest in either cycle;
