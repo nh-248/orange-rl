@@ -110,3 +110,7 @@ Scope: the **[camera]** and **[wrist camera]** conditions. Full knowledge is a r
   - (b) c1_rand / c1_sel / c1_oracle, both cycles, nearest-first;
   - via run_contact_eval.py, 60 trees, cam_check health gates; ≈ 1.5 days.
   - The C1 pose-selector training waits for its own go, with the win-rule reading frozen first (agri-ws-e1 asked).
+- **C1 chain STOPPED 2026-12-06 18:56 (user: "Stop now, restart after fix"):** the motion log missed every APPROACH move (env-v6 approaches are one MoveGroup execution; the wrapper only covered _move_to_joints) and overstated contact-attempt paths (the simulator executes the whole approach and retraces it; the real arm only goes to the stop and back).
+  - agri-ws-e1 drafts a logging-only fix in contact_aware.py: log every executed MoveGroup motion with a role tag; contact approaches truncated at t_stop; reverse moves marked simulator-only; a MOTION_LOG version in META. The reward is unchanged (still C1).
+  - Reviewed, then the chain is relaunched unchanged. The partial c1_rules_b records are set aside (`…_contact.stopped_motionlog_gap_20261206`).
+  - The wrist env has the same gap (no wrist look after the approach move): a wrist-design question for later.
