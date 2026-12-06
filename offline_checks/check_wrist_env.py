@@ -1,7 +1,8 @@
 """Offline check of the wrist-camera env class (agri-ws-e1, 2026-12-04, branch wrist-camera). Real env code on offline
 trees (sample_tree_distribution.make_env pattern: no ROS / Gazebo / MoveIt; MoveIt-facing calls stubbed).
-  1. NO OLDER FILE CHANGED: against master, the branch only ADDS files (user: "make no changes to the older
-     environments").
+  1. NO OLDER FILE CHANGED: the branch's commits only ADD files, and the merge commit (if any) adds only those
+     (user: "make no changes to the older environments"). Read from commits, not the working tree
+     (wrist_branch_history.py), so it holds on the branch and on master after the merge.
   2. A wrist look swaps the camera in and back, keeps the global camera's 'looks' count, counts its own.
   3. The first look (global + wrist at HOME) and looks along moves change the fruit map only through the parent's own
      look code; the global camera's result on its own is unchanged (same tree, same detector).
@@ -38,12 +39,13 @@ def show(msg, cond):
 
 
 # ── 1. only new files ──
-base = subprocess.run(['git', 'merge-base', 'master', 'HEAD'], cwd=ROOT, capture_output=True, text=True).stdout.strip()
-r = subprocess.run(['git', 'diff', '--name-status', base, '--', '.'], cwd=ROOT, capture_output=True, text=True)
-rows = [l.split('\t') for l in r.stdout.strip().splitlines() if l.strip()]
-changed = [f for s, *f in rows if s != 'A']
-show(f"branch vs its master base {base[:7]}: {len(rows)} files, all ADDED, no existing file changed ({changed or 'none changed'})",
-     r.returncode == 0 and rows and not changed)
+# A claim about commits (wrist_branch_history.py): the same answer on the branch and on master after the merge; the
+# working tree is not read, so an uncommitted edit elsewhere cannot make it fail.
+import wrist_branch_history as WH
+ok, msg, _added = WH.branch_claim(ROOT)
+show(msg, ok)
+ok, msg = WH.merge_claim(ROOT, _added)
+show(msg, ok)
 
 # ── offline env ──
 HOME = np.array([0.0, -1.5707, 0.0, -1.5707, 0.0, 0.0])

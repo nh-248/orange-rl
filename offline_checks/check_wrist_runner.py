@@ -7,7 +7,8 @@ own Python process with its own command line (the evaluator reads it at import).
   2. WITHOUT the wrapper (plain run_hier_eval_only, same flags): no '_wrist' anywhere, the camera class is the
      original one, META has no wrist key -> the [camera] results are untouched.
   3. Without --perception the wrapper refuses to start.
-  4. The shared evaluator and env modules are byte-identical to the branch's master base (no existing file changed).
+  4. The shared evaluator and env modules are identical at the branch's fork point and its tip, and the merge commit
+     (if any) does not touch them (wrist_branch_history.py: commits, not the working tree).
 Usage: ORANGE_RL_SRC (default this repository); ROS sourced."""
 import os
 import subprocess
@@ -73,11 +74,11 @@ for cyc, extra in (('basket', []), ('fruit to fruit', ['--direct'])):
          f"({L.get('RUN_DIR')})" + ('' if good else f"\n{out[-1500:]}\n{err[-2500:]}"), good)
 rc, out, err = run('import orange_rl.run_wrist_eval as W\nW.install()', ['--trees', '3', '--arms', 'nearest'])
 show("without --perception the wrapper refuses to start", rc != 0 and 'add --perception' in (out + err))
-base = subprocess.run(['git', 'merge-base', 'master', 'HEAD'], cwd=ROOT, capture_output=True, text=True).stdout.strip()
-same = all(subprocess.run(['git', 'diff', '--quiet', base, '--', f], cwd=ROOT).returncode == 0
-           for f in ('orange_rl/run_hier_eval_only.py', 'orange_rl/run_hier_experiments.py',
-                     'orange_rl/cluster_full_tree_perception_env.py', 'orange_rl/option_logger.py',
-                     'orange_rl/vision_model.py', 'config/rig.yaml'))
-show(f"shared evaluator, env, option logger, vision model and rig.yaml identical to the master base {base[:7]}", same)
+sys.path.insert(0, os.path.join(ROOT, 'offline_checks'))
+import wrist_branch_history as WH   # a claim about commits: same answer on the branch and on master after the merge
+same, msg = WH.unchanged(ROOT, ['orange_rl/run_hier_eval_only.py', 'orange_rl/run_hier_experiments.py',
+                                'orange_rl/cluster_full_tree_perception_env.py', 'orange_rl/option_logger.py',
+                                'orange_rl/vision_model.py', 'config/rig.yaml'])
+show(f"shared evaluator, env, option logger, vision model and rig.yaml {msg}", same)
 print("\nALL PASS" if ok_all else "\nSOME CHECKS FAILED")
 sys.exit(0 if ok_all else 1)
