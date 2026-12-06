@@ -1,4 +1,4 @@
-# Deployment metrics: what the thesis reports (DRAFT for the user's decision, 2026-12-06)
+# Deployment metrics: what the thesis reports (AGREED 2026-12-06, with the user's decisions below)
 
 User, 2026-12-06: "I need to report BOTH throughput AND contact frequency and severity. I need to report any metric that is
 essential to real orchard deployment… I'd rather not start a new run without considering all aspects." Drafted by agri-ws-17,
@@ -85,3 +85,9 @@ Scope: the **[camera]** and **[wrist camera]** conditions. Full knowledge is a r
   2. throughput not worse by more than **X = 10 fruit/h**, **and**
   3. harvest fraction not worse by more than **Y = 5 points**.
 - Everything else is descriptive. With ≈ 30 metrics, only the pre-named ones decide; nothing is chosen afterwards.
+
+## USER DECISIONS (2026-12-06, agri-ws-17's session)
+- **Win rule: AGREED as proposed** ("Yes, X = 10, Y = 5"): marketable fruit/h vs the BEST simple rule with its CI above 0, AND throughput not worse by more than 10 fruit/h, AND harvest fraction not worse by more than 5 points. Pre-registered; everything else descriptive.
+- **Severity: per-event weights first** ("Per-event weights first"): fixed weights per event type (firm fruit / brush / wood) from literature bruise rates; depth reported descriptively. A depth → energy model can come later.
+- **Logging gaps: YES, logging-only, verified** before the contact-aware training: carry-into-fruit severity per event, reverse-out and step-away time logged separately, arm path length / speed peaks. A reviewed patch with a check that behaviour is unchanged on recorded trees; no version change.
+- **Not modelled → limitations** (stem-end damage / plugging, ripeness / selectivity, human-safety speed limits; economics and the human-picker benchmark from the literature), **EXCEPT fruit knocked off by contacts:** the user asked "can we estimate this depending on contact severity?". To be done as an OFFLINE estimate from the per-event contact logs (depth vs stem give, backed or not) with literature citrus detachment forces and an assumed stem / branch stiffness range; reported as an estimate with its sensitivity. Method to be fixed before it is computed.
