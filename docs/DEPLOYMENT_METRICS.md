@@ -127,3 +127,4 @@ Scope: the **[camera]** and **[wrist camera]** conditions. Full knowledge is a r
   - contact approaches are truncated at t_stop and counted out and back; the simulator's retrace is sim_only;
   - motion_totals() gives real-robot totals; MOTION_LOG_VERSION 2 goes in percept and META. Reward and decisions unchanged (still C1).
   - Merged before the chain is relaunched.
+- **PERMISSION 2026-12-06 evening (user: "you have permission to launch or halt depending on the outcome"):** agri-ws-17 relaunches chain_c1_evals if the motion-log v2 merge + smoke pass, or halts it on a failure / hold, and handles infrastructure restarts. It does NOT cover the C1 pose-selector TRAINING, which keeps its own go.
