@@ -215,6 +215,13 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
   - Existing full-knowledge results stay as the record / reference.
 - **Reporting rule (user):** "I need to report BOTH throughput AND contact frequency and severity. I need to report any metric that is essential to real orchard deployment… I'd rather not start a new run without considering all aspects." So NO new run starts until the deployment-metric list is agreed (agri-ws-17 + agri-ws-e1 draft; the user decides).
 
+**C1 WIN RULE (pre-registered; details in docs/DEPLOYMENT_METRICS.md):** frozen as `env6-R137/analysis/c1_win_rule.py`, sha256 fc73335f122d1f11… (re-frozen 2026-12-07 10:13 with the contact guard; supersedes f21c0fe9). A learned component WINS per cycle only if:
+- (1) marketable fruit/h vs the best heuristic (shortest or random, the higher marketable) has its 95% CI lower bound > 0;
+- (2) fruit/h difference ≥ −10 (point);
+- (3) harvest-fraction difference ≥ −5 points (point);
+- (4) contact guard: G = (firm events + primary-wood hits) per 100 picks, difference ≤ +5 (point).
+Learned arm = the END model, pre-named. Run names c1_ll_b / _d vs c1_rules / c1_rand / c1_sel / c1_oracle.
+
 **CONTACT-AWARENESS, DECIDED 2026-12-06 (user, in agri-ws-e1's session; recorded by agri-ws-17):**
 - Now in scope (user: "contact-awareness should have been included in the first place, my aim is to justify real-life deployment"; "both throughput and contact frequency are metrics of success").
 - **Step 1 = an OFFLINE rescoring of existing runs** (user: "Agreed", "go ahead"). Weight range, fruit lost per event (user: "agree, rather guesstimating but a good place to start"): firm 0.1–0.5, wood 0.05–0.2, brush 0–0.05.

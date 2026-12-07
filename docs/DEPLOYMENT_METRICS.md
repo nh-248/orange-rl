@@ -134,3 +134,11 @@ Scope: the **[camera]** and **[wrist camera]** conditions. Full knowledge is a r
   - Then c1_ll_b / _d: run_contact_eval.py --arms nearest --low-level <END>, 60 trees, cam_check.
   - Then STOP; the frozen win rule (c1_win_rule.py) is read and logged.
 - chain_c1_ll.sh reviewed by agri-ws-e1 (training and evaluation steps OK). **WIN RULE AMENDMENT pending** (user, in agri-ws-e1's session, 2026-12-07): a 4th criterion, a CONTACT GUARD, point estimate, margin Z = 5 per 100 picks vs the same best heuristic. Its exact count (primary-branch hits included, laterals not) is being confirmed. c1_win_rule.py will be RE-FROZEN with a new sha BEFORE any c1_ll data exists, and the STOP reading uses the re-frozen version (f21c0fe9 superseded).
+- **WIN RULE RE-FROZEN 2026-12-07 10:13 with the CONTACT GUARD:** `env6-R137/analysis/c1_win_rule.py` sha256 **fc73335f122d1f11…** (read-only; supersedes f21c0fe9; no c1_ll data existed). User decision (in agri-ws-e1's session): "Firm + primary, Z = 5", following "we can ignore secondary but not primary branches".
+  - **Criterion 4:** G = (C1 firm events + arm / gripper hits on PRIMARY wood) × 100 / picks.
+    - Primary-wood hits = wood_contact_log approach / envelope entries whose touched segment kinds include 0 (trunk) or 1 (scaffold).
+    - Laterals (kind 2) are not in G; they stay priced in marketable fruit/h (the reward is unchanged, C1). The held fruit on primary wood is already a firm event and counts once.
+  - WIN also needs G(learned) − G(best heuristic) ≤ +5 per 100 picks (point estimate), against the same best heuristic as criteria 1–3. The CI is printed, not deciding.
+  - Accepted noise: the bootstrap SD of the G difference is ≈ 4–6, so Z = 5 fails an equal selector ≈ 9–20% of the time.
+  - Context, descriptive, old 6-R137 records: primary-wood hits 5–9 per 100 picks (basket), 3–9 (direct); laterals 9–18; the trunk never hit. G ≈ 42–46 basket, 19–25 direct. A dry run on old records PASSES.
+  - The comment in chain_c1_ll.sh still names f21c0fe9; it is not edited while that script runs (bash reads a running script incrementally). The chain does not read the win-rule script; the STOP reading uses fc73335f.
