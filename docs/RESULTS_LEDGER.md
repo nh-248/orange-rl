@@ -595,6 +595,36 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 **Every entry here is measured in 6-R137** = 6-R124 + the step away from a mapped fruit, camera environment only (R137). Folder `~/agri_ws/experiment_results/env6-R137/`. The full-knowledge definition is identical to 6-R124 (`FULL_KNOWLEDGE_SAME_AS = ("6-R124",)`, proved by check_step_away_bump), so full-knowledge results are quoted as 6-R124. **6-R137 camera rows are never pooled with 6-R124 camera rows.** Newest first.
 
+## R147. [direct] [camera] [C1] The fruit-to-fruit order rules under the contact-aware objective: no rule beats nearest-first; quickest and easiest are worse in marketable fruit/h; TSP is no better (attention gate (b) FAILS); the order learner's ρ = lam1.0's 156.6 (2026-12-07)
+
+**Setting.**
+- Run `c1_rules_d` of `env6-R137/supervise/chain_c1_evals.sh` (user go 2026-12-06), 2026-12-07 05:27 → 16:00. Health limits PASS (`env6-R137/analysis/auto_c1_rules_d.txt`: 0 onsets, 0 settle failures, every contact stop reversed ok).
+- **Revision 6-R137**, **objective C1** (contact-aware class `ClusterFullTreeContactEnv` via `run_contact_eval.py`; weights firm 0.30 / wood 0.125 / brush 0.025 fruit per event, frozen; motion log v2). Folder `env6-R137/eval_v6_perception_touch_direct_poseshortest_llv4d_ft_contact/`.
+- **[camera]**, **[direct]** (fruit to fruit; low level for the carry-down `lowlevel_v4d_ft_lambda0.0_seed0_selected`, policies from 6-R88). Order: the seven rules + TSP, until done. **Pose rule: SHORTEST** (R142). Trees 9000–9059.
+- Marketable fruit/h = (picks − C1 contact cost) · 3600 / Σ(T + 30); events by the C1 definition (= R144 v2). Paired percentile bootstrap over trees, 20,000, seed 0.
+- Scripts: `c1_rules_summary.py d` → `c1_rules_summary_d.txt` (descriptive). Attention gate (b): FROZEN `attention_gate_b.py` (sha256 bbe8b2278ab52094, frozen before this run's TSP arm finished; ROBUSTNESS_PLAN "SEQUENCER NETWORK, DECIDED 2026-12-07") → `attention_gate_b_reading.txt`, with `attention_gate_b_sanity.py` (1db6dd275fef980b) → `attention_gate_b_sanity.txt`: **SANITY PASS** (env 6-R137, C1 frozen weights, motion log v2, percept contact_cost = recomputed cost on every nearest / TSP tree, max diff 0).
+
+**Status: VALID** (validation; thresholds and wood weight PROVISIONAL). Never pooled with 6-R137 runs of the old objective (R135-type throughput-only runs) or with the basket (R146).
+
+| rule | fruit/h | marketable | harvest frac. | F / W / B per 100 picks | ended by contact /100 | tool m / joint rad / motion s per pick | rule − nearest: fruit/h | marketable |
+|---|---|---|---|---|---|---|---|---|
+| nearest | 163.2 | 150.6 | 0.688 | 14.8 / 18.2 / 38.6 | 7.2 | 1.66 / 14.5 / 5.26 | — | — |
+| quickest | 157.0 | 139.0 | 0.676 | 22.8 / 25.4 / 55.6 | 9.9 | 1.80 / 15.1 / 5.47 | −6.2 (−14.9 to +2.7) | **−11.6 (−21.6 to −1.5)** |
+| easiest | 152.6 | 135.6 | 0.685 | 21.3 / 26.8 / 56.2 | 8.1 | 1.97 / 16.6 / 5.90 | **−10.6 (−20.3 to −1.2)** | **−15.0 (−26.6 to −4.2)** |
+| lam0.5 | 166.6 | 151.2 | 0.714 | 20.0 / 17.1 / 44.9 | 6.1 | 1.64 / 13.8 / 5.03 | +3.5 (−6.0 to +13.1) | +0.6 (−9.4 to +10.9) |
+| **lam1.0** | **168.7** | **156.6** | 0.691 | 13.9 / 15.2 / 43.9 | 7.2 | 1.54 / 13.3 / 4.89 | +5.5 (−4.9 to +15.8) | +6.0 (−6.1 to +17.8) |
+| keystone | 163.7 | 149.6 | 0.691 | 17.3 / 18.6 / 43.9 | 7.6 | 1.74 / 14.4 / 5.18 | +0.6 (−8.8 to +10.1) | −1.0 (−11.7 to +9.9) |
+| random | 166.0 | 152.4 | 0.720 | 15.8 / 17.8 / 49.8 | 5.3 | 1.66 / 13.7 / 5.12 | +2.8 (−6.2 to +12.5) | +1.7 (−8.7 to +12.8) |
+| tsp | 157.2 | 143.5 | 0.636 | 15.1 / 22.9 / 52.8 | 10.1 | 1.69 / 14.5 / 5.31 | −6.0 (−15.6 to +2.9) | −7.1 (−18.7 to +3.4) |
+
+**Reading.**
+- **No order rule beats nearest-first in fruit to fruit under C1**, in throughput or in marketable fruit/h (consistent with R135 / R141).
+- **Two rules are worse in marketable fruit/h: quickest −11.6 and easiest −15.0** (intervals exclude 0; easiest also in throughput, −10.6). Both make more contacts per pick than nearest-first (firm 21–23 vs 14.8, wood 25–27 vs 18.2, brush ≈ 56 vs 38.6). Caveat: 7 comparisons against one reference with no multiplicity correction; read as "contact-heavy rules lose marketable fruit", not as a ranking.
+- **Attention gate (b): FAIL.** TSP − nearest-first marketable fruit/h **−7.1 (−18.7 to +3.4)** (throughput −6.0, −15.6 to +2.9; reported only); the gate needed ≥ +10 with the lower bound > 0. Per the pre-set rule: **no route gain for a richer network to find, so no attention arm in fruit to fruit**, whatever the order learner does (gate (a) is not needed). TSP also harvests the least (0.636).
+- **The order learner's ρ (user 2026-12-06: the best deterministic rule's marketable rate): lam1.0, 156.6 marketable fruit/h** (fruit to fruit). Chosen on these trees: a training parameter, not a claim.
+- Deployment metrics per rule: motion per pick ≈ 1.5–2.0 m of tool path, 13–17 rad of joint travel, 4.9–5.9 s of arm motion; harvest fraction 0.64–0.72; firm events 14–23 per 100 picks, brushes 39–56. Marketable is ≈ 88–93% of throughput here against ≈ 82–86% in the basket (R146): fewer firm events per pick in fruit to fruit (14.8 vs 40.8 for nearest-first). A cycle comparison is not made here (separate entry, same trees, both C1).
+- Next in the chain: the pose arms (c1_rand / c1_sel / c1_oracle, both cycles), then the C1 pose-selector training (chain_c1_ll).
+
 ## R146. [basket] [camera] [C1] The order rules under the contact-aware objective: no rule differs from nearest-first in throughput or marketable fruit/h; the order learner's ρ = lam1.0's 124.8 (2026-12-07)
 
 **Setting.**
