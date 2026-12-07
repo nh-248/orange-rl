@@ -129,3 +129,7 @@ Scope: the **[camera]** and **[wrist camera]** conditions. Full knowledge is a r
   - Merged before the chain is relaunched.
 - **PERMISSION 2026-12-06 evening (user: "you have permission to launch or halt depending on the outcome"):** agri-ws-17 relaunches chain_c1_evals if the motion-log v2 merge + smoke pass, or halts it on a failure / hold, and handles infrastructure restarts. It does NOT cover the C1 pose-selector TRAINING, which keeps its own go.
 - **Motion-log roles for the time breakdown (agri-ws-e1, 2026-12-07; logging stays frozen):** retreat = role 'carry' AND kind 'cartesian'; carry to the basket / release = role 'carry' AND kind 'move_group'; carry-down = role 'carry/carry_down'; carry recovery = role 'carry/recovery'; approach = role 'approach' (contact attempts: to_stop ×2; the retrace is sim_only). R146 verified independently by agri-ws-e1 (numbers; 75 stops = 75 to_stop approaches = 75 sim_only reverses; 0 logging errors).
+- **C1 pose-selector training: user GO 2026-12-07 ("Go ahead")**, chained to start when chain_c1_evals ends: `env6-R137/supervise/chain_c1_ll.sh` (sha256 d8292b9080c155c0…), launched in waiting mode.
+  - train_c1_ll_b / _d: train_pose_selector_contact.py [--direct] --seeds 0. Gate: the END models `lowlevel_v4[d]pt_contact_lambda0.0_seed0_final`, meta with objective_c C1, ρ marketable, inputs on, 6-R137.
+  - Then c1_ll_b / _d: run_contact_eval.py --arms nearest --low-level <END>, 60 trees, cam_check.
+  - Then STOP; the frozen win rule (c1_win_rule.py) is read and logged.
