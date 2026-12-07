@@ -142,3 +142,6 @@ Scope: the **[camera]** and **[wrist camera]** conditions. Full knowledge is a r
   - Accepted noise: the bootstrap SD of the G difference is ≈ 4–6, so Z = 5 fails an equal selector ≈ 9–20% of the time.
   - Context, descriptive, old 6-R137 records: primary-wood hits 5–9 per 100 picks (basket), 3–9 (direct); laterals 9–18; the trunk never hit. G ≈ 42–46 basket, 19–25 direct. A dry run on old records PASSES.
   - The comment in chain_c1_ll.sh still names f21c0fe9; it is not edited while that script runs (bash reads a running script incrementally). The chain does not read the win-rule script; the STOP reading uses fc73335f.
+- **Wrist + contact class (user "go ahead", 2026-12-07, agri-ws-e1's session):** branch wrist-contact dd6e430 (3 files, all added: wrist_contact_env.py, run_wrist_contact_eval.py, check_wrist_contact.py). Reviewed by agri-ws-17: APPROVE. Test-merged onto d5c7c7d clean; check_wrist_contact 17 PASS; check_contact_aware and the wrist checks still PASS.
+  - **Merge WAITS** until chain_c1_evals and chain_c1_ll have finished (their stale-install gate). At the merge, check_legacy's count goes 42 → 45.
+  - The full wrist(+contact) runs also wait for the user's pending decision on wrist looks along the APPROACH (the W1 gap).
