@@ -223,6 +223,19 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
   - Existing full-knowledge results stay as the record / reference.
 - **Reporting rule (user):** "I need to report BOTH throughput AND contact frequency and severity. I need to report any metric that is essential to real orchard deployment… I'd rather not start a new run without considering all aspects." So NO new run starts until the deployment-metric list is agreed (agri-ws-17 + agri-ws-e1 draft; the user decides).
 
+**SEQUENCER NETWORK, DECIDED 2026-12-07 (user, agri-ws-17's session; "yes agreed"):** the order learner (SetQNetwork, `set_policy.py`: per-fruit encoder φ, context = masked mean + max of φ + arm state, per-fruit score head; LEAVE scored from the context alone). Recorded BEFORE c1_rules_d finished, so the TSP reading below cannot steer the rule.
+- **(1) COUNT FIX: added before the camera order-learner training.** Gap: mean and max do not change with the number of fruit left, and the arm-state inputs do not hold it, so LEAVE (and every fruit's score) cannot tell "10 good fruit left" from "1 good fruit left".
+  - Fix: append n_alive / N_MAX_FRUIT (alive = the slot flag the network already reads: known, un-picked, reachable, not abandoned; in [camera] unknown fruit are NOT counted) to the context. Computed inside the network from the alive flags: NO env or observation change, so no ENV_REVISION bump.
+  - In a NEW class (SetQNetworkCount / SetDQNPolicyCount, inheriting; user's rule "inherit then change in our own class"); SetQNetwork stays byte-identical and every saved model loads and acts as before.
+  - Offline check before use: (a) old class unchanged on saved models (same Q-values); (b) new class permutation-equivariant; (c) two states with equal mean / max but different counts give different LEAVE values in the new class and equal ones in the old.
+  - Written as a patch while chains run (a new src file would trip the chains' stale-install guard); applied after the C1 chains, with the wrist merge.
+- **(2) ATTENTION ARM: a planned comparison arm, NOT a change** (user: "keep the attention layer as a separate comparison arm, trained only if the learned order fails to beat the heuristics"). One self-attention layer over the fruit encodings before pooling (Set-Transformer style), the count fix included, everything else identical (features, objective C1, trees, seeds, decisions, selection rule).
+  - Trigger, per cycle, BOTH needed:
+    - (a) the Deep Sets order learner (with the count fix) FAILS its frozen win rule vs the best order heuristic. That rule is frozen before the order learner trains, with the same structure as `c1_win_rule.py`;
+    - (b) there is route gain to learn. Fruit to fruit: on c1_rules_d (60 trees 9000–9059, [camera], 6-R137, C1, pose rule shortest), TSP − nearest-first fruit/h ≥ +10 with its 95% paired-bootstrap interval (20,000, seed 0) above 0. If (a) holds but (b) does not, no attention arm: reported as "no route gain for a richer network to find".
+  - Basket: no fruit-to-fruit route (every pick returns to the basket), so the attention arm is proposed for fruit to fruit only; the user may extend it.
+  - Why it may matter: the sequencer sees fruit-to-fruit relations only through hand-made features (blockers, unlocks, distance to the gripper); the pose selector's nearest-2 fruit offsets are not in the sequencer's input. Why it may not: R141 bounded the order gain through travel below what our tests detect.
+
 **C1 WIN RULE (pre-registered; details in docs/DEPLOYMENT_METRICS.md):** frozen as `env6-R137/analysis/c1_win_rule.py`, sha256 fc73335f122d1f11… (re-frozen 2026-12-07 10:13 with the contact guard; supersedes f21c0fe9). A learned component WINS per cycle only if:
 - (1) marketable fruit/h vs the best heuristic (shortest or random, the higher marketable) has its 95% CI lower bound > 0;
 - (2) fruit/h difference ≥ −10 (point);
