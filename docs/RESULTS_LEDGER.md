@@ -213,6 +213,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | measured | environment | use for the thesis | notes |
 |---|---|---|---|---|
+| R146 | 2026-12-07 | env-v6 **6-R137, objective C1**, **[basket] [camera] the order rules under the contact-aware objective** (c1_rules_b) | VALID (validation) | no rule differs from nearest (fruit/h or marketable); marketable ≈ 82–86% of throughput; order learner ρ = lam1.0 124.8; `env6-R137/analysis/c1_rules_summary_b.txt` |
 | R145 | 2026-12-06 | env-v6 **6-R137**, **[camera] fruit knocked off by contacts (offline estimate)** | VALID as an estimate (assumption-bound, descriptive) | central 0–1.34 per 100 picks across arms (min 0, max up to 21); only firm unbacked contacts; set by stem stiffness and stopping overshoot (unmeasured: rig list); `env6-R137/analysis/knockoff_estimate.txt` |
 | R144 | 2026-12-06 | env-v6 **6-R137**, **[camera] contact rescoring (offline, pre-set GO / NO-GO)** | VALID (method; weights PROVISIONAL) | **GO in both cycles** (U_mid 24.5 basket / 20.1 fruit to fruit vs X 10, corrected v2; v1 26.6 / 21.2); pose changes approach-wood contacts, order changes firm contacts; `env6-R137/analysis/contact_rescore.txt` |
 | R143 | 2026-12-06 | env-v6 **6-R137 / W1**, **[wrist camera] definition + smokes** | DEFINITION | merged 6bdb84f (new files only); smokes PASS; flag: census n_reach differs from [camera] in both directions, to check before the full runs |
@@ -401,6 +402,7 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 | ID | Result | Status |
 |---|---|---|
+| R146 | **[C1] Basket order rules under the contact-aware objective (6-R137 [camera], 60 trees, shortest poses): no rule differs from nearest-first in fruit/h (142.7) or marketable fruit/h (118.9); contact damage costs ≈ 18–24 fruit/h in every rule; the order learner's ρ = lam1.0's marketable 124.8.** | VALID (validation) |
 | R145 | **Fruit knocked off by contacts (offline estimate, 6-R137 [camera]): about 0–1.3 per 100 picks at the central assumptions; only firm unbacked contacts can knock fruit off; the range (0 up to ≈ 13–21) is set by the stem's lateral stiffness and the arm's stopping overshoot, both unmeasured, so the rig should measure them.** Descriptive; arms not compared. | VALID as an estimate |
 | R144 | **Contact rescoring in 6-R137 [camera] (offline; rule frozen first): GO in both cycles (U_mid = shortest's contact cost + time headroom = 24.5 basket, 20.1 fruit to fruit ≥ 10; corrected v2, carry double count removed). No existing arm avoids contacts at no time cost; marketable fruit/h does not separate the arms; the pose lever is approach wood, the order lever is firm fruit contacts (fruit to fruit). Weights are guesses.** | VALID (method) |
 | R143 | **Definition: the [wrist camera] condition (6-R137 / W1) = the camera environment + a D435i on wrist 3, parallel to the gripper, looking along every move at 5 Hz; camera body attached in MoveIt; separate runner; never pooled.** Smokes PASS. | DEFINITION |
@@ -592,6 +594,37 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 # PART A00. CAMERA REVISION 6-R137 (from 2026-12-04): the step away. Full knowledge = 6-R124.
 
 **Every entry here is measured in 6-R137** = 6-R124 + the step away from a mapped fruit, camera environment only (R137). Folder `~/agri_ws/experiment_results/env6-R137/`. The full-knowledge definition is identical to 6-R124 (`FULL_KNOWLEDGE_SAME_AS = ("6-R124",)`, proved by check_step_away_bump), so full-knowledge results are quoted as 6-R124. **6-R137 camera rows are never pooled with 6-R124 camera rows.** Newest first.
+
+## R146. [basket] [camera] [C1] The order rules under the contact-aware objective: no rule differs from nearest-first in throughput or marketable fruit/h; the order learner's ρ = lam1.0's 124.8 (2026-12-07)
+
+**Setting.**
+- Run `c1_rules_b` of `env6-R137/supervise/chain_c1_evals.sh` (user go 2026-12-06), 2026-12-06 19:29 → 2026-12-07 05:25, after the motion-log v2 merge (1d81f8b; the first attempt was stopped for the motion-log gap). Health limits PASS.
+- **Revision 6-R137**, **objective C1** (contact-aware class `ClusterFullTreeContactEnv` via `run_contact_eval.py`; weights firm 0.30 / wood 0.125 / brush 0.025 fruit per event, frozen; motion log v2). Folder `env6-R137/eval_v6_perception_touch_poseshortest_contact/`.
+- **[camera]**, **[basket]**. Order: the seven rules, until done. **Pose rule: SHORTEST** (the camera low level after R142). Trees 9000–9059.
+- Marketable fruit/h = (picks − C1 contact cost) · 3600 / Σ(T + 30); events by the C1 definition (= R144 v2).
+- Script `env6-R137/analysis/c1_rules_summary.py b` → `c1_rules_summary_b.txt` (descriptive; written after the run).
+
+**Status: VALID** (validation; thresholds and wood weight PROVISIONAL). Never pooled with 6-R137 runs of the old objective (R134–R142 are throughput-only runs; behaviour is identical, but these runs carry C1 logging).
+
+| rule | fruit/h | marketable | harvest frac. | F / W / B per 100 picks | ended by contact /100 | tool m / joint rad / motion s per pick | rule − nearest: fruit/h | marketable |
+|---|---|---|---|---|---|---|---|---|
+| nearest | 142.7 | 118.9 | 0.694 | 40.8 / 20.6 / 74.4 | 7.6 | 2.27 / 19.0 / 6.42 | — | — |
+| quickest | 139.2 | 115.6 | 0.694 | 39.5 / 24.8 / 78.6 | 9.7 | 2.40 / 20.6 / 6.75 | −3.5 (−12.0 to +5.0) | −3.3 (−12.7 to +6.1) |
+| easiest | 143.2 | 123.4 | 0.714 | 33.9 / 17.1 / 61.6 | 4.5 | 2.35 / 19.7 / 6.55 | +0.5 (−6.6 to +8.0) | +4.5 (−4.0 to +13.6) |
+| lam0.5 | 139.3 | 116.2 | 0.682 | 40.2 / 20.5 / 78.2 | 9.4 | 2.21 / 19.7 / 6.60 | −3.4 (−10.0 to +3.7) | −2.7 (−10.7 to +5.6) |
+| **lam1.0** | **146.7** | **124.8** | 0.685 | 35.7 / 17.4 / 81.7 | 6.0 | 2.08 / 18.1 / 6.09 | +4.1 (−2.1 to +10.6) | +5.9 (−0.9 to +13.1) |
+| keystone | 143.1 | 121.4 | 0.679 | 36.5 / 18.5 / 76.0 | 6.4 | 2.18 / 18.8 / 6.30 | +0.4 (−5.4 to +6.3) | +2.5 (−3.5 to +8.5) |
+| random | 144.2 | 124.7 | 0.697 | 31.4 / 18.8 / 69.9 | 8.8 | 2.28 / 19.1 / 6.30 | +1.5 (−5.2 to +8.1) | +5.8 (−1.7 to +13.4) |
+
+**Reading.**
+- **Under C1, no order rule differs measurably from nearest-first in the basket**, in throughput or in marketable fruit/h; every interval contains 0. This is consistent with 6-R124 (R134) and R141 (no order headroom through travel in the basket).
+- **Contact damage costs ≈ 18–24 fruit/h** of throughput in every rule: marketable is ≈ 82–86% of throughput. That is the room a contact-aware learner could win back (R144).
+- **The order learner's ρ (user 2026-12-06: the best rule's marketable rate): lam1.0, 124.8 marketable fruit/h** (basket). It is chosen on these trees: a training parameter, not a claim.
+- Deployment metrics now available per rule:
+  - motion per pick ≈ 2.1–2.4 m of tool path, 18–21 rad of joint travel, 6.1–6.8 s of arm motion (real-robot totals, motion log v2);
+  - harvest fraction 0.68–0.71;
+  - firm fruit events 31–41 per 100 picks (lowest: random), brushes 62–82.
+- The fruit-to-fruit rules (`c1_rules_d`) follow, then the pose arms.
 
 ## R145. [basket] + [direct] [camera] Fruit knocked off by contacts (offline estimate, assumption-bound): about 0–1.3 per 100 picks at the central assumptions; the band is set by two unmeasured quantities (2026-12-06)
 
