@@ -7,7 +7,7 @@ class pointed at ClusterFullTreeWristContactEnv for THIS process only. Same flag
   results folder  eval_v6<tag>_wrist_contact/      option logs  v6/<cycle>_perception_touch_wrist_contact/
   census          the WRIST runs' own file (census tag _wrist: the camera body changes what is reachable; the
                   objective does not), so reachable sets match the [wrist camera] runs on the same trees
-  META            + wrist_camera (mount, wrist_revision) + objective (C1, weights, motion_log_version)
+  META            + wrist_camera (mount; wrist_revision = the class's, W2) + objective (C1, weights, motion_log_version)
 Usage: run_wrist_contact_eval.py --perception [--direct] --trees 60 --arms nearest [...]"""
 import json
 import os
@@ -41,8 +41,9 @@ def install():
         EV.PARTIAL = os.path.join(EV.RUN_DIR, f"eval_baselines_partial{EV._V}{EV._TAG}.json")
         EV.POSE_CSV = os.path.join(EV.RUN_DIR, f"pose_usage{EV._V}{EV._TAG}.csv")
         EV.META['objective'] = CA.objective_meta()
+        EV.META['wrist_camera']['wrist_revision'] = ClusterFullTreeWristContactEnv.WRIST_REVISION   # W2
         EV.META = json.loads(json.dumps(EV.META))
-        print(f"[wrist camera + contact-aware] objective {CA.OBJECTIVE_REVISION}, weights {CA.CONTACT_WEIGHTS}; "
+        print(f"[wrist camera {ClusterFullTreeWristContactEnv.WRIST_REVISION} + contact-aware] objective {CA.OBJECTIVE_REVISION}, weights {CA.CONTACT_WEIGHTS}; "
               f"results -> {EV.RUN_DIR}", flush=True)
     _EV = EV
     return EV
