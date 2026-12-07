@@ -133,3 +133,4 @@ Scope: the **[camera]** and **[wrist camera]** conditions. Full knowledge is a r
   - train_c1_ll_b / _d: train_pose_selector_contact.py [--direct] --seeds 0. Gate: the END models `lowlevel_v4[d]pt_contact_lambda0.0_seed0_final`, meta with objective_c C1, ρ marketable, inputs on, 6-R137.
   - Then c1_ll_b / _d: run_contact_eval.py --arms nearest --low-level <END>, 60 trees, cam_check.
   - Then STOP; the frozen win rule (c1_win_rule.py) is read and logged.
+- chain_c1_ll.sh reviewed by agri-ws-e1 (training and evaluation steps OK). **WIN RULE AMENDMENT pending** (user, in agri-ws-e1's session, 2026-12-07): a 4th criterion, a CONTACT GUARD, point estimate, margin Z = 5 per 100 picks vs the same best heuristic. Its exact count (primary-branch hits included, laterals not) is being confirmed. c1_win_rule.py will be RE-FROZEN with a new sha BEFORE any c1_ll data exists, and the STOP reading uses the re-frozen version (f21c0fe9 superseded).
