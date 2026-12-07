@@ -15,8 +15,10 @@ looks; nothing about what it sees or what the robot decides:
      - No step-away is started by these looks: the arm is at the grasp (or back at the start after a contact), and a
        step-away there would move it before the grasp. A map change is reported at the next look instead (W1's
        _wrist_dirty mechanism), and the next move's own looks may start the step-away as in W1.
-     - A failed approach (MoveGroup error) gets no approach looks (nothing was executed along a known path);
-       TWO_STAGE approaches are already covered by W1's hooks (not used in env-v6), so W2 adds nothing there.
+     - A failed approach (MoveGroup error) gets no approach looks (nothing was executed along a known path).
+     - LIMIT: W2 covers the single-stage approach only (env-v6, TWO_STAGE False). With TWO_STAGE on, W2 adds nothing:
+       the stand-off move (_move_to_joints) and the straight-in (_cartesian_execute) are looked along by W1's own
+       hooks, without W2's truncation at t_stop or its no-step-away-before-the-grasp rule.
   2. NO LOOKS ALONG THE SIMULATED CONTACT REVERSE. The simulated arm is retraced along the WHOLE approach path,
      positions the real arm never reached (it stops at t_stop and comes back the same way). The real reverse passes
      through the same poses as the approach up to t_stop, which change 1 already looked from, so nothing is lost.

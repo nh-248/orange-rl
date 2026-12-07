@@ -387,7 +387,7 @@ from orange_rl.cluster_full_tree_perception_env import ClusterFullTreePerception
 import orange_rl.option_logger as OL
 print('CLASS', Env.__name__); print('TAG', EV._TAG, EV2._TAG.count('_contact'), EV2._TAG.count('_wrist'))
 print('RUN_DIR', os.path.basename(EV.RUN_DIR)); print('CENSUS', EV._CENSUS_TAG)
-print('OPTLOG', OL.condition_name('basket', True, False, touch=True))
+print('OPTLOG', OL.condition_name('direct' if '--direct' in sys.argv else 'basket', True, False, touch=True))
 print('OBJ', EV.META['objective']['objective_revision'], EV.META['objective']['motion_log_version'])
 print('WRIST', EV.META['wrist_camera']['wrist_revision'])
 '''
@@ -401,10 +401,10 @@ print('CLASS', Env.__name__); print('RUN_DIR', os.path.basename(EV.RUN_DIR)); pr
 for cyc, extra in (('basket', []), ('fruit to fruit', ['--direct'])):
     argv = ['--perception'] + extra + ['--trees', '3', '--arms', 'nearest']
     rc, L, out = proc(RUNNER, argv)
-    opt = 'basket_perception_touch_wrist_contact' if not extra else None
+    opt = ('direct' if extra else 'basket') + '_perception_touch_wrist_contact'
     good = (rc == 0 and L.get('CLASS') == 'ClusterFullTreeWristContactEnv'
             and L.get('TAG', '').endswith('_wrist_contact 1 1') and L.get('RUN_DIR', '').endswith('_wrist_contact')
-            and L.get('CENSUS', '').endswith('_wrist') and (opt is None or L.get('OPTLOG') == opt)
+            and L.get('CENSUS', '').endswith('_wrist') and L.get('OPTLOG') == opt
             and L.get('OBJ') == 'C1 2' and L.get('WRIST') == 'W2')
     show(f"[{cyc}] runner: {L.get('CLASS')}; {L.get('RUN_DIR')}; census tag {L.get('CENSUS')} (= the wrist runs'); "
          f"option logs {L.get('OPTLOG')}; objective {L.get('OBJ')}; wrist {L.get('WRIST')}; install() idempotent"
