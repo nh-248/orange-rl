@@ -595,6 +595,38 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 **Every entry here is measured in 6-R137** = 6-R124 + the step away from a mapped fruit, camera environment only (R137). Folder `~/agri_ws/experiment_results/env6-R137/`. The full-knowledge definition is identical to 6-R124 (`FULL_KNOWLEDGE_SAME_AS = ("6-R124",)`, proved by check_step_away_bump), so full-knowledge results are quoted as 6-R124. **6-R137 camera rows are never pooled with 6-R124 camera rows.** Newest first.
 
+## R148. [basket] [direct] [camera] [C1] The pose arms under the contact-aware objective: shortest is the best non-oracle pose rule in fruit to fruit (random and the full-knowledge-trained selector lose ≈ 11 marketable fruit/h); in the basket no arm differs from shortest; the [oracle] ceiling is not measurable in either cycle (2026-12-08)
+
+**Setting.**
+- Runs `c1_rand_b`, `c1_rand_d`, `c1_sel_b`, `c1_sel_d`, `c1_oracle_b`, `c1_oracle_d` of `env6-R137/supervise/chain_c1_evals.sh` (user go 2026-12-06), 2026-12-07 16:02 → 2026-12-08 01:50 (overnight; fixed-setting evaluations auto-continue, logged the next morning). **Health limits PASS on all six** (`env6-R137/analysis/auto_c1_<run>.txt`: 0 onsets, 0 settle failures, 0 fallbacks, every contact stop reversed ok; zero-pick trees 1–2 per run).
+- **Revision 6-R137**, **objective C1** (contact-aware class `ClusterFullTreeContactEnv` via `run_contact_eval.py`; weights firm 0.30 / wood 0.125 / brush 0.025 fruit per event, frozen; motion log v2). Folders `env6-R137/eval_v6_perception_touch[_direct]_pose{random,oracle}[_llv4d_ft]_armsnearest_contact/` and `env6-R137/eval_v6_perception_touch[_direct][_llv4d_ft]_armsnearest_contact/` (the selector).
+- **[camera]**, both cycles: **[basket]** and **[direct]** (fruit to fruit; carry-down low level `lowlevel_v4d_ft_lambda0.0_seed0_selected`), policies from 6-R88. **Order: nearest-first**, until done. Trees 9000–9059.
+- **Pose arms:** random = a random eligible pose; selector = the pose selector trained under full knowledge (as R140; not the C1-trained selector, which is c1_ll); [oracle] = the per-attempt oracle pose (a bound, as R139/R140). **Reference: SHORTEST** = the nearest-first rows of `c1_rules_b` / `c1_rules_d` (R146 / R147; same trees, same order, same low level).
+- Marketable fruit/h = (picks − C1 contact cost) · 3600 / Σ(T + 30); events by the C1 definition (= R144 v2). Paired percentile bootstrap over trees, 20,000, seed 0.
+- Script `env6-R137/analysis/c1_pose_arms_summary.py b|d` → `c1_pose_arms_summary_b.txt` / `_d.txt` (descriptive, written after the runs; asserts 6-R137, C1, `_contact` folder, cycle, trees 9000–9059). **Not the C1 win rule** (that reads the C1-trained selector, c1_ll_b/d).
+
+**Status: VALID** (validation; thresholds and wood weight PROVISIONAL). Never pooled with the throughput-only pose arms of R139 / R140 (same behaviour, no C1 logging) or across cycles.
+
+| cycle | arm | fruit/h | marketable | harvest frac. | F / W / B per 100 picks | ended by contact /100 | tool m / joint rad / motion s per pick | arm − shortest: fruit/h | marketable |
+|---|---|---|---|---|---|---|---|---|---|
+| [basket] | shortest | 142.7 | 118.9 | 0.694 | 40.8 / 20.6 / 74.4 | 7.6 | 2.27 / 19.0 / 6.42 | — | — |
+| [basket] | random | 137.6 | 119.2 | 0.679 | 30.9 / 20.2 / 63.1 | 6.9 | 2.40 / 20.9 / 6.72 | −5.1 (−11.4 to +1.6) | +0.3 (−7.6 to +8.5) |
+| [basket] | selector (full-knowledge-trained) | 140.3 | 121.4 | 0.665 | 32.5 / 18.0 / 61.0 | 7.0 | 2.23 / 19.5 / 6.46 | −2.4 (−10.0 to +5.3) | +2.4 (−6.8 to +11.6) |
+| [basket] | [oracle] | 147.2 | 127.6 | 0.676 | 31.5 / 15.9 / 75.9 | 6.9 | 2.10 / 18.0 / 5.94 | +4.5 (−3.0 to +11.7) | +8.6 (−1.2 to +17.5) |
+| [direct] | shortest | 163.2 | 150.6 | 0.688 | 14.8 / 18.2 / 38.6 | 7.2 | 1.66 / 14.5 / 5.26 | — | — |
+| [direct] | random | 154.3 | 139.2 | 0.706 | 19.4 / 21.5 / 51.7 | 8.3 | 1.85 / 17.1 / 5.91 | **−8.9 (−17.2 to −0.5)** | **−11.4 (−20.9 to −1.9)** |
+| [direct] | selector (full-knowledge-trained) | 155.6 | 138.8 | 0.682 | 22.6 / 19.7 / 60.3 | 10.7 | 1.87 / 16.5 / 5.74 | −7.6 (−16.6 to +1.7) | **−11.8 (−22.2 to −1.1)** |
+| [direct] | [oracle] | 171.2 | 159.8 | 0.691 | 13.1 / 12.7 / 46.4 | 7.2 | 1.47 / 13.0 / 4.69 | +8.1 (−1.6 to +17.6) | +9.2 (−1.8 to +20.3) |
+
+**Reading.**
+- **[direct]: shortest is the best non-oracle pose rule under C1.** Random and the full-knowledge-trained selector both lose ≈ 11 marketable fruit/h against it (intervals exclude 0). They make more contacts per pick (firm 19–23 vs 14.8, brushes 52–60 vs 38.6) and move more (1.85 m vs 1.66 m of tool path per pick). This repeats R140's throughput picture (selector − shortest −11.1 there) in the marketable currency.
+- **[basket]: no arm differs from shortest** in throughput or marketable fruit/h. Shortest makes the most firm events per pick (40.8 vs 31–33 for the others), so its throughput lead (+2 to +5 fruit/h, n.s.) becomes a marketable tie (the others +0.3 / +2.4, n.s.).
+- **[oracle] ceiling: not measurable in either cycle.** Oracle − shortest marketable is +8.6 (−1.2 to +17.5) in the basket and +9.2 (−1.8 to +20.3) in fruit to fruit; both intervals touch 0. The oracle also makes the fewest wood events per pick in both cycles (15.9 / 12.7). Read as: a pose selector that matches the oracle could gain up to ≈ 9 marketable fruit/h, but this run cannot show that the room exists.
+- **For the C1 win rule (c1_ll_b/d, frozen fc73335f):** the comparison arms are these runs. Shortest = c1_rules_b/d nearest, random = c1_rand_b/d. In fruit to fruit, shortest is clearly the stronger heuristic; in the basket the two are level in marketable fruit/h.
+- Caveat: 3 comparisons per cycle against one reference, no multiplicity correction; the two [direct] losses are borderline (upper bounds −1.1 / −1.9).
+- Deployment metrics: motion per pick 2.1–2.4 m / 18–21 rad / 5.9–6.7 s (basket) and 1.5–1.9 m / 13–17 rad / 4.7–5.9 s (fruit to fruit); harvest fraction 0.67–0.71; contact-ended attempts 7–11 per 100 picks.
+- Next in the chain: the C1 pose-selector training (chain_c1_ll: train_c1_ll_b from 2026-12-08 01:52, then train_c1_ll_d, then c1_ll_b/d), read by the frozen C1 win rule.
+
 ## R147. [direct] [camera] [C1] The fruit-to-fruit order rules under the contact-aware objective: no rule beats nearest-first; quickest and easiest are worse in marketable fruit/h; TSP is no better (attention gate (b) FAILS); the order learner's ρ = lam1.0's 156.6 (2026-12-07)
 
 **Setting.**
