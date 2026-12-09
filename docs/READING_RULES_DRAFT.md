@@ -197,9 +197,24 @@ Both are selected by the R111 rule and evaluated on the 120 trees (9000–9059 +
 **Calibration run before the order-learner training:** nearest-first, shortest executing, the C1 selector loaded for forecasting only, 60 validation trees 9000–9059, per cycle where the selector did not win (≈ 1.5 h each).
 - In the same revision as the learner, so this run is also Rule A's fresh nearest-first measurement (no extra run).
 
-**OPEN Q10, the pre-set use rule (proposed):** (a′) is used in a cycle if its ranking accuracy has a 95% CI lower bound > 50% (better than a coin flip).
-- Otherwise (a), if it passes the same test; otherwise (b), the rule-based forecast.
+**Q10, the pre-set use rule: AGREED 2026-12-09 (user).**
+- Score (a′), (a) and (b) on the calibration run (60 trees, per cycle where the selector did not win).
+- Use (a′) if its ranking-accuracy 95% CI lower bound is > 50% (better than a coin flip). If not, (a) if it passes; then (b). No switching between passing versions on score: (a′) is preferred by design.
+- If none passes, the forecast is OFF and that is recorded as a finding: the lower level carries no usable information about attempt outcomes under the camera. Rule C is then not run.
+- Why a lenient bar: this test screens noise. Whether the signal is worth having is Rule C's question, under its own pre-set threshold.
 - Frozen with Rules A–C.
+
+**PROPOSED 2026-12-09 (user's idea: "running different tests on the same tree"): the counterfactual forecast test (F-CF).**
+- The within-tree pairs compare attempts made at different moments. In simulation the same moment can be repeated: `reset(seed)` rebuilds the identical tree, camera view and arm start.
+- At the FIRST decision of each tree, every fruit the order learner could choose is attempted from that identical state, one reset per candidate, with the executing pose rule. Its realized gain r = picked − contact cost − ρ·dt is logged beside its forecasts (a′), (a) and (b), computed at that state.
+- Scores (exact, same moment):
+  - ranking accuracy over candidate pairs;
+  - top-1: does the highest-forecast fruit have the highest realized gain (vs chance 1/n);
+  - regret: the best candidate's gain − the forecast's top pick's gain;
+  - and, as a by-product, the same for nearest-first's first pick: the first-decision order headroom.
+- Repeat noise: a subset of candidates is attempted twice, to measure how far a perfect forecast could agree with single noisy outcomes (the ceiling).
+- Later decisions need replaying the prefix with a state-match check (fruit picked, arm joints within tolerance). The simulator is not fully deterministic (MoveIt's random planner, settle), so a determinism smoke comes first; branches whose prefix diverges are discarded.
+- Cost (estimate, to be checked by a smoke): ≈ 60 trees × ≈ 5 candidates × (reset + attempt) ≈ 3–4 h per cycle at the first decision. Code: a branch evaluator script after the chain and the merges. Role (descriptive check vs part of the Q10 gate) is the user's choice.
 
 **Early look (descriptive, no decision):** tonight's c1_ll_b/d logs hold the 52-input observations.
 - On attempts where the selector's pose equals shortest's (computable from the travel inputs), its Q can be compared with the realized gain.
