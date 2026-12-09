@@ -178,6 +178,33 @@ Both are selected by the R111 rule and evaluated on the 120 trees (9000–9059 +
   - (c) none (then the main learner equals the E11 ablation).
 - Both rules are frozen only after this is settled, because the arms must name their pose level and forecast.
 
+### 3a. Forecast (a′) + its accuracy score: AGREED 2026-12-09 (user: "i agree but we need to add a section in our code to score the percentage of times this was correct")
+
+**Use:** in any cycle where the C1 selector does NOT win R149, the forecast is (a′): the C1 selector's Q for the pose the executing rule (shortest) will use, / 10. Where the selector wins, (a) and (a′) are the same number.
+
+**Code** (a patch, after the chain, the wrist merge and the count fix; offline checks: existing models give identical results with the default mode):
+1. **`FORECAST_MODE`** in the order-level env: `best` = R53, the default, unchanged; `rule` = (a′); `off` = E11 (feature 0). The model name carries the mode.
+2. **Forecast log** (passive, in the option log; never read by the env):
+   - per decision: the forecasts of every shown fruit in both versions (best and rule) and the fruit chosen;
+   - per attempt: the realized gain r = picked − contact cost − ρ·dt, in fruit. ρ = the selector's own meta ρ, so r is in the units of Q / 10.
+   - The 52-input selector observation is logged even when a rule executes the poses.
+3. **Scorer `forecast_check.py`** (in src; also called at the end of every order-level evaluation, one line per arm):
+   - **ranking accuracy** (the decision-relevant one): over all pairs of attempts within the same tree whose realized gains differ, the % where the higher forecast had the higher gain. 50% = a coin flip, 100% = perfect order;
+   - **pays / doesn't-pay accuracy:** forecast > 0 vs r > 0, % correct. The base rate and the balanced accuracy are printed beside it, because "always yes" scores the base rate;
+   - **calibration table:** five forecast bins, the mean realized gain in each;
+   - 95% bootstrap CIs over trees (20,000, seed 0). Both versions (a) and (a′) are scored on the same attempts.
+
+**Calibration run before the order-learner training:** nearest-first, shortest executing, the C1 selector loaded for forecasting only, 60 validation trees 9000–9059, per cycle where the selector did not win (≈ 1.5 h each).
+- In the same revision as the learner, so this run is also Rule A's fresh nearest-first measurement (no extra run).
+
+**OPEN Q10, the pre-set use rule (proposed):** (a′) is used in a cycle if its ranking accuracy has a 95% CI lower bound > 50% (better than a coin flip).
+- Otherwise (a), if it passes the same test; otherwise (b), the rule-based forecast.
+- Frozen with Rules A–C.
+
+**Early look (descriptive, no decision):** tonight's c1_ll_b/d logs hold the 52-input observations.
+- On attempts where the selector's pose equals shortest's (computable from the travel inputs), its Q can be compared with the realized gain.
+- It is a biased subset (only agreeing attempts), so it is a preview only.
+
 ## 4. Summary of OPEN items for the user
 
 | # | item | recommendation |

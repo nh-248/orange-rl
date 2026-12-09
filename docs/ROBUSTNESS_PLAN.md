@@ -239,7 +239,11 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
     - Q3: Rule A uses 10 / 5 points / 5.
     - Q5: the γ learner's reward is 10 · (picks − contact cost), discounted γ^(dt/10 s); LEAVE pays 0; same cap; no ρ.
     - The Rule B threshold is 10 with the CI excluding 0.
-  - Still open: the forecast source, after R149.
+  - **Forecast (a′) + accuracy score, AGREED 2026-12-09** (user: "i agree but we need to add a section in our code to score the percentage of times this was correct"). Details in the draft, §3a.
+    - In a cycle where the C1 selector does not win R149, the order learner's forecast = the C1 selector's Q for the pose shortest will execute.
+    - Code (a patch after the chain, the wrist merge and the count fix): `FORECAST_MODE` best / rule / off, a passive forecast log, and the scorer `forecast_check.py` (ranking accuracy %, pays / doesn't-pay accuracy %, calibration table, CIs over trees), run at the end of every order-level evaluation.
+    - A calibration run (nearest-first + shortest, 60 trees, ≈ 1.5 h per cycle) comes before the order-learner training; it doubles as Rule A's fresh nearest-first run.
+    - Open Q10: use (a′) if its ranking accuracy CI lower bound > 50%.
 
 **SEQUENCER NETWORK, DECIDED 2026-12-07 (user, agri-ws-17's session; "yes agreed"):** the order learner (SetQNetwork, `set_policy.py`: per-fruit encoder φ, context = masked mean + max of φ + arm state, per-fruit score head; LEAVE scored from the context alone). Recorded BEFORE c1_rules_d finished, so the TSP reading below cannot steer the rule.
 - **(1) COUNT FIX: added before the camera order-learner training.** Gap: mean and max do not change with the number of fruit left, and the arm-state inputs do not hold it, so LEAVE (and every fruit's score) cannot tell "10 good fruit left" from "1 good fruit left".
