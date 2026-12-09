@@ -233,6 +233,13 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
   - The γ sweep / V8 arms and their average-reward reference are evaluated on **120 trees: 9000–9059 + new seeds 9400–9459**. These need a [camera] census first; ≈ +1.5 h per arm. User: foresight "is an important question to me, this is a comprehensive study".
   - **E11 (the forecast ablation, camera)** is also evaluated on the same 120 trees, read by its own frozen rule (Rule C in the draft). User: the forecast is "part of our feedback loop from lower to higher level".
   - Rule C: the currency is marketable fruit/h, and O13's threshold stays (main − E11 ≥ +4 with the 95% CI above 0); a tie is reported with its MDE (user, 2026-12-09: Q8, Q9).
+  - Also agreed 2026-12-09:
+    - Q1: the headline model is chosen on 9200–9229 by marketable fruit/h.
+    - Q2: Rule A's comparator is lam1.0, chosen in advance and re-run beside the learner.
+    - Q3: Rule A uses 10 / 5 points / 5.
+    - Q5: the γ learner's reward is 10 · (picks − contact cost), discounted γ^(dt/10 s); LEAVE pays 0; same cap; no ρ.
+    - The Rule B threshold is 10 with the CI excluding 0.
+  - Still open: the forecast source, after R149.
 
 **SEQUENCER NETWORK, DECIDED 2026-12-07 (user, agri-ws-17's session; "yes agreed"):** the order learner (SetQNetwork, `set_policy.py`: per-fruit encoder φ, context = masked mean + max of φ + arm state, per-fruit score head; LEAVE scored from the context alone). Recorded BEFORE c1_rules_d finished, so the TSP reading below cannot steer the rule.
 - **(1) COUNT FIX: added before the camera order-learner training.** Gap: mean and max do not change with the number of fruit left, and the arm-state inputs do not hold it, so LEAVE (and every fruit's score) cannot tell "10 good fruit left" from "1 good fruit left".
