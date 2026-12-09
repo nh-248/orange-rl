@@ -223,6 +223,12 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
   - Existing full-knowledge results stay as the record / reference.
 - **Reporting rule (user):** "I need to report BOTH throughput AND contact frequency and severity. I need to report any metric that is essential to real orchard deployment… I'd rather not start a new run without considering all aspects." So NO new run starts until the deployment-metric list is agreed (agri-ws-17 + agri-ws-e1 draft; the user decides).
 
+**READING RULES, DRAFT 2026-12-09 (agri-ws-17; user: "go ahead on the draft"; NOT frozen):** `docs/READING_RULES_DRAFT.md`.
+- Rule A = the camera order learner vs the heuristics (comparator lam1.0 chosen in advance; the C1 pose rule's four criteria).
+- Rule B = foresight: the γ sweep 0.8 / 0.95 / 0.99 in fruit to fruit, plus V8 in the basket.
+- Open items Q1–Q6 wait for the user. They are frozen as scripts (sha256 recorded here) only after R149 and the forecast-source decision, and before the order-learner training.
+- The draft notes the 60-tree detectable difference: ≈ 10 marketable fruit/h in the basket, ≈ 15–17 in fruit to fruit.
+
 **SEQUENCER NETWORK, DECIDED 2026-12-07 (user, agri-ws-17's session; "yes agreed"):** the order learner (SetQNetwork, `set_policy.py`: per-fruit encoder φ, context = masked mean + max of φ + arm state, per-fruit score head; LEAVE scored from the context alone). Recorded BEFORE c1_rules_d finished, so the TSP reading below cannot steer the rule.
 - **(1) COUNT FIX: added before the camera order-learner training.** Gap: mean and max do not change with the number of fruit left, and the arm-state inputs do not hold it, so LEAVE (and every fruit's score) cannot tell "10 good fruit left" from "1 good fruit left".
   - Fix: append n_alive / N_MAX_FRUIT (alive = the slot flag the network already reads: known, un-picked, reachable, not abandoned; in [camera] unknown fruit are NOT counted) to the context. Computed inside the network from the alive flags: NO env or observation change, so no ENV_REVISION bump.
