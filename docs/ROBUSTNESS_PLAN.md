@@ -223,6 +223,29 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
   - Existing full-knowledge results stay as the record / reference.
 - **Reporting rule (user):** "I need to report BOTH throughput AND contact frequency and severity. I need to report any metric that is essential to real orchard deployment… I'd rather not start a new run without considering all aspects." So NO new run starts until the deployment-metric list is agreed (agri-ws-17 + agri-ws-e1 draft; the user decides).
 
+**POST-CHAIN QUEUE, GO GIVEN 2026-12-09 (user, agri-ws-17's session: "you have the permission for all this"):** after chain_c1_ll stops, in this order.
+
+| # | step | output |
+|---|---|---|
+| 1 | Frozen c1_win_rule.py (fc73335f) on c1_ll_b/d → **R149**. The pose level per cycle follows from it: C1 selector where it wins, else shortest | ledger R149, THESIS §6h |
+| 2 | Wrist + contact + W2 merge at tip 1db9ea7 (commit-first merge, suite, `reset --keep` rollback, smokes) + the maintainer name / email → nh-248 (package.xml, setup.py; confirmed by the user 2026-12-09) + rebuild | merge commit; revision bump if the env changes |
+| 3 | Count fix `SetQNetworkCount` (old class byte-identical; equivariance; count moves LEAVE only in the new class) | patch + offline checks |
+| 4 | Forecast code: `FORECAST_MODE` best / rule / off, the passive forecast log, scorer `forecast_check.py` (default mode gives identical results) | patch + offline checks |
+| 5 | F-CF branch evaluator + its determinism smoke | script + smoke note |
+| 6 | γ flag + C1 cost in the discounted reward ('g' variant; average-reward path unchanged) | patch + offline checks |
+| 7 | Freeze Rules A, B, C as scripts (dry-run on existing records); sha256 recorded here | frozen scripts |
+| 8 | Calibration run per cycle where the selector did not win (nearest-first + shortest + C1 selector forecast-only, 60 trees); Q10 applied; F-CF run | ledger entry; forecast source per cycle |
+| 9 | **Training of the camera order learner** (count-fixed Deep Sets, C1, the forecast per Q10, R111 selection on 9200–9229 by marketable) + its evaluation, read by frozen Rule A | ledger entry |
+
+**Stops (agri-ws-17 asks the user before continuing):**
+- a failed offline check or test;
+- a non-trivial merge conflict;
+- a code or settings error, or a health-limit HOLD;
+- an ambiguous determinism smoke;
+- any choice not fixed by a pre-set rule.
+
+**Not covered by this go:** the γ sweep / V8 arms, E11, the weak baseline and the test-tree runs (asked when due). Pushes to GitHub still need a preview and the user's OK each time. The log-before-next-item rule applies: each result is logged before the next run.
+
 **READING RULES, DRAFT 2026-12-09 (agri-ws-17; user: "go ahead on the draft"; NOT frozen):** `docs/READING_RULES_DRAFT.md`.
 - Rule A = the camera order learner vs the heuristics (comparator lam1.0 chosen in advance; the C1 pose rule's four criteria).
 - Rule B = foresight: the γ sweep 0.8 / 0.95 / 0.99 in fruit to fruit, plus V8 in the basket.
