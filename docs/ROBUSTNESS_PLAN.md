@@ -228,6 +228,9 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
 - Rule B = foresight: the γ sweep 0.8 / 0.95 / 0.99 in fruit to fruit, plus V8 in the basket.
 - Open items Q1–Q6 wait for the user. They are frozen as scripts (sha256 recorded here) only after R149 and the forecast-source decision, and before the order-learner training.
 - The draft notes the 60-tree detectable difference: ≈ 10 marketable fruit/h in the basket, ≈ 15–17 in fruit to fruit.
+- **AGREED 2026-12-09 (user):**
+  - V8 in the basket uses γ = 0.95.
+  - The γ sweep / V8 arms and their average-reward reference are evaluated on **120 trees: 9000–9059 + new seeds 9400–9459**. These need a [camera] census first; ≈ +1.5 h per arm. User: foresight "is an important question to me, this is a comprehensive study".
 
 **SEQUENCER NETWORK, DECIDED 2026-12-07 (user, agri-ws-17's session; "yes agreed"):** the order learner (SetQNetwork, `set_policy.py`: per-fruit encoder φ, context = masked mean + max of φ + arm state, per-fruit score head; LEAVE scored from the context alone). Recorded BEFORE c1_rules_d finished, so the TSP reading below cannot steer the rule.
 - **(1) COUNT FIX: added before the camera order-learner training.** Gap: mean and max do not change with the number of fruit left, and the arm-state inputs do not hold it, so LEAVE (and every fruit's score) cannot tell "10 good fruit left" from "1 good fruit left".
