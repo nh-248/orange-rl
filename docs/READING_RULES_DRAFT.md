@@ -150,8 +150,8 @@ The CI reading of 2–4 is printed but does not decide (as in fc73335f).
 Both are selected by the R111 rule and evaluated on the 120 trees (9000–9059 + 9400–9459).
 
 **Existing pre-set rule (O13, 2026-11-05, written for full knowledge):** "the feature counts as limiting if main − ablation ≥ +4 with the interval above 0, in fruit/h at τ = 30 s, matched tuning".
-- **OPEN Q8 (currency):** recommended **marketable fruit/h**, as Rules A and B, with fruit/h, harvest and G printed beside it.
-- **OPEN Q9 (threshold):** O13's +4 is below what 120 trees can reliably detect (≈ 7 in the basket, ≈ 11–12 in fruit to fruit). Options:
+- **Q8 (currency): AGREED 2026-12-09 (user): marketable fruit/h**, as Rules A and B, with fruit/h, harvest and G printed beside it.
+- **Q9 (threshold): AGREED 2026-12-09 (user): option (a), keep +4 with CI > 0.** O13's +4 is below what 120 trees can reliably detect (≈ 7 in the basket, ≈ 11–12 in fruit to fruit). Options:
   - (a) keep +4 with CI > 0. A positive verdict needs a large real effect, and a tie is reported with its MDE.
   - (b) align with Rules A and B at 10.
   - Recommended: (a). It keeps the rule written before any data; only the currency changes.
@@ -185,6 +185,6 @@ Both are selected by the R111 rule and evaluated on the 120 trees (9000–9059 +
 | Q5 | discounted reward under C1 | 10 · (picks − cost) · γ^(dt/10 s), LEAVE 0, same cap, no ρ. The 10 is the reward scale shared with the average-reward learner, 10 · (picks − ρ·dt) since R51; it does not change which policy is best |
 | Q6 | Rule B threshold / trees | trees **AGREED 2026-12-09: 120 (9000–9059 + 9400–9459)**; threshold 10 still open |
 | Q7 | E11 (the forecast ablation) also on 120 trees? | **AGREED 2026-12-09: yes, 120 trees, with its own frozen rule (Rule C)** |
-| Q8 | Rule C currency | marketable fruit/h |
-| Q9 | Rule C threshold | keep O13's +4 with CI > 0; report the MDE beside a tie |
+| Q8 | Rule C currency | **AGREED 2026-12-09: marketable fruit/h** |
+| Q9 | Rule C threshold | **AGREED 2026-12-09: keep O13's +4 with CI > 0; MDE reported beside a tie** |
 | — | forecast source if the pose level is shortest | decided after R149 |
