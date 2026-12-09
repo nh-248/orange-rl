@@ -55,6 +55,10 @@ A reading rule fixes six things in advance: the question, the runs and trees, th
   - Nearest-first is printed beside it.
   - If lam1.0 falls below nearest-first in the re-run revision, the comparator is still lam1.0. The table shows both.
 - (b) The best rule on the measured run, as `c1_win_rule.py` does for poses. This is stricter: the maximum of 7–8 noisy rules is biased upward by a few fruit/h, which works against the learner.
+  - Size of that bias: if the rules were truly equal, the expected maximum of 8 noisy measurements is ≈ 1.4 SD above the truth. Per-rule noise is ≈ SE of a paired difference / √2 = 2.5 in the basket and 4.3 in fruit to fruit. So the bias is ≈ +3.6 and ≈ +6 marketable fruit/h.
+- **Fresh measurement (added 2026-12-09):** lam1.0 was CHOSEN on the R146 / R147 runs, so those numbers carry that same upward bias.
+  - Under (a), lam1.0 and nearest-first are RE-RUN beside the learner (same revision, trees and pose level; ≈ 1.5 h per rule per cycle), so the comparator is measured fresh.
+  - This happens anyway if the revision changes.
 
 **WIN, per cycle: ALL of** (the same four criteria and thresholds as the C1 pose rule):
 1. marketable fruit/h: 95% CI lower bound > 0;
@@ -88,7 +92,20 @@ The CI reading of 2–4 is printed but does not decide (as in fc73335f).
 **Arms** (same recipe as the main learner otherwise: trees, decisions, replay ratio, R111 selection, pose level, forecast, revision):
 - reference: the main average-reward learner of Rule A (seed 0), one per cycle;
 - **[direct] sweep:** γ per 10 s = 0.8 / 0.95 / 0.99, seed 0 each (decided 2026-12-04 / 12-06);
-- **[basket] V8:** one γ-discounted learner, seed 0. **OPEN Q4:** **recommended γ = 0.95** (the middle of the sweep and the old default `FIXED_GAMMA`). In fruit to fruit, V8 is the 0.95 sweep arm, so no extra run.
+- **[basket] V8:** one γ-discounted learner, seed 0, **γ = 0.95: AGREED (user, 2026-12-09)**. In fruit to fruit, V8 is the 0.95 sweep arm, so no extra run.
+  - Justification by half-life: the time after which a reward counts half = 10 s · ln 0.5 / ln γ. At ≈ 15–20 s per pick (training logs) that gives:
+
+    | γ per 10 s | half-life | picks ahead at half weight |
+    |---|---|---|
+    | 0.8 | 31 s | ≈ 2 (myopic: the next fruit or two) |
+    | 0.85 | 43 s | ≈ 2–3 (close to 0.8) |
+    | 0.9 | 66 s | ≈ 3–4 |
+    | **0.95** | **135 s** | **≈ 7–9: a whole tree (≈ 5 reachable fruit, 55–90 s per visit)** |
+    | 0.99 | 690 s | ≈ 35–46: beyond the tree, nearly undiscounted |
+
+  - The three sweep values span myopic → one tree → many trees, with the half-life growing ≈ 4–5× per step.
+  - 0.95 is the "plan the whole tree" setting, and the old default (`FIXED_GAMMA`).
+  - 0.85 would add little beside 0.8. If a finer sweep is wanted, 0.9 (≈ one tree visit in time) is the in-between value (+1 trained model, ≈ 11–22 h).
 
 **OPEN Q5: the discounted reward under C1.**
 - The existing `--discounted` ablation predates C1 and the camera: positive-only reward per pick · γ^(dt/T0), LEAVE pays 0, an old time budget.
@@ -100,8 +117,12 @@ The CI reading of 2–4 is printed but does not decide (as in fc73335f).
 - fruit/h, harvest fraction, G, picks per tree, time per tree and the time of the LEAVE decision are printed beside it.
 
 **"DIFFERS" on seed 0, per γ:** |point difference| ≥ 10 marketable fruit/h **and** the 95% CI excludes 0.
-- **OPEN Q6:** **recommended threshold 10.** Note the fruit-to-fruit MDE ≈ 15–17 on 60 trees: smaller real effects will often read as "no difference".
-  - Alternative: evaluate the γ arms on 120 trees (9000–9059 + 60 new seeds, never used) to bring the MDE to ≈ 11–12. Cost ≈ +1.5 h per arm.
+- **Q6, threshold:** recommended 10 (≈ 6–7% of ≈ 150 marketable fruit/h) = the smallest difference worth claiming. It is still open.
+- **Q6, trees: 120, AGREED (user, 2026-12-09: "yes [foresight] is an important question to me, this is a comprehensive study, and im studying the fruit cycle on all fronts").**
+  - Rule B arms are evaluated on **120 trees: 9000–9059 + 60 new seeds 9400–9459**. These were never used: training 50000+, validation 9000–9059, test 9100–9189 + 9300–9359, selection 9200–9229.
+  - This brings the fruit-to-fruit MDE from ≈ 15–17 to ≈ 11–12, and the basket's from ≈ 10 to ≈ 7.
+  - The reference (average-reward learner) is evaluated on the same 120 trees. Cost ≈ +1.5 h per arm.
+  - New trees need the [camera] census (reachable counts) first.
 
 **What each outcome triggers:**
 - **DIFFERS** → seed 1 for that γ (and seed 1 of the reference if not already run), as decided 2026-12-04.
@@ -134,7 +155,8 @@ The CI reading of 2–4 is printed but does not decide (as in fc73335f).
 | Q1 | headline model chosen on selection trees by | marketable fruit/h (R111 said fruit/h) |
 | Q2 | Rule A comparator | lam1.0, chosen in advance; nearest beside it |
 | Q3 | Rule A thresholds | keep X = 10, Y = 5 pts, Z = 5 (as the pose rule) |
-| Q4 | γ of V8 in the basket | 0.95 |
-| Q5 | discounted reward under C1 | 10 · (picks − cost) · γ^(dt/10 s), LEAVE 0, same cap, no ρ |
-| Q6 | Rule B threshold / trees | 10 marketable fruit/h on 60 trees; or 120 trees for a smaller MDE |
+| Q4 | γ of V8 in the basket | **AGREED 2026-12-09: 0.95** |
+| Q5 | discounted reward under C1 | 10 · (picks − cost) · γ^(dt/10 s), LEAVE 0, same cap, no ρ. The 10 is the reward scale shared with the average-reward learner, 10 · (picks − ρ·dt) since R51; it does not change which policy is best |
+| Q6 | Rule B threshold / trees | trees **AGREED 2026-12-09: 120 (9000–9059 + 9400–9459)**; threshold 10 still open |
+| Q7 | E11 (the forecast ablation) also on 120 trees? | asked 2026-12-09 |
 | — | forecast source if the pose level is shortest | decided after R149 |
