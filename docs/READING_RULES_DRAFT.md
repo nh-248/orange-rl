@@ -137,6 +137,32 @@ The CI reading of 2–4 is printed but does not decide (as in fc73335f).
 
 ---
 
+## 2b. Rule C: the feedback loop from the pose level to the order level (E11, the forecast ablation)
+
+**AGREED 2026-12-09 (user):** E11 is evaluated on the same **120 trees** as Rule B. User: "what the order learner reads from the pose level, yes i consider this to be part of our feedback loop from lower to higher level". It is therefore read by its own frozen rule, not descriptively.
+
+**Question.** Does the order learner do better when it can see the pose level's per-fruit forecast (R53, slot feature `ll_forecast`)?
+
+**Arms** (per cycle, same recipe, revision, pose level, trees and seed; only the input differs):
+- main = the order learner of Rule A, with the forecast;
+- E11 = the same recipe with `LL_FORECAST = False`: the feature set to 0, same network shape, its own model name.
+
+Both are selected by the R111 rule and evaluated on the 120 trees (9000–9059 + 9400–9459).
+
+**Existing pre-set rule (O13, 2026-11-05, written for full knowledge):** "the feature counts as limiting if main − ablation ≥ +4 with the interval above 0, in fruit/h at τ = 30 s, matched tuning".
+- **OPEN Q8 (currency):** recommended **marketable fruit/h**, as Rules A and B, with fruit/h, harvest and G printed beside it.
+- **OPEN Q9 (threshold):** O13's +4 is below what 120 trees can reliably detect (≈ 7 in the basket, ≈ 11–12 in fruit to fruit). Options:
+  - (a) keep +4 with CI > 0. A positive verdict needs a large real effect, and a tie is reported with its MDE.
+  - (b) align with Rules A and B at 10.
+  - Recommended: (a). It keeps the rule written before any data; only the currency changes.
+
+**Outcomes:**
+- main − E11 meets the rule → "the lower → upper feedback loop pays", per cycle.
+- Otherwise → "no effect of the forecast larger than ≈ MDE".
+- Seed 1 for both arms only if the rule is met on seed 0, as Rule B.
+
+**Depends on the forecast source (§3).** If the pose level is shortest and the forecast source is (c) "none", the main learner IS E11 and Rule C cannot run. So choosing (c) would drop the feedback-loop question.
+
 ## 3. Depends on R149 (tonight) and on a decision after it
 
 - **Pose level for both rules:**
@@ -158,5 +184,7 @@ The CI reading of 2–4 is printed but does not decide (as in fc73335f).
 | Q4 | γ of V8 in the basket | **AGREED 2026-12-09: 0.95** |
 | Q5 | discounted reward under C1 | 10 · (picks − cost) · γ^(dt/10 s), LEAVE 0, same cap, no ρ. The 10 is the reward scale shared with the average-reward learner, 10 · (picks − ρ·dt) since R51; it does not change which policy is best |
 | Q6 | Rule B threshold / trees | trees **AGREED 2026-12-09: 120 (9000–9059 + 9400–9459)**; threshold 10 still open |
-| Q7 | E11 (the forecast ablation) also on 120 trees? | asked 2026-12-09 |
+| Q7 | E11 (the forecast ablation) also on 120 trees? | **AGREED 2026-12-09: yes, 120 trees, with its own frozen rule (Rule C)** |
+| Q8 | Rule C currency | marketable fruit/h |
+| Q9 | Rule C threshold | keep O13's +4 with CI > 0; report the MDE beside a tie |
 | — | forecast source if the pose level is shortest | decided after R149 |

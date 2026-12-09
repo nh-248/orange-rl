@@ -231,6 +231,7 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
 - **AGREED 2026-12-09 (user):**
   - V8 in the basket uses γ = 0.95.
   - The γ sweep / V8 arms and their average-reward reference are evaluated on **120 trees: 9000–9059 + new seeds 9400–9459**. These need a [camera] census first; ≈ +1.5 h per arm. User: foresight "is an important question to me, this is a comprehensive study".
+  - **E11 (the forecast ablation, camera)** is also evaluated on the same 120 trees, read by its own frozen rule (Rule C in the draft). User: the forecast is "part of our feedback loop from lower to higher level".
 
 **SEQUENCER NETWORK, DECIDED 2026-12-07 (user, agri-ws-17's session; "yes agreed"):** the order learner (SetQNetwork, `set_policy.py`: per-fruit encoder φ, context = masked mean + max of φ + arm state, per-fruit score head; LEAVE scored from the context alone). Recorded BEFORE c1_rules_d finished, so the TSP reading below cannot steer the rule.
 - **(1) COUNT FIX: added before the camera order-learner training.** Gap: mean and max do not change with the number of fruit left, and the arm-state inputs do not hold it, so LEAVE (and every fruit's score) cannot tell "10 good fruit left" from "1 good fruit left".
