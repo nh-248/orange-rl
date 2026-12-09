@@ -27,7 +27,7 @@ A reading rule fixes six things in advance: the question, the runs and trees, th
   - contact guard G = (firm events + primary-wood hits) per 100 picks.
 - **Statistics.** Paired percentile bootstrap over trees: 20,000 resamples, seed 0, 95%, the same resampled tree set for every statistic.
 - **Which learned model is read.** R111: the snapshot (every 1,000 decisions) with the best score on the selection trees 9200–9229 is "the learned order learner". It is then read on the validation trees 9000–9059. The END model is reported beside it.
-  - **OPEN Q1:** R111 picks by fruit/h. **Recommended:** pick by **marketable** fruit/h, the currency of criterion 1 below.
+  - **Q1: AGREED 2026-12-09 (user):** pick by **marketable** fruit/h on 9200–9229 (R111 picked by fruit/h), the currency of criterion 1 below.
 - **Detectable difference** (from existing 60-tree runs, R146 / R147; 80% power, 2.8 × bootstrap SE):
 
   | cycle | marketable fruit/h | fruit/h | trees needed to detect 10 marketable |
@@ -50,7 +50,7 @@ A reading rule fixes six things in advance: the question, the runs and trees, th
 - comparator: see OPEN Q2;
 - descriptive only: every other order rule (nearest, quickest, easiest, lam0.5, lam1.0, keystone, random, + TSP in fruit to fruit), the END model, the oracle pose arm if run.
 
-**OPEN Q2: which rule is the comparator?**
+**Q2: AGREED 2026-12-09 (user): option (a), lam1.0 chosen in advance, re-run beside the learner.** The options were:
 - **(a) Recommended: the best rule chosen IN ADVANCE = lam1.0 in both cycles.** It had the highest marketable fruit/h of the deterministic rules in R146 (basket 124.8) and R147 (fruit to fruit 156.6). This matches the plan's "best vs best, chosen in advance", and the choice is made before the learner exists.
   - Nearest-first is printed beside it.
   - If lam1.0 falls below nearest-first in the re-run revision, the comparator is still lam1.0. The table shows both.
@@ -68,7 +68,7 @@ A reading rule fixes six things in advance: the question, the runs and trees, th
 
 The CI reading of 2–4 is printed but does not decide (as in fc73335f).
 
-**OPEN Q3: keep X = 10, Y = 5 points, Z = 5?** **Recommended: yes.** It is the same rule the pose level was read by, so the two levels are judged alike.
+**Q3: AGREED 2026-12-09 (user): keep X = 10, Y = 5 points, Z = 5.** It is the same rule the pose level was read by, so the two levels are judged alike.
 
 **Gates** (no verdict if any fails):
 - the revision stamp is the same in every arm;
@@ -169,7 +169,11 @@ Both are selected by the R111 rule and evaluated on the 120 trees (9000–9059 +
   - the contact-aware pose selector in each cycle where it WINS its frozen rule (c1_win_rule.py, fc73335f);
   - otherwise SHORTEST (R142).
 - **Forecast input of the order learner (R53):** if the pose level is shortest, the source is the user's choice:
-  - (a) the C1 selector's value as an estimate only;
+  - (a) the C1 selector's value as an estimate only: its best Q over the legal poses (the current code, `_ll_forecasts`);
+  - (a′) PROPOSED 2026-12-09: the C1 selector's Q **for the pose the shortest rule will execute**, instead of its best Q.
+    - Then the forecast describes the attempt the robot actually makes.
+    - Each Q is one attempt's return, 10 · (pick − contact cost − ρ·dt), so Q / 10 ≈ the expected marketable gain of that attempt in fruit, net of its time.
+    - Needs a small code variant (a new flag; the R53 path unchanged);
   - (b) a rule-based estimate (e.g. number of feasible poses, shortest-move length);
   - (c) none (then the main learner equals the E11 ablation).
 - Both rules are frozen only after this is settled, because the arms must name their pose level and forecast.
@@ -178,9 +182,9 @@ Both are selected by the R111 rule and evaluated on the 120 trees (9000–9059 +
 
 | # | item | recommendation |
 |---|---|---|
-| Q1 | headline model chosen on selection trees by | marketable fruit/h (R111 said fruit/h) |
-| Q2 | Rule A comparator | lam1.0, chosen in advance; nearest beside it |
-| Q3 | Rule A thresholds | keep X = 10, Y = 5 pts, Z = 5 (as the pose rule) |
+| Q1 | headline model chosen on selection trees by | **AGREED 2026-12-09: marketable fruit/h** |
+| Q2 | Rule A comparator | **AGREED 2026-12-09: lam1.0, chosen in advance and re-run beside the learner; nearest beside it** |
+| Q3 | Rule A thresholds | **AGREED 2026-12-09: X = 10, Y = 5 pts, Z = 5 (as the pose rule)** |
 | Q4 | γ of V8 in the basket | **AGREED 2026-12-09: 0.95** |
 | Q5 | discounted reward under C1 | 10 · (picks − cost) · γ^(dt/10 s), LEAVE 0, same cap, no ρ. The 10 is the reward scale shared with the average-reward learner, 10 · (picks − ρ·dt) since R51; it does not change which policy is best |
 | Q6 | Rule B threshold / trees | trees **AGREED 2026-12-09: 120 (9000–9059 + 9400–9459)**; threshold 10 still open |
