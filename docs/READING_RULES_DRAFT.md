@@ -204,7 +204,7 @@ Both are selected by the R111 rule and evaluated on the 120 trees (9000–9059 +
 - Why a lenient bar: this test screens noise. Whether the signal is worth having is Rule C's question, under its own pre-set threshold.
 - Frozen with Rules A–C.
 
-**PROPOSED 2026-12-09 (user's idea: "running different tests on the same tree"): the counterfactual forecast test (F-CF).**
+**AGREED 2026-12-09 (user's idea: "running different tests on the same tree"; scope agreed: "agreed"): the counterfactual forecast test (F-CF). Role: DESCRIPTIVE check, beside the Q10 gate; it does not decide. Depth: the first decision of each tree; later decisions only if the determinism smoke passes.**
 - The within-tree pairs compare attempts made at different moments. In simulation the same moment can be repeated: `reset(seed)` rebuilds the identical tree, camera view and arm start.
 - At the FIRST decision of each tree, every fruit the order learner could choose is attempted from that identical state, one reset per candidate, with the executing pose rule. Its realized gain r = picked − contact cost − ρ·dt is logged beside its forecasts (a′), (a) and (b), computed at that state.
 - Scores (exact, same moment):
