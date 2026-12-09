@@ -107,7 +107,7 @@ The CI reading of 2–4 is printed but does not decide (as in fc73335f).
   - 0.95 is the "plan the whole tree" setting, and the old default (`FIXED_GAMMA`).
   - 0.85 would add little beside 0.8. If a finer sweep is wanted, 0.9 (≈ one tree visit in time) is the in-between value (+1 trained model, ≈ 11–22 h).
 
-**OPEN Q5: the discounted reward under C1.**
+**Q5: the discounted reward under C1. AGREED 2026-12-09 (user): the clean version (below, "Recommended").** Known consequence: without ρ, leaving costs nothing, so the γ learner leaves only when the expected contact cost outweighs the picks, and probably stays longer per tree. Time per tree and the leaving time are printed beside the verdict.
 - The existing `--discounted` ablation predates C1 and the camera: positive-only reward per pick · γ^(dt/T0), LEAVE pays 0, an old time budget.
 - **Recommended:** reward per option = 10 · (picks − contact cost of the option), discounted by γ^(dt / 10 s); LEAVE ends the tree and pays 0; the same safety cap as the average-reward learner; no ρ.
 - **Code needed** (after the chain, before the runs): γ as a flag (it is hard-coded at 0.95) and the C1 cost in the discounted reward. This is a new trainer variant ('g' in the names) and leaves the average-reward path untouched.
@@ -117,7 +117,7 @@ The CI reading of 2–4 is printed but does not decide (as in fc73335f).
 - fruit/h, harvest fraction, G, picks per tree, time per tree and the time of the LEAVE decision are printed beside it.
 
 **"DIFFERS" on seed 0, per γ:** |point difference| ≥ 10 marketable fruit/h **and** the 95% CI excludes 0.
-- **Q6, threshold:** recommended 10 (≈ 6–7% of ≈ 150 marketable fruit/h) = the smallest difference worth claiming. It is still open.
+- **Q6, threshold: AGREED 2026-12-09 (user): 10** marketable fruit/h (≈ 6–7% of ≈ 150), consistent with Rule A; with the 95% CI excluding 0.
 - **Q6, trees: 120, AGREED (user, 2026-12-09: "yes [foresight] is an important question to me, this is a comprehensive study, and im studying the fruit cycle on all fronts").**
   - Rule B arms are evaluated on **120 trees: 9000–9059 + 60 new seeds 9400–9459**. These were never used: training 50000+, validation 9000–9059, test 9100–9189 + 9300–9359, selection 9200–9229.
   - This brings the fruit-to-fruit MDE from ≈ 15–17 to ≈ 11–12, and the basket's from ≈ 10 to ≈ 7.
@@ -186,8 +186,8 @@ Both are selected by the R111 rule and evaluated on the 120 trees (9000–9059 +
 | Q2 | Rule A comparator | **AGREED 2026-12-09: lam1.0, chosen in advance and re-run beside the learner; nearest beside it** |
 | Q3 | Rule A thresholds | **AGREED 2026-12-09: X = 10, Y = 5 pts, Z = 5 (as the pose rule)** |
 | Q4 | γ of V8 in the basket | **AGREED 2026-12-09: 0.95** |
-| Q5 | discounted reward under C1 | 10 · (picks − cost) · γ^(dt/10 s), LEAVE 0, same cap, no ρ. The 10 is the reward scale shared with the average-reward learner, 10 · (picks − ρ·dt) since R51; it does not change which policy is best |
-| Q6 | Rule B threshold / trees | trees **AGREED 2026-12-09: 120 (9000–9059 + 9400–9459)**; threshold 10 still open |
+| Q5 | discounted reward under C1 | **AGREED 2026-12-09:** 10 · (picks − cost) · γ^(dt/10 s), LEAVE 0, same cap, no ρ. The 10 is the reward scale shared with the average-reward learner, 10 · (picks − ρ·dt) since R51; it does not change which policy is best |
+| Q6 | Rule B threshold / trees | trees **AGREED 2026-12-09: 120 (9000–9059 + 9400–9459)**; threshold **AGREED 2026-12-09: 10** |
 | Q7 | E11 (the forecast ablation) also on 120 trees? | **AGREED 2026-12-09: yes, 120 trees, with its own frozen rule (Rule C)** |
 | Q8 | Rule C currency | **AGREED 2026-12-09: marketable fruit/h** |
 | Q9 | Rule C threshold | **AGREED 2026-12-09: keep O13's +4 with CI > 0; MDE reported beside a tie** |
