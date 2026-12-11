@@ -378,5 +378,31 @@ SU._joint_positions = SU._joint_positions + 0.01
 show('8b. the state signature changes with the arm joints and ignores unknown fruit',
      s1 != FCF.signature(SU()) and len(s1[1]) == 1)
 
+# 9. --extra-trees (Rules B / C): reset seeds 9400-9459, own folder, META trees; refused with the other tree sets
+PROBE_X = r'''
+import sys, json
+sys.path.insert(0, sys.argv[1]); sys.argv = ['x'] + sys.argv[2:]
+import orange_rl.run_order_contact_eval as E
+EV = E.install()
+import orange_rl.run_hier_experiments as RH
+print(json.dumps(dict(base=RH.EVAL_SEED_BASE, ev=EV.EVAL_SEED_BASE, tag=EV._TAG, trees=EV.META.get('trees'))))
+'''
+with tempfile.TemporaryDirectory() as td:
+    envv = dict(os.environ, ORANGE_RL_RESULTS=td, ORANGE_RL_OPTION_LOG='0')
+    o = subprocess.run([sys.executable, '-c', PROBE_X, HERE, '--perception', '--direct', '--pose-rule', 'shortest',
+                        '--forecast', 'rule', '--trees', '60', '--arms', 'learned', '--models', 'hier_m',
+                        '--extra-trees'], capture_output=True, text=True, env=envv)
+    x = json.loads(o.stdout.strip().splitlines()[-1]) if o.returncode == 0 else {}
+    o2 = subprocess.run([sys.executable, '-c', PROBE_X, HERE, '--perception', '--pose-rule', 'shortest', '--forecast',
+                         'rule', '--selection-trees', '--trees', '30', '--extra-trees'], capture_output=True, text=True,
+                        env=envv)
+    o3 = subprocess.run([sys.executable, '-c', PROBE_X, HERE, '--perception', '--pose-rule', 'shortest', '--forecast',
+                         'rule', '--trees', '60'], capture_output=True, text=True, env=envv)
+    x3 = json.loads(o3.stdout.strip().splitlines()[-1]) if o3.returncode == 0 else {}
+show(f"9. --extra-trees: reset seeds from {x.get('base')} (evaluator {x.get('ev')}), tag {x.get('tag')}, META trees "
+     f"{x.get('trees')}; refused with --selection-trees; without it seeds from {x3.get('base')}",
+     x.get('base') == 9400 and x.get('ev') == 9400 and x.get('tag', '').endswith('_order_fcrule_hier_m_x_contact')
+     and x.get('trees') == 'extra 9400-9459' and o2.returncode != 0 and x3.get('base') == 9000)
+
 print('ALL PASS' if not FAILS else f'{len(FAILS)} FAILED')
 sys.exit(1 if FAILS else 0)
