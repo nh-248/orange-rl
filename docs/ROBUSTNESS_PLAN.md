@@ -254,6 +254,15 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
   - `c1_order_rule_bc.py` **983509c70c0735e2**…
   - Run names: o1_cal_<c> (nearest, lam1.0; forecast rule) → Q10 gate → demos / train → o1_sel_<c> → `select` → o1_val_<c> → Rule A. For Rules B / C later: o1_main_<c>_x, o1_<tag>_<c>[_x], o1_sel_<tag>_<c>.
   - Q10 gates on within-tree pairs across decision states; F-CF (same state) is the within-decision check, descriptive.
+  - **(a′) redefined AFTER the Q10 freeze, before any data (33fef8e, reviewed by agri-ws-54).** The frozen gate reads row[1] = a_rule.
+    - It was frozen against the census-derived (a′): the pose read from the census travel inputs.
+    - The first smoke showed that matched the executed pose in only 14 / 18 attempts: census vs live IK masks, capped travel.
+    - a_rule is now the execution replay: a fresh IK sweep, the live masks and observation, the executing rule's pose, Q there.
+    - No calibration data existed, so the freeze stands.
+    - The two versions now differ in their OBSERVATION as well as the pose. A reading that compares them compares "execution-state Q at the executed pose" with "census-state best Q".
+    - The replay runs whenever shortest executes (every FORECAST_MODE); ≈ 1 s wall time per decision state.
+    - smoke2's "rule-pose match … of N" is read before o1_cal; remaining mismatches can only come from IK answers differing between the replay and the real sweep.
+  - Low priority, pre-existing: pose_visibility's `_hidden_corridor_cache` is keyed by id(foliage) and never cleared. It grows one entry per shown fruit per state; memory only.
   - The Q10 gate STOPs if the rule-pose match is < 95%, or if (a′) and (a) both fail, because (b) has no agreed definition yet.
   - The evaluator needs a tree-set flag for 9400–9459 before the Rules B / C runs.
 
