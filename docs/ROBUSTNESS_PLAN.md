@@ -239,7 +239,21 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
   - fruit to fruit first / basket at the very end: CONFIRMED;
   - fixes (1) consecutive-pair Q10, (2) Rule A on 120 trees and (3) sequential seeds: ADOPTED, re-frozen before any data;
   - F-CF BEFORE training (decisions 1 and 4): YES.
-- Still open: Rule A's harvest criterion 3 (the user asked for advice). agri-ws-54 suggests the headline without it, with harvest reported and an abandonment-cost sensitivity.
+- **Rule A harvest criterion, DECIDED by the user 2026-12-11 (agri-ws-54's session, "agree on both points"; agri-ws-17 had advised keeping the guard).** The user's principle: "I want the learner to know when to drop the guard rather than spoon-feeding it this awareness".
+  - (a) HEADLINE verdict without criterion 3: marketable CI lower bound > 0 AND fruit/h ≥ −10 AND G ≤ +5.
+  - (b) Harvest is always reported (learned − lam1.0 in points, 95% CI).
+  - (c) An offline abandonment-cost sensitivity: marketable_c = (Σpicks − ΣK − c·Σ(n_reach − picks)) · 3600 / Σ(T + 30) at c = 0.1 / 0.25 / 0.5 / 1.0, plus the break-even c*. Descriptive.
+  - (d) The old reading (with the −5 points) is printed as SECONDARY.
+  - Rules B / C print harvest + c* too.
+- **FINDING 2026-12-11 (smoke2): IK is stochastic at the same state, so shortest's executed pose is not a function of the decision state.**
+  - The rule-pose match with the execution replay was 12/18 and 10/16.
+  - Tree 9000 k = 0 (just after reset): the replay and the execution disagree in both directions on a borderline pose.
+  - The frozen Q10 sanity STOP (95%) is therefore unattainable. (a′) is "Q at one draw of shortest's pose".
+  - Options A–D were sent to agri-ws-54; the user decides before the re-freeze:
+    - A: measure the IK self-agreement and set the sanity check against it;
+    - B: (a′) = the mean Q over K replays;
+    - C: deterministic IK (a revision bump);
+    - D: score (a) primarily.
 - Prior for a measurable Rule A win: low (judgement: < 20% fruit to fruit). The run's main value is a well-powered bound, "a learned order adds no more than ≈ X marketable fruit/h" (X ≈ 11–12 fruit to fruit on 120 trees).
 
 **POST-CHAIN QUEUE, GO GIVEN 2026-12-09 (user, agri-ws-17's session: "you have the permission for all this"):** after chain_c1_ll stops, in this order.
