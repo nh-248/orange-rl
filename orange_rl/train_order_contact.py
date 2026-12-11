@@ -16,7 +16,8 @@ with that file UNCHANGED, configured here for this process only:
     one file per cycle and forecast mode (the observation holds the forecast), shared by every objective;
   - --discounted --gamma G (Rule B, the γ learner; Q5 agreed 2026-12-09): reward 10 * (picks - cost) * G^(dt/10 s)
     (order_c1_env.DiscountedC1Mixin), LEAVE 0, the SAME safety cap as the time limit, no rho; the demonstrations'
-    rewards are recomputed for G from the stored picks and dt. Not launched by the 2026-12-09 go (code only).
+    rewards are recomputed for G from the stored picks, dt and end stow (the pick and cost discounted to the option's
+    end before the stow, the bootstrap over the whole dt; as the env). Not launched by the 2026-12-09 go (code only).
   - names: <run_hier_experiments prefix>_cnt_fc<mode>[_g<G>]_contact (models, snapshots, results, TensorBoard);
     option logs v6/<cycle>_perception_touch_contact/; a settings sidecar <prefix>_c1_meta.json.
 Only --perception (the camera). Usage:
@@ -101,9 +102,13 @@ def install():
     def load_demos(path):
         d = _load(path)
         if GAMMA is not None and 'picked' in d and 'dt' in d:              # the γ learner: rewards for G
-            disc = (GAMMA ** (np.asarray(d['dt'], np.float64) / 10.0)).astype(np.float32)
-            d['rew'] = (u_pick() * np.asarray(d['picked'], np.float64) * disc).astype(np.float32)
-            d['disc'] = disc
+            t0 = float(OC.ClusterFullTreeOrderC1Env.SMDP_T0)
+            dt = np.asarray(d['dt'], np.float64)
+            stow = np.asarray(d['end_stow_s'], np.float64) if 'end_stow_s' in d else np.zeros_like(dt)
+            # as the env: the pick and its cost land at the option's end BEFORE the end stow; the bootstrap
+            # discount covers the whole transition (stow included)
+            d['rew'] = (u_pick() * np.asarray(d['picked'], np.float64) * GAMMA ** ((dt - stow) / t0)).astype(np.float32)
+            d['disc'] = (GAMMA ** (dt / t0)).astype(np.float32)
         return d
     IM.load_demos = load_demos
     meta = dict(objective=CA.objective_meta(), forecast_mode=FORECAST, pose_rule='shortest',
@@ -129,10 +134,11 @@ def _collect_c1(IM):
     """IM.collect_demos, with "picked" = 1{outcome == picked} - the decision's contact cost (C1) and the cost stored
     as "contact_cost". Same resume / append behaviour; the file holds C1 picks from its first tree."""
     import numpy as _np
-    keys = tuple(IM.DEMO_KEYS) + ('contact_cost',)
+    keys = tuple(IM.DEMO_KEYS) + ('contact_cost', 'end_stow_s')
+    load0 = IM.load_demos                     # the ORIGINAL loader (captured before install() patches it)
 
     def collect_demos(env, chooser, seeds, path, log=print):
-        have = IM.load_demos(path) if os.path.exists(path) else None
+        have = load0(path) if os.path.exists(path) else None
         if have is not None and not all(k in have for k in keys):
             raise SystemExit(f'{path} lacks {keys}: not a C1 demonstration file')
         done = set(have['seed'].tolist()) if have is not None else set()
@@ -140,6 +146,7 @@ def _collect_c1(IM):
         for s in seeds:
             if s in done:
                 continue
+            st0 = dict(getattr(env.unwrapped, 'spawn_stats', {}))         # health of THIS tree = delta
             obs, _ = env.reset(seed=int(s))
             n, tot = 0, 0.0
             while True:
@@ -154,14 +161,19 @@ def _collect_c1(IM):
                              ('next_mask', _np.asarray(info['action_mask'], dtype=bool)),
                              ('dt', float(info.get('dt', _np.nan))),
                              ('picked', float(info.get('outcome') == 'picked') - cost),
-                             ('contact_cost', cost), ('seed', s)):
+                             ('contact_cost', cost), ('end_stow_s', float(info.get('end_stow_s', 0.0))), ('seed', s)):
                     rec[k].append(_np.asarray(v).copy() if isinstance(v, _np.ndarray) else v)
                 obs, n, tot = nxt, n + 1, tot + r
                 if term or trunc:
                     break
             _np.savez_compressed(path, **{k: _np.asarray(v) for k, v in rec.items()})
-            log(f'[demos C1] seed {s}: {n} decisions, reward {tot:.1f} (total {len(rec["act"])})')
-        return IM.load_demos(path)
+            st1 = dict(getattr(env.unwrapped, 'spawn_stats', {}))
+            hd = {k: st1.get(k, 0) - st0.get(k, 0) for k in st1
+                  if k.startswith(('retreat', 'recovery', 'deposit_failed', 'plan_fail_code'))
+                  and st1.get(k, 0) != st0.get(k, 0)}
+            log(f'[demos C1] seed {s}: {n} decisions, reward {tot:.1f} (total {len(rec["act"])})'
+                + (f'  health {hd}' if hd else ''))
+        return load0(path)
     return collect_demos
 
 

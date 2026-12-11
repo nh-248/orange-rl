@@ -5,7 +5,8 @@ forecast switch and the forecast log (agri-ws-17, 2026-12-11; POST-CHAIN QUEUE s
     class ClusterFullTreeOrderC1Env(ForecastModeMixin, ContactAwareMixin, ClusterFullTreePerceptionEnv)
 
 FORECAST_MODE (what the order learner reads in slot feature 13, R53):
-  best  the pose selector's best Q over its legal actions / PICK_REWARD (= R53, the parent's code, unchanged);
+  best  the pose selector's best Q over its legal actions / PICK_REWARD (= R53's value; computed from the SAME sweep
+        as the log, so one IK sweep per decision state and the logged value is exactly the value fed to the learner);
   rule  (a') the pose selector's Q for the pose the EXECUTING rule will use / PICK_REWARD (user 2026-12-09). Only the
         rule 'shortest' is supported: its pose is read from the selector's own joint-travel inputs (the 12 values
         goal_distance / pi, capped at TRAVEL_CAP = 3, the exact quantity the rule ranks by), argmin over the legal
@@ -18,8 +19,9 @@ FORECAST_MODE (what the order learner reads in slot feature 13, R53):
 
 FORECAST LOG (passive; never read by the env): percept["forecast_log"], one entry per fruit decision:
   k, chosen fruit, mode, and per shown fruit [best, rule, n_legal, shortest travel (rad), rule pose]; after the
-  option: outcome, picked (0/1), contact_cost (fruit, C1), dt (s), the first executed pose and whether it equals the
-  derived rule pose. LEAVE decisions are logged with chosen = "leave". forecast_check.py scores it.
+  option: outcome, picked (0/1), contact_cost (fruit, C1), dt (s; the option's, incl. a failure's escape and the end
+  stow), ll_dt (the primitives' own seconds, as the selector's reward saw them), escape_dt, end_stow_s, the first
+  executed pose and whether it equals the derived rule pose. LEAVE decisions are logged with chosen = "leave". forecast_check.py scores it.
 """
 import numpy as np
 import torch
@@ -76,6 +78,8 @@ class ForecastModeMixin:
         n = self.N_POSES
         masks = [self._ll_pose_mask_for(i) for i in idxs]
         obs = np.stack([self._ll_obs_for(i, m) for i, m in zip(idxs, masks)])
+        want = 28 + (n if self.LL_TRAVEL_INPUT else 0) + (n if getattr(self, "LL_HIDDEN_INPUT", False) else 0)
+        assert obs.shape[1] == want, f"selector observation {obs.shape[1]} != 28 + travel + hidden = {want}"
         with torch.no_grad():
             q = self._ll_model.q_net(torch.as_tensor(obs, dtype=torch.float32,
                                                      device=self._ll_model.device)).cpu().numpy()
@@ -101,12 +105,11 @@ class ForecastModeMixin:
         mode = self.FORECAST_MODE
         if mode not in FORECAST_MODES:
             raise ValueError(f"FORECAST_MODE {mode!r}: choose from {FORECAST_MODES}")
-        if mode == "best":
-            return super()._ll_forecasts(idxs)                    # R53, unchanged
-        if mode == "off" or not self.LL_FORECAST:
+        if mode == "off" or not self.LL_FORECAST or getattr(self, "_ll_model", None) is None or not idxs:
             return {}
-        rows = self._fc_rows(idxs)
-        return {i: (0.0 if not np.isfinite(v[1]) else float(v[1])) for i, v in rows.items()}
+        rows = self._fc_rows(idxs)                                # ONE sweep per decision state, shared with the log
+        col = 0 if mode == "best" else 1                          # best = R53's value: masked max Q / PICK_REWARD
+        return {i: (0.0 if not np.isfinite(v[col]) else float(v[col])) for i, v in rows.items()}
 
     # ── the forecast log ──
     def step(self, action):
@@ -129,6 +132,9 @@ class ForecastModeMixin:
             row = rec["fruit"].get(str(rec["chosen"])) if rec["chosen"] != "leave" else None
             rec.update(outcome=info.get("outcome"), picked=int(info.get("outcome") == "picked"),
                        contact_cost=float(info.get("contact_cost", 0.0)), dt=float(info.get("dt", 0.0)),
+                       ll_dt=float(sum(float(p.get("ll_dt", 0.0)) for p in prims)),       # the attempt as the
+                       escape_dt=float(getattr(self, "_option_escape_dt", 0.0) or 0.0),  # selector saw it;
+                       end_stow_s=float(info.get("end_stow_s", 0.0)),                   # option-level extras
                        first_pose=first, rule_pose_match=(None if row is None or first is None else bool(row[4] == first)))
             pc.setdefault("forecast_log", []).append(rec)
             pc["forecast_log_version"] = FORECAST_LOG_VERSION
@@ -145,7 +151,9 @@ class DiscountedC1Mixin:
     def step(self, action):
         obs, reward, terminated, truncated, info = super().step(action)
         if not self._average_reward() and "contact_cost" in info:
-            disc = float(info.get("discount", 1.0))
+            # the pick was paid at gamma^(dt/T0) BEFORE the end stow; _stow_at_end later overwrites info["discount"]
+            # with the stow-inclusive value, so the cost is discounted with the pick's own factor
+            disc = self._transition_discount(float(info.get("dt", 0.0)) - float(info.get("end_stow_s", 0.0)))
             reward = float(reward) + float(self.PICK_REWARD) * float(info["contact_cost"]) * (1.0 - disc)
         return obs, reward, terminated, truncated, info
 

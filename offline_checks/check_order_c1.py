@@ -5,12 +5,14 @@ observations and the parent step are stubbed.
      except set_policy.py (count classes appended, check_set_count.py) and check_legacy.py (module count).
   2. THE CLASS: ForecastModeMixin, then the contact mixin, then the camera env; ENV_REVISION = the camera env's;
      OBJECTIVE_REVISION C1; FORECAST_MODE defaults to 'best'.
-  3. MODES: 'best' returns the parent's R53 forecast untouched; 'off' returns {}; 'rule' without an executing rule =
-     best; 'rule' with 'shortest' = Q at argmin(travel) over the legal poses (ties -> lowest index; no legal pose ->
+  3. MODES: 'best' = the parent's R53 value exactly, from ONE sweep shared with the log (counted); 'off' returns {};
+     'rule' without an executing rule = best; 'rule' with 'shortest' = Q at argmin(travel) over the legal poses (ties -> lowest index; no legal pose ->
      skip); an unsupported rule or travel inputs off -> refused.
   4. LOG: one entry per fruit decision with the chosen fruit's rows, the outcome, picked, contact cost, dt, the
      first executed pose and whether it equals the derived rule pose; LEAVE logged as "leave"; the step's return
      values are the parent's, unchanged.
+  6. γ: the cost is discounted with the pick's own factor, also with an end stow; 7. the wrappers (own processes),
+     incl. the γ demonstrations' rewards; 8. F-CF scoring.
   5. SCORER on synthetic logs with known answers: a perfectly ordered forecast -> 100% ranking, a reversed one -> 0%,
      a constant one -> 50%; pays accuracy, base rate and balanced accuracy as computed by hand; realized gain uses rho.
 Usage: python3 offline_checks/check_order_c1.py"""
@@ -81,6 +83,7 @@ def stub(mode, rule, masks, travel, qtab):
     e = object.__new__(C)
     e.FORECAST_MODE, e._pose_rule_name = mode, rule
     e.N_POSES, e.PICK_REWARD, e.LL_TRAVEL_INPUT, e.LL_FORECAST, e.LL_FREE_SKIP = 12, 10.0, True, True, True
+    e.LL_HIDDEN_INPUT = True
     e._ll_model = StubQ(qtab)
     e._scene_version, e._joint_positions = 0, np.zeros(6)
     e.oranges = [dict(pos=np.array([i, 0, 0.0])) for i in range(len(masks))]
@@ -115,13 +118,18 @@ def expect_rule(i):
     return qtab[i][a] / 10.0, a
 
 
-sentinel = {0: 0.123}
 e = stub('best', 'shortest', masks, travel, qtab)
-ClusterFullTreeHierEnv._ll_forecasts, _orig = (lambda self, ix: dict(sentinel)), ClusterFullTreeHierEnv._ll_forecasts
-try:
-    show("'best' returns the parent's R53 forecast untouched", e._ll_forecasts(idxs) == sentinel)
-finally:
-    ClusterFullTreeHierEnv._ll_forecasts = _orig
+parent = ClusterFullTreeHierEnv._ll_forecasts(e, idxs)                 # R53's own code on the same stub
+mine = e._ll_forecasts(idxs)
+show("'best' = the parent's R53 value exactly (masked max Q / PICK_REWARD, non-finite -> 0; 6 fruit)",
+     set(parent) == set(mine) and all(parent[i] == mine[i] for i in idxs))
+e2 = stub('best', 'shortest', masks, travel, qtab)
+calls = [0]
+_ofor = e2._ll_obs_for
+e2._ll_obs_for = lambda i, m: (calls.__setitem__(0, calls[0] + 1), _ofor(i, m))[1]
+e2._ll_forecasts(idxs); e2._ll_forecasts(idxs); e2._fc_rows(idxs)      # observation built twice + the log
+show(f"'best': ONE selector sweep per decision state shared by the observation and the log ({calls[0]} "
+     f"observations built for {len(idxs)} fruit)", calls[0] == len(idxs))
 show("'off' returns {}", stub('off', 'shortest', masks, travel, qtab)._ll_forecasts(idxs) == {})
 er = stub('rule', 'shortest', masks, travel, qtab)
 fr = er._ll_forecasts(idxs)
@@ -229,13 +237,20 @@ with tempfile.TemporaryDirectory() as td:
 
 # 6. the γ learner's cost discount (DiscountedC1Mixin) on a stubbed parent
 class P2:
-    avg = True
+    avg, stow, SMDP_GAMMA, SMDP_T0 = True, 0.0, 0.8, 10.0
 
     def _average_reward(self):
         return self.avg
 
-    def step(self, a):
-        return 'O', 7.0, False, False, dict(contact_cost=0.4, discount=0.8)
+    def _transition_discount(self, dt):
+        return 1.0 if self.avg else self.SMDP_GAMMA ** (dt / self.SMDP_T0)
+
+    def step(self, a):                    # the parent: pick paid at gamma^(dt/T0) BEFORE the stow; info after it
+        dt = 10.0
+        r = 10.0 * 1 * self._transition_discount(dt) - 10.0 * 0.4          # pick - the contact mixin's 10 * cost
+        info = dict(contact_cost=0.4, dt=dt + self.stow, end_stow_s=self.stow,
+                    discount=self._transition_discount(dt + self.stow))
+        return 'O', r, False, False, info
 
 
 class D(OC.DiscountedC1Mixin, P2):
@@ -246,8 +261,11 @@ d = D()
 r_avg = d.step(0)[1]
 d.avg = False
 r_disc = d.step(0)[1]
-show(f'6. DiscountedC1Mixin: average reward unchanged ({r_avg}); discounted: + 10 * cost * (1 - disc) = '
-     f'{r_disc:.2f} (7.0 + 0.8; the cost discounted with the pick)', r_avg == 7.0 and np.isclose(r_disc, 7.8))
+d.stow = 5.0
+r_stow = d.step(0)[1]
+show(f'6. DiscountedC1Mixin: average reward unchanged ({r_avg}); discounted = 10 * (1 - 0.4) * 0.8 = {r_disc:.2f}; '
+     f'with a 5 s end stow still {r_stow:.2f} (the cost discounted with the pick\'s own factor)',
+     r_avg == 10.0 - 4.0 and np.isclose(r_disc, 4.8) and np.isclose(r_stow, 4.8))
 
 # 7. the wrappers, in their own processes, results redirected to a temporary folder (ORANGE_RL_RESULTS)
 PROBE_TR = r"""
@@ -298,6 +316,20 @@ with tempfile.TemporaryDirectory() as td:
          tb.get('rho') == 124.8 and tb.get('cap') == 363 and tb.get('prefix', '').endswith('_cnt_fcbest_contact'))
     tg = probe(PROBE_TR, '--perception', '--direct', '--low-level', '/nonexistent/sel', '--forecast', 'rule',
                '--discounted', '--gamma', '0.8')
+    PROBE_G = PROBE_TR.split('m = json.load')[0] + r'''
+import numpy as np
+p = os.path.join(RH.OUT_DIR, 'g_demo_test.npz')
+np.savez(p, picked=np.array([0.7, -0.125]), dt=np.array([20.0, 10.0]), end_stow_s=np.array([5.0, 0.0]),
+         rew=np.zeros(2), disc=np.zeros(2))
+d = IM.load_demos(p)
+print(json.dumps(dict(rew=d['rew'].tolist(), disc=d['disc'].tolist())))
+'''
+    gd = probe(PROBE_G, '--perception', '--direct', '--low-level', '/nonexistent/sel', '--forecast', 'rule',
+               '--discounted', '--gamma', '0.8')
+    want_r = [10 * 0.7 * 0.8 ** 1.5, 10 * -0.125 * 0.8 ** 1.0]
+    show(f"7g. γ demonstrations: rew {np.round(gd.get('rew', []), 4).tolist()} (pick and cost to the option's end "
+         f"before the stow: {np.round(want_r, 4).tolist()}), disc {np.round(gd.get('disc', []), 4).tolist()} (whole dt)",
+         np.allclose(gd.get('rew', [0]), want_r, atol=1e-4) and np.allclose(gd.get('disc', [0]), [0.8 ** 2, 0.8], atol=1e-5))
     show(f"7d. trainer γ learner: prefix {tg.get('prefix')}, time limit {tg.get('budget')} s (= the cap), "
          f"fallback gamma {tg.get('fixed_gamma')}, meta gamma {tg.get('meta_gamma')}",
          tg.get('prefix', '').endswith('_cnt_fcrule_g0.8_contact') and tg.get('budget') == 218
