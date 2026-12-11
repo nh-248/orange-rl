@@ -235,9 +235,11 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
   - (3) Sequential seeds: a seed-0 WIN must replicate with seed 1 (same sign + pooled CI excluding 0); a tie / loss is reported with the MDE and "one training seed".
   - (4) Offline check of whether the trained learner USES the forecast (permute feature 13 across slots).
   - (5) F-CF also at decision 4, if the determinism smoke passes.
-- Open with the user:
-  - F-CF before training;
-  - Rule A's harvest criterion 3. agri-ws-54 suggests the headline without it, with harvest reported and an abandonment-cost sensitivity.
+- **DECIDED by the user in agri-ws-17's session, 2026-12-11:**
+  - fruit to fruit first / basket at the very end: CONFIRMED;
+  - fixes (1) consecutive-pair Q10, (2) Rule A on 120 trees and (3) sequential seeds: ADOPTED, re-frozen before any data;
+  - F-CF BEFORE training (decisions 1 and 4): YES.
+- Still open: Rule A's harvest criterion 3 (the user asked for advice). agri-ws-54 suggests the headline without it, with harvest reported and an abandonment-cost sensitivity.
 - Prior for a measurable Rule A win: low (judgement: < 20% fruit to fruit). The run's main value is a well-powered bound, "a learned order adds no more than ≈ X marketable fruit/h" (X ≈ 11–12 fruit to fruit on 120 trees).
 
 **POST-CHAIN QUEUE, GO GIVEN 2026-12-09 (user, agri-ws-17's session: "you have the permission for all this"):** after chain_c1_ll stops, in this order.
