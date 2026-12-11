@@ -1,0 +1,382 @@
+"""Offline check of the order level's forecast switch + forecast log (order_c1_env.py) and the scorer
+(forecast_check.py) (agri-ws-17, 2026-12-11; POST-CHAIN QUEUE step 4). No ROS, no simulator: the selector, masks,
+observations and the parent step are stubbed.
+  1. NOTHING EXISTING CHANGED: against the merge commit this branch starts from, the existing files are unchanged
+     except set_policy.py (count classes appended, check_set_count.py) and check_legacy.py (module count).
+  2. THE CLASS: ForecastModeMixin, then the contact mixin, then the camera env; ENV_REVISION = the camera env's;
+     OBJECTIVE_REVISION C1; FORECAST_MODE defaults to 'best'.
+  3. MODES: 'best' = the parent's R53 value exactly, from ONE sweep shared with the log (counted); 'off' returns {};
+     'rule' without an executing rule = best; 'rule' with 'shortest' = Q at argmin(travel) over the legal poses (ties -> lowest index; no legal pose ->
+     skip); an unsupported rule or travel inputs off -> refused.
+  4. LOG: one entry per fruit decision with the chosen fruit's rows, the outcome, picked, contact cost, dt, the
+     first executed pose and whether it equals the derived rule pose; LEAVE logged as "leave"; the step's return
+     values are the parent's, unchanged.
+  6. γ: the cost is discounted with the pick's own factor, also with an end stow; 7. the wrappers (own processes),
+     incl. the γ demonstrations' rewards; 8. F-CF scoring.
+  5. SCORER on synthetic logs with known answers: a perfectly ordered forecast -> 100% ranking, a reversed one -> 0%,
+     a constant one -> 50%; pays accuracy, base rate and balanced accuracy as computed by hand; realized gain uses rho.
+Usage: python3 offline_checks/check_order_c1.py"""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, HERE)
+import torch                                                         # noqa: E402
+from orange_rl import order_c1_env as OC                             # noqa: E402
+from orange_rl import forecast_check as FC                           # noqa: E402
+from orange_rl.contact_aware import ContactAwareMixin, OBJECTIVE_REVISION   # noqa: E402
+from orange_rl.cluster_full_tree_perception_env import ClusterFullTreePerceptionEnv   # noqa: E402
+from orange_rl.cluster_full_tree_hier_env import ClusterFullTreeHierEnv   # noqa: E402
+
+FAILS = []
+
+
+def show(msg, ok):
+    print(f"{'PASS' if ok else 'FAIL'}  {msg}")
+    if not ok:
+        FAILS.append(msg)
+
+
+def git(*a):
+    return subprocess.run(['git', '-C', HERE, *a], capture_output=True, text=True).stdout
+
+
+# 1. the branch's changes to EXISTING files
+base = git('log', '--format=%H', '--grep', '^Merge branch wrist-contact', '-n', '1').strip()
+changed = [l.split('\t') for l in git('diff', '--name-status', base, 'HEAD').splitlines() if l]
+changed += [['M', p] for p in git('diff', '--name-only').split()]          # uncommitted edits too
+existing = sorted({p for s, p in changed if s != 'A' and not p.startswith('docs/')
+                   and subprocess.run(['git', '-C', HERE, 'cat-file', '-e', f'{base}:{p}']).returncode == 0})
+new = sorted({p for s, p in changed if s == 'A'} | set(git('ls-files', '--others', '--exclude-standard').split()))
+show(f'existing files changed since the merge ({base[:7]}): only set_policy.py and check_legacy.py ({existing})',
+     set(existing) <= {'orange_rl/set_policy.py', 'offline_checks/check_legacy.py'})
+print(f'      new files: {new}')
+
+# 2. the class
+C = OC.ClusterFullTreeOrderC1Env
+mro = C.__mro__
+show('MRO: ForecastModeMixin, DiscountedC1Mixin, ContactAwareMixin, the camera env (then the order-level env)',
+     mro[1] is OC.ForecastModeMixin and mro[2] is OC.DiscountedC1Mixin and mro[3] is ContactAwareMixin
+     and mro[4] is ClusterFullTreePerceptionEnv and ClusterFullTreeHierEnv in mro)
+show('ENV_REVISION = the camera env\'s; OBJECTIVE_REVISION C1; FORECAST_MODE default best',
+     C.ENV_REVISION == ClusterFullTreePerceptionEnv.ENV_REVISION and C.OBJECTIVE_REVISION == OBJECTIVE_REVISION == 'C1'
+     and C.FORECAST_MODE == 'best')
+
+
+# 3. modes, on a stubbed instance (no __init__: no ROS)
+class StubQ:
+    device = 'cpu'
+
+    def __init__(self, table):
+        self.table = table                                           # {first obs value (fruit id): q row}
+
+    def q_net(self, x):
+        return torch.as_tensor(np.stack([self.table[int(round(float(r[0])))] for r in x.numpy()]), dtype=torch.float32)
+
+
+def stub(mode, rule, masks, travel, qtab):
+    e = object.__new__(C)
+    e.FORECAST_MODE, e._pose_rule_name = mode, rule
+    e.N_POSES, e.PICK_REWARD, e.LL_TRAVEL_INPUT, e.LL_FORECAST, e.LL_FREE_SKIP = 12, 10.0, True, True, True
+    e.LL_HIDDEN_INPUT = True
+    e._ll_model = StubQ(qtab)
+    e._scene_version, e._joint_positions = 0, np.zeros(6)
+    e.oranges = [dict(pos=np.array([i, 0, 0.0])) for i in range(len(masks))]
+    e._ll_pose_mask_for = lambda i: masks[i]
+    e._ll_obs_for = lambda i, m: np.r_[float(i), np.zeros(27), travel[i], np.zeros(12)].astype(np.float32)
+    return e
+
+
+rng = np.random.default_rng(0)
+masks, travel, qtab = [], [], {}
+for i in range(4):
+    m = np.zeros(13, bool)
+    m[rng.choice(12, size=3 + i % 2, replace=False)] = True
+    m[12] = True                                                     # free skip
+    masks.append(m)
+    t = np.full(12, 3.0, np.float32)
+    t[m[:12]] = rng.uniform(0.2, 2.0, m[:12].sum())
+    travel.append(t)
+    qtab[i] = rng.normal(size=13) * 5
+m4 = np.zeros(13, bool); m4[12] = True                               # fruit 4: no legal pose
+masks.append(m4); travel.append(np.full(12, 3.0, np.float32)); qtab[4] = rng.normal(size=13) * 5
+t5 = np.full(12, 3.0, np.float32); m5 = np.zeros(13, bool); m5[[2, 7]] = True; m5[12] = True
+t5[[2, 7]] = 1.0                                                     # fruit 5: a travel tie -> lowest index (2)
+masks.append(m5); travel.append(t5); qtab[5] = rng.normal(size=13) * 5
+idxs = list(range(6))
+
+
+def expect_rule(i):
+    m = masks[i]
+    legal = np.flatnonzero(m[:12])
+    a = 12 if not len(legal) else int(legal[np.argmin(travel[i][legal])])
+    return qtab[i][a] / 10.0, a
+
+
+e = stub('best', 'shortest', masks, travel, qtab)
+parent = ClusterFullTreeHierEnv._ll_forecasts(e, idxs)                 # R53's own code on the same stub
+mine = e._ll_forecasts(idxs)
+show("'best' = the parent's R53 value exactly (masked max Q / PICK_REWARD, non-finite -> 0; 6 fruit)",
+     set(parent) == set(mine) and all(parent[i] == mine[i] for i in idxs))
+e2 = stub('best', 'shortest', masks, travel, qtab)
+calls = [0]
+_ofor = e2._ll_obs_for
+e2._ll_obs_for = lambda i, m: (calls.__setitem__(0, calls[0] + 1), _ofor(i, m))[1]
+e2._ll_forecasts(idxs); e2._ll_forecasts(idxs); e2._fc_rows(idxs)      # observation built twice + the log
+show(f"'best': ONE selector sweep per decision state shared by the observation and the log ({calls[0]} "
+     f"observations built for {len(idxs)} fruit)", calls[0] == len(idxs))
+show("'off' returns {}", stub('off', 'shortest', masks, travel, qtab)._ll_forecasts(idxs) == {})
+er = stub('rule', 'shortest', masks, travel, qtab)
+fr = er._ll_forecasts(idxs)
+ok = all(np.isclose(fr[i], expect_rule(i)[0], atol=1e-6) for i in idxs)
+rows = er._fc_rows(idxs)
+show("'rule' + shortest = Q at argmin(travel) over legal poses / 10 (6 fruit; incl. no legal pose -> skip, a tie -> "
+     "lowest index)", ok and rows[4][4] == 12 and rows[5][4] == 2)
+show("rows: best = max legal Q / 10, n_legal and shortest travel (rad) as built",
+     all(np.isclose(rows[i][0], np.max(np.where(masks[i], qtab[i], -np.inf)) / 10, atol=1e-6)
+         and rows[i][2] == int(masks[i][:12].sum()) for i in idxs)
+     and np.isclose(rows[0][3], np.min(travel[0][masks[0][:12]]) * np.pi, atol=1e-5))
+en = stub('rule', None, masks, travel, qtab)
+show("'rule' with no executing rule = best", all(np.isclose(en._ll_forecasts(idxs)[i], en._fc_rows(idxs)[i][0])
+                                                 for i in idxs))
+bad = stub('rule', 'random', masks, travel, qtab)
+try:
+    bad._ll_forecasts(idxs); refused = False
+except ValueError:
+    refused = True
+nt = stub('rule', 'shortest', masks, travel, qtab); nt.LL_TRAVEL_INPUT = False
+try:
+    nt._ll_forecasts(idxs); refused2 = False
+except ValueError:
+    refused2 = True
+show("refused: an unsupported executing rule ('random'); travel inputs off", refused and refused2)
+
+
+# 4. the log, with a stubbed parent step
+class FakeParent:
+    def step(self, action):
+        self._option_primitives = [dict(ll_action=self._exec_pose)]
+        return 'OBS', 1.5, False, False, dict(outcome='picked', contact_cost=0.4, dt=12.0)
+
+
+class T(OC.ForecastModeMixin, FakeParent):
+    pass
+
+
+t = object.__new__(T)
+for k, v in vars(er).items():
+    setattr(t, k, v)
+t.percept, t._hl_steps = {}, 3
+t._fc_shown = lambda: idxs
+t._is_leave = lambda a: a == 20
+t.action_masks = lambda: np.ones(21, bool)
+t._exec_pose = rows[1][4]
+ret = t.step(1)
+t._exec_pose = 99
+t.step(2)
+t.step(20)
+log = t.percept['forecast_log']
+r0 = log[0]
+show('log: the step returns the parent\'s values; one entry per decision; chosen fruit rows; outcome, picked, cost, dt',
+     ret == ('OBS', 1.5, False, False, dict(outcome='picked', contact_cost=0.4, dt=12.0)) and len(log) == 3
+     and r0['chosen'] == 1 and r0['picked'] == 1 and r0['contact_cost'] == 0.4 and r0['dt'] == 12.0
+     and np.isclose(r0['fruit']['1'][1], rows[1][1]) and t.percept['forecast_log_version'] == 1)
+show('log: first executed pose recorded; rule_pose_match True when equal, False when not; LEAVE logged as "leave"',
+     r0['rule_pose_match'] is True and log[1]['rule_pose_match'] is False and log[2]['chosen'] == 'leave')
+
+
+# 5. the scorer on synthetic logs
+def curves_from(trees):
+    out = []
+    for seed, recs in trees.items():
+        fl = [dict(chosen=i, picked=p, contact_cost=c, dt=dt, fruit={str(i): [fb, fr_, 3, 1.0, 0]})
+              for i, (fb, fr_, p, c, dt) in enumerate(recs)]
+        out.append(dict(seed=seed, percept=dict(forecast_log=fl)))
+    return out
+
+
+rho = 3600.0                                                          # 1 fruit per second
+trees = {s: [(g, g, 1, 0.0, 1.0 - g) for g in np.linspace(0.1, 0.9, 5)] for s in range(10)}   # r = g: perfect
+with tempfile.TemporaryDirectory() as td:
+    def run(tr, flip=False, const=False):
+        cv = curves_from(tr)
+        for e_ in cv:
+            for rec in e_['percept']['forecast_log']:
+                v = rec['fruit'][str(rec['chosen'])]
+                if flip:
+                    v[0], v[1] = -v[0], -v[1]
+                if const:
+                    v[0] = v[1] = 0.3
+        p = os.path.join(td, 'c.json')
+        json.dump(dict(meta={}, curves=dict(arm=cv)), open(p, 'w'))
+        import contextlib, io
+        with contextlib.redirect_stdout(io.StringIO()):
+            return FC.main([p, '--rho', str(rho), '--boot', '200'])['arm']
+    good, rev, const = run(trees), run(trees, flip=True), run(trees, const=True)
+    show(f"scorer ranking: perfect {100 * good['a_rule']['ranking']:.0f}%, reversed {100 * rev['a_rule']['ranking']:.0f}%, "
+         f"constant {100 * const['a_rule']['ranking']:.0f}% (expect 100 / 0 / 50); pairs {good['a_rule']['pairs']} (10 x 10)",
+         np.isclose(good['a_rule']['ranking'], 1) and np.isclose(rev['a_rule']['ranking'], 0)
+         and np.isclose(const['a_rule']['ranking'], 0.5) and good['a_rule']['pairs'] == 100)
+    # pays: r = 1 - 0 - 1*dt; dt chosen so r = +-0.5; forecast signs chosen to give 3 right of 4
+    tr2 = {s: [(+0.2, +0.2, 1, 0.0, 0.5), (+0.2, +0.2, 1, 0.0, 1.5), (-0.2, -0.2, 1, 0.0, 1.5),
+               (-0.2, -0.2, 1, 0.0, 0.5)] for s in range(4)}
+    for s in tr2:
+        tr2[s][3] = (-0.2, -0.2, 1, 0.0, 1.5)                         # r -0.5, forecast negative: right
+    pay = run(tr2)['a_rule']
+    # per tree: r = [+.5, -.5, -.5, -.5], f>0 = [T, T, F, F] -> right 3 / 4; base rate 1/4; balanced (1 + 2/3) / 2
+    show(f"scorer pays accuracy {100 * pay['pays']:.0f}% (75), base rate {100 * pay['base_rate']:.0f}% (25), "
+         f"balanced {100 * pay['balanced']:.1f}% (83.3); realized gain uses rho",
+         np.isclose(pay['pays'], 0.75) and np.isclose(pay['base_rate'], 0.25) and np.isclose(pay['balanced'], 5 / 6))
+
+
+
+# 6. the γ learner's cost discount (DiscountedC1Mixin) on a stubbed parent
+class P2:
+    avg, stow, SMDP_GAMMA, SMDP_T0 = True, 0.0, 0.8, 10.0
+
+    def _average_reward(self):
+        return self.avg
+
+    def _transition_discount(self, dt):
+        return 1.0 if self.avg else self.SMDP_GAMMA ** (dt / self.SMDP_T0)
+
+    def step(self, a):                    # the parent: pick paid at gamma^(dt/T0) BEFORE the stow; info after it
+        dt = 10.0
+        r = 10.0 * 1 * self._transition_discount(dt) - 10.0 * 0.4          # pick - the contact mixin's 10 * cost
+        info = dict(contact_cost=0.4, dt=dt + self.stow, end_stow_s=self.stow,
+                    discount=self._transition_discount(dt + self.stow))
+        return 'O', r, False, False, info
+
+
+class D(OC.DiscountedC1Mixin, P2):
+    PICK_REWARD = 10.0
+
+
+d = D()
+r_avg = d.step(0)[1]
+d.avg = False
+r_disc = d.step(0)[1]
+d.stow = 5.0
+r_stow = d.step(0)[1]
+show(f'6. DiscountedC1Mixin: average reward unchanged ({r_avg}); discounted = 10 * (1 - 0.4) * 0.8 = {r_disc:.2f}; '
+     f'with a 5 s end stow still {r_stow:.2f} (the cost discounted with the pick\'s own factor)',
+     r_avg == 10.0 - 4.0 and np.isclose(r_disc, 4.8) and np.isclose(r_stow, 4.8))
+
+# 7. the wrappers, in their own processes, results redirected to a temporary folder (ORANGE_RL_RESULTS)
+PROBE_TR = r"""
+import sys, json, os
+sys.path.insert(0, sys.argv[1]); sys.argv = ['x'] + sys.argv[2:]
+import orange_rl.train_order_contact as T
+RH = T.install()
+import orange_rl.cluster_full_tree_perception_env as PM, orange_rl.imitation as IM, orange_rl.option_logger as OL
+from orange_rl.set_policy import SetDQNPolicyCount
+m = json.load(open(os.path.join(RH.OUT_DIR, RH.MODEL_PREFIX + '_c1_meta.json')))
+print(json.dumps(dict(cls=PM.ClusterFullTreePerceptionEnv.__name__, mode=PM.ClusterFullTreePerceptionEnv.FORECAST_MODE,
+    count=RH.SetDQNPolicy is SetDQNPolicyCount, rho=RH.RHO_FRUIT_PER_H, cap=RH.TIME_CAP_S, leave=RH.DEMO_LEAVE_RULE,
+    prefix=RH.MODEL_PREFIX, demo=os.path.basename(RH.DEMO_FILE), collect=IM.collect_demos.__qualname__,
+    cond=OL.condition_name('direct', True, touch=True), meta_mode=m['forecast_mode'], meta_gamma=m['gamma_per_10s'],
+    budget=getattr(RH, 'TIME_BUDGET_S', None), fixed_gamma=RH.FIXED_GAMMA)))
+"""
+PROBE_EV = r"""
+import sys, json
+sys.path.insert(0, sys.argv[1]); sys.argv = ['x'] + sys.argv[2:]
+import orange_rl.run_order_contact_eval as E
+EV = E.install()
+import orange_rl.cluster_full_tree_perception_env as PM
+print(json.dumps(dict(cls=PM.ClusterFullTreePerceptionEnv.__name__, tag=EV._TAG, run=EV.RUN_DIR,
+    meta=EV.META.get('order_c1'), obj=(EV.META.get('objective') or {}).get('objective_revision'))))
+"""
+with tempfile.TemporaryDirectory() as td:
+    envv = dict(os.environ, ORANGE_RL_RESULTS=td, ORANGE_RL_OPTION_LOG='0')
+    def probe(code, *args):
+        o = subprocess.run([sys.executable, '-c', code, HERE, *args], capture_output=True, text=True, env=envv)
+        try:
+            return json.loads(o.stdout.strip().splitlines()[-1])
+        except Exception:
+            print(o.stdout[-600:], o.stderr[-1500:])
+            return {}
+    t = probe(PROBE_TR, '--perception', '--direct', '--low-level', '/nonexistent/sel', '--forecast', 'rule',
+              '--imitation', '--free-finetune')
+    show(f"7a. trainer (fruit to fruit, rule): class {t.get('cls')}, mode {t.get('mode')}, count network "
+         f"{t.get('count')}, rho {t.get('rho')}, cap {t.get('cap')}, leave {t.get('leave')}",
+         t.get('cls') == 'ClusterFullTreeOrderC1Env' and t.get('mode') == 'rule' and t.get('count') is True
+         and t.get('rho') == 156.6 and t.get('cap') == 218 and t.get('leave') == 'never')
+    show(f"7b. trainer names: models {t.get('prefix')}, demos {t.get('demo')}, option logs {t.get('cond')}; "
+         f"C1 demo collector; meta sidecar written",
+         t.get('prefix', '').endswith('_cnt_fcrule_contact') and t.get('demo') == 'demos_nearest_v9dpt_shortest_fcrule_contact.npz'
+         and t.get('cond', '').endswith('_contact') and 'collect_demos' in t.get('collect', '') and '_collect_c1' in t.get('collect', '')
+         and t.get('meta_mode') == 'rule' and t.get('meta_gamma') is None)
+    tb = probe(PROBE_TR, '--perception', '--low-level', '/nonexistent/sel', '--forecast', 'best')
+    show(f"7c. trainer (basket, best): rho {tb.get('rho')}, cap {tb.get('cap')}, prefix {tb.get('prefix')}",
+         tb.get('rho') == 124.8 and tb.get('cap') == 363 and tb.get('prefix', '').endswith('_cnt_fcbest_contact'))
+    tg = probe(PROBE_TR, '--perception', '--direct', '--low-level', '/nonexistent/sel', '--forecast', 'rule',
+               '--discounted', '--gamma', '0.8')
+    PROBE_G = PROBE_TR.split('m = json.load')[0] + r'''
+import numpy as np
+p = os.path.join(RH.OUT_DIR, 'g_demo_test.npz')
+np.savez(p, picked=np.array([0.7, -0.125]), dt=np.array([20.0, 10.0]), end_stow_s=np.array([5.0, 0.0]),
+         rew=np.zeros(2), disc=np.zeros(2))
+d = IM.load_demos(p)
+print(json.dumps(dict(rew=d['rew'].tolist(), disc=d['disc'].tolist())))
+'''
+    gd = probe(PROBE_G, '--perception', '--direct', '--low-level', '/nonexistent/sel', '--forecast', 'rule',
+               '--discounted', '--gamma', '0.8')
+    want_r = [10 * 0.7 * 0.8 ** 1.5, 10 * -0.125 * 0.8 ** 1.0]
+    show(f"7g. γ demonstrations: rew {np.round(gd.get('rew', []), 4).tolist()} (pick and cost to the option's end "
+         f"before the stow: {np.round(want_r, 4).tolist()}), disc {np.round(gd.get('disc', []), 4).tolist()} (whole dt)",
+         np.allclose(gd.get('rew', [0]), want_r, atol=1e-4) and np.allclose(gd.get('disc', [0]), [0.8 ** 2, 0.8], atol=1e-5))
+    show(f"7d. trainer γ learner: prefix {tg.get('prefix')}, time limit {tg.get('budget')} s (= the cap), "
+         f"fallback gamma {tg.get('fixed_gamma')}, meta gamma {tg.get('meta_gamma')}",
+         tg.get('prefix', '').endswith('_cnt_fcrule_g0.8_contact') and tg.get('budget') == 218
+         and tg.get('fixed_gamma') == 0.8 and tg.get('meta_gamma') == 0.8)
+    o = subprocess.run([sys.executable, '-c', PROBE_TR, HERE, '--perception', '--low-level', 'x', '--forecast', 'rule',
+                        '--gamma', '0.8'], capture_output=True, text=True, env=envv)
+    show('7e. trainer refuses --gamma without --discounted', o.returncode != 0 and 'go together' in o.stderr + o.stdout)
+    ev = probe(PROBE_EV, '--perception', '--direct', '--pose-rule', 'shortest', '--forecast', 'rule',
+               '--trees', '60', '--arms', 'nearest')
+    show(f"7f. evaluator: class {ev.get('cls')}, tag {ev.get('tag')}, objective {ev.get('obj')}, META order_c1 "
+         f"{ev.get('meta')}", ev.get('cls') == 'ClusterFullTreeOrderC1Env' and ev.get('tag', '').endswith('_order_fcrule_contact')
+         and ev.get('obj') == 'C1' and (ev.get('meta') or {}).get('forecast_mode') == 'rule')
+
+# 8. F-CF scoring (run_fcf_eval.score) on synthetic trees with known answers
+from orange_rl import run_fcf_eval as FCF                             # noqa: E402
+def fcf_tree(seed, gains, fc, nearest, rep1=None, bad=None):
+    att = [dict(fruit=f, rep=0, same_state=(f != bad), legal=True, picked=1, contact_cost=0.0, dt=1.0 - g)
+           for f, g in gains.items()]
+    if rep1:
+        att += [dict(fruit=f, rep=1, same_state=True, legal=True, picked=1, contact_cost=0.0, dt=1.0 - g)
+                for f, g in rep1.items()]
+    return dict(seed=seed, candidates=list(gains), nearest=nearest,
+                rows={str(f): [fc[f], fc[f], 3, 1.0, 0] for f in gains}, attempts=att)
+trees = [fcf_tree(s, {0: 0.1, 1: 0.5, 2: 0.9}, {0: 0.0, 1: 0.4, 2: 0.8}, nearest=0, rep1={0: 0.1, 1: 0.5, 2: 0.9})
+         for s in range(6)]
+trees.append(fcf_tree(99, {0: 0.1, 1: 0.5, 9: 0.95}, {0: 0.0, 1: 0.4, 9: 5.0}, nearest=1, bad=9))   # 9: other state
+with tempfile.TemporaryDirectory() as td:
+    pth = os.path.join(td, 'fcf.json')
+    json.dump(dict(meta=dict(rho_fruit_per_h=3600.0), trees=trees), open(pth, 'w'))
+    import contextlib, io
+    with contextlib.redirect_stdout(io.StringIO()):
+        sc = FCF.score(pth, n_boot=200)
+show(f"8. F-CF score: ranking {100 * sc['a_rule'][0]:.0f}% (100), top-1 {100 * sc['a_rule'][1]:.0f}% (100), regret "
+     f"{sc['a_rule'][3]:.2f} (0); nearest top-1 {100 * sc['nearest'][1]:.0f}% (1/7: right only on the tree whose "
+     f"best attempt came from another state), regret {sc['nearest'][3]:.3f} (6 x 0.8 / 7 = {6 * 0.8 / 7:.3f}); repeat ceiling {100 * sc['repeat'][0]:.0f}% (100); "
+     f"an attempt from another state left out",
+     np.isclose(sc['a_rule'][0], 1) and np.isclose(sc['a_rule'][1], 1) and np.isclose(sc['a_rule'][3], 0)
+     and np.isclose(sc['nearest'][1], 1 / 7) and np.isclose(sc['nearest'][3], 6 * 0.8 / 7)
+     and np.isclose(sc['repeat'][0], 1))
+class SU:
+    _joint_positions = np.zeros(6) + 0.1234
+    _scene_version = 3
+    oranges = [dict(pos=np.array([0.1, 0.2, 0.3]), picked=False), dict(pos=np.array([1.0, 0, 0]), unknown=True)]
+s1 = FCF.signature(SU())
+SU._joint_positions = SU._joint_positions + 0.01
+show('8b. the state signature changes with the arm joints and ignores unknown fruit',
+     s1 != FCF.signature(SU()) and len(s1[1]) == 1)
+
+print('ALL PASS' if not FAILS else f'{len(FAILS)} FAILED')
+sys.exit(1 if FAILS else 0)

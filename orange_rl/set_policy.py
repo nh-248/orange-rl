@@ -136,3 +136,54 @@ class SetDQNPolicy(DQNPolicy):
         data = super()._get_constructor_parameters()
         data.update(self.set_kwargs)
         return data
+
+
+# ── COUNT FIX (decided 2026-12-07, ROBUSTNESS_PLAN "SEQUENCER NETWORK"; NEW classes, the ones above unchanged) ──
+# Mean + max pooling cannot tell 2 similar fruit from 10: the context is the same. The count variant appends
+# n_alive / n_slots (the number of ALIVE slots: under the camera the seen, workable fruit only) to the context, so the
+# per-fruit head and the LEAVE head can see how much is left. Computed inside the network from the alive flags: the
+# observation and the env are unchanged. Still permutation-equivariant (a count is invariant to the slot order).
+class SetQNetworkCount(SetQNetwork):
+    """SetQNetwork with context = [masked mean, masked max, n_alive / n_slots, global]."""
+
+    def __init__(self, observation_space, action_space, features_extractor, features_dim, net_arch=None,
+                 activation_fn=nn.ReLU, normalize_images=True, **set_kwargs):
+        super().__init__(observation_space, action_space, features_extractor, features_dim, net_arch=net_arch,
+                         activation_fn=activation_fn, normalize_images=normalize_images, **set_kwargs)
+        h = int(self.net_arch[0])
+        c = 2 * h + 1 + self.global_dim                                  # context width with the count
+        self.head = nn.Sequential(nn.Linear(h + c, h), activation_fn(), nn.Linear(h, 1))
+        if self.has_leave:
+            self.leave_head = nn.Sequential(nn.Linear(c, h), activation_fn(), nn.Linear(h, 1))
+
+    def forward(self, obs):
+        x = self.extract_features(obs, self.features_extractor)          # (B, D)
+        b = x.shape[0]
+        n, f = self.n_slots, self.slot_features
+        slots = x[:, :n * f].reshape(b, n, f)                            # (B, N, F)
+        glob = x[:, n * f:]                                              # (B, G)
+        alive = (slots[:, :, self.alive_index] > 0.5).unsqueeze(-1)      # (B, N, 1)
+        any_alive = alive.any(dim=1)                                     # (B, 1)
+
+        e = self.phi(slots)                                              # (B, N, h)
+        n_alive = alive.sum(dim=1).to(e.dtype)                           # (B, 1)
+        mean = (e * alive).sum(dim=1) / n_alive.clamp(min=1)             # (B, h)
+        mx = e.masked_fill(~alive, -1e9).max(dim=1).values               # (B, h)
+        mx = th.where(any_alive, mx, th.zeros_like(mx))                  # no fruit -> 0
+        ctx = th.cat([mean, mx, n_alive / float(n), glob], dim=1)        # (B, 2h+1+G)
+
+        ctx_rep = ctx.unsqueeze(1).expand(b, n, ctx.shape[1])            # (B, N, 2h+1+G)
+        q = self.head(th.cat([e, ctx_rep], dim=2)).squeeze(-1)           # (B, N)
+        if self.prior_weight:                                            # fixed residual prior
+            q = q - self.prior_weight * slots[:, :, self.prior_index]
+        if self.has_leave:
+            q = th.cat([q, self.leave_head(ctx)], dim=1)                 # (B, N+1)
+        return q
+
+
+class SetDQNPolicyCount(SetDQNPolicy):
+    """SetDQNPolicy whose online and target Q-networks are SetQNetworkCount (the count fix)."""
+
+    def make_q_net(self) -> SetQNetworkCount:
+        net_args = self._update_features_extractor(self.net_args, features_extractor=None)
+        return SetQNetworkCount(**net_args, **self.set_kwargs).to(self.device)
