@@ -244,6 +244,19 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
 - an ambiguous determinism smoke;
 - any choice not fixed by a pre-set rule.
 
+**PROGRESS (agri-ws-17, 2026-12-11):**
+- Step 1 DONE: R149 (21273b3). The C1 selector does not win in either cycle, so the pose level is SHORTEST in both.
+- Step 2 DONE: merge 10b211d (wrist + C1 + W2 + maintainer → nh-248; check_legacy 42 → 45). Full suite PASS 14:16. Smokes smoke_wc2_b / _d PASS: META 6-R137, W2, C1, motion log v2; 118 / 92 approach looks (`env6-R137/supervise/merge_wrist_w2.log`).
+- Steps 3–6: branch order-c1, reviewed by agri-ws-54. The review fixes were applied in e390a37, including one selector sweep per decision, the end-stow γ discount, and the model prefix in the eval META and folder. Merging as e8316a6 (merge_order_c1.sh: suite + smokes incl. the F-CF determinism smoke).
+- Step 7, reading scripts FROZEN 2026-12-11 after agri-ws-54's review, before any of their data exists (`env6-R137/analysis/`):
+  - `c1_q10_gate.py` sha256 **18563ae5589b0b9e**…
+  - `c1_order_rule_a.py` **5bc040dd70cc563e**…
+  - `c1_order_rule_bc.py` **983509c70c0735e2**…
+  - Run names: o1_cal_<c> (nearest, lam1.0; forecast rule) → Q10 gate → demos / train → o1_sel_<c> → `select` → o1_val_<c> → Rule A. For Rules B / C later: o1_main_<c>_x, o1_<tag>_<c>[_x], o1_sel_<tag>_<c>.
+  - Q10 gates on within-tree pairs across decision states; F-CF (same state) is the within-decision check, descriptive.
+  - The Q10 gate STOPs if the rule-pose match is < 95%, or if (a′) and (a) both fail, because (b) has no agreed definition yet.
+  - The evaluator needs a tree-set flag for 9400–9459 before the Rules B / C runs.
+
 **Not covered by this go:** the γ sweep / V8 arms, E11, the weak baseline and the test-tree runs (asked when due). Pushes to GitHub still need a preview and the user's OK each time. The log-before-next-item rule applies: each result is logged before the next run.
 
 **READING RULES, DRAFT 2026-12-09 (agri-ws-17; user: "go ahead on the draft"; NOT frozen):** `docs/READING_RULES_DRAFT.md`.
