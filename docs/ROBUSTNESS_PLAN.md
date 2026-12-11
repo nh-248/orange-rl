@@ -265,6 +265,16 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
   - Why the session check stopped for 44 h (2026-12-09 19:40 → 12-11 13:58): session-only cron fires only while this session is open and idle.
 - **`--extra-trees` (user 2026-12-11: "lets fix this"):** branch extra-trees 167d2ba. run_order_contact_eval.py moves the reset seeds to 9400–9459 after the shared evaluator's guard, with its own folder `_x` and META trees; check_order_c1 ALL PASS (24). Merged in the hand-off window after the calibration runs (no simulator running), before the training.
 
+- **RIG: LEARNED POSE SELECTOR vs SHORTEST, sim-to-real (AGREED TRIAL 2026-12-11).** User: "keep record of the lower level learned network as well such that i can test this on the real rig, i need to see how well simulation translates to real physical testing".
+  - Record: `experiment_results/RIG_CANDIDATES.md`, with the six learned pose selectors, their sha256, inputs, ρ and simulation results. All of them are already in the results backup.
+  - Rig candidate 1 = the contact-aware camera selectors (R149: basket 596847fa…, fruit to fruit 718dcd28…).
+  - Paired on the same layouts against shortest. The reading:
+    - (1) the selector − shortest difference vs simulation's (≈ 0);
+    - (2) Q / 10 ranking accuracy on real outcomes (forecast_check.py);
+    - (3) contact rates per 100 picks vs simulation.
+  - The main gap to close first: the hidden-corridor input needs the real camera's visibility map.
+  - The protocol is written with the rig-timing protocol; the run needs the user's go.
+
 **Not covered by this go:** the γ sweep / V8 arms, E11, the weak baseline and the test-tree runs (asked when due). Pushes to GitHub still need a preview and the user's OK each time. The log-before-next-item rule applies: each result is logged before the next run.
 
 **READING RULES, DRAFT 2026-12-09 (agri-ws-17; user: "go ahead on the draft"; NOT frozen):** `docs/READING_RULES_DRAFT.md`.
