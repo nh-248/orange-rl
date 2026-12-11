@@ -257,6 +257,14 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
   - The Q10 gate STOPs if the rule-pose match is < 95%, or if (a′) and (a) both fail, because (b) has no agreed definition yet.
   - The evaluator needs a tree-set flag for 9400–9459 before the Rules B / C runs.
 
+- **WATCHDOG (user 2026-12-11: "lets make it that you can conduct the hourly checks without me"):** `env6-R137/supervise/watchdog.sh` in the user's crontab (hourly at :17 and at boot +4 min), independent of any Claude session.
+  - It watches the chain named in `watch.conf` (now chain_o1.sh) with the same guard as the session check.
+  - A chain that died without a HOLD/STOP/done line is relaunched, at most 3 times per 24 h, only if no copy runs, install = source and git is clean.
+  - A normal end, a stale job.log (> 60 min) or disk < 5 GB is noted in OVERNIGHT_NOTES.md.
+  - Judgment steps (ledger entries, hand-offs, reading rules) still need a Claude session.
+  - Why the session check stopped for 44 h (2026-12-09 19:40 → 12-11 13:58): session-only cron fires only while this session is open and idle.
+- **`--extra-trees` (user 2026-12-11: "lets fix this"):** branch extra-trees 167d2ba. run_order_contact_eval.py moves the reset seeds to 9400–9459 after the shared evaluator's guard, with its own folder `_x` and META trees; check_order_c1 ALL PASS (24). Merged in the hand-off window after the calibration runs (no simulator running), before the training.
+
 **Not covered by this go:** the γ sweep / V8 arms, E11, the weak baseline and the test-tree runs (asked when due). Pushes to GitHub still need a preview and the user's OK each time. The log-before-next-item rule applies: each result is logged before the next run.
 
 **READING RULES, DRAFT 2026-12-09 (agri-ws-17; user: "go ahead on the draft"; NOT frozen):** `docs/READING_RULES_DRAFT.md`.
