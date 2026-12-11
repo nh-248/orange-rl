@@ -595,6 +595,63 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 **Every entry here is measured in 6-R137** = 6-R124 + the step away from a mapped fruit, camera environment only (R137). Folder `~/agri_ws/experiment_results/env6-R137/`. The full-knowledge definition is identical to 6-R124 (`FULL_KNOWLEDGE_SAME_AS = ("6-R124",)`, proved by check_step_away_bump), so full-knowledge results are quoted as 6-R124. **6-R137 camera rows are never pooled with 6-R124 camera rows.** Newest first.
 
+## R149. [basket] [direct] [camera] [C1] The contact-aware pose selector does NOT win in either cycle (frozen win rule fc73335f); the pose level stays SHORTEST in both. In fruit to fruit it closes the learned selector's gap to shortest (+0.2) and beats random and the full-knowledge-trained selector by ≈ 12 marketable fruit/h (2026-12-11)
+
+**Setting.**
+- **Training:** `train_pose_selector_contact.py` [--direct] --seeds 0 (5,000 primitives, return per attempt, ρ = its own marketable rate), runs `train_c1_ll_b` / `train_c1_ll_d` of `env6-R137/supervise/chain_c1_ll.sh` (user go 2026-12-07, "Go ahead").
+  - **Two resumes from checkpoints, both infrastructure (see `env6-R137/supervise/OVERNIGHT_NOTES.md`):**
+    - train_c1_ll_b resumed at **4003/5000** after the machine crash of 2026-12-08 ~16:25 (no shutdown record; agri-ws-54 relaunched the chain at 16:33, user's go);
+    - train_c1_ll_d resumed at **1003/5000** after a GazeboLinkLost at 2026-12-09 02:01 (step 1437; supervise.sh restarted the simulator, attempt 1 of 6).
+  - Each resume reloads the checkpoint zip and the replay buffer, so the steps after the checkpoint were re-run (≈ 250 and ≈ 430).
+  - Learned ρ: basket 120.1, fruit to fruit 155.4 marketable fruit/h.
+  - Meta gate PASS: hidden + travel inputs, 6-R137, C1, ρ = marketable.
+  - Best vs final on 30 in-training validation trees: basket 122.6 / 123.4, fruit to fruit 152.7 / 152.4 marketable (descriptive; the pre-named model read below is the END model).
+- **Evaluation:** `c1_ll_b` (2026-12-09 17:02 → 18:23) and `c1_ll_d` (18:25 → 19:40): `run_contact_eval.py --perception [--direct] --trees 60 --arms nearest --low-level <END model>`. END models `lowlevel_v4pt_contact_lambda0.0_seed0_final` / `lowlevel_v4dpt_contact_lambda0.0_seed0_final`. **Health limits PASS** on both (0 onsets, 0 settle failures, 0 fallbacks, every contact stop reversed ok, zero-pick trees 3 each).
+- **Revision 6-R137**, **objective C1** (weights firm 0.30 / wood 0.125 / brush 0.025, frozen; motion log v2). Folders:
+  - `env6-R137/eval_v6_perception_touch_llv4pt_contact_final_armsnearest_contact/`;
+  - `env6-R137/eval_v6_perception_touch_direct_llv4dpt_contact_final_armsnearest_contact/`.
+- **[camera]**, both cycles; **order nearest-first**; trees 9000–9059. Comparators: the R148 arms (shortest = c1_rules nearest, random, the full-knowledge-trained selector, [oracle]).
+- **Reading:** the FROZEN `env6-R137/analysis/c1_win_rule.py` (sha256 fc73335f122d1f11, verified before the run) → `c1_win_rule_reading.txt`. All gates passed (6-R137, C1 frozen weights, motion log v2, seeds 9000–9059, per-tree reach counts identical across arms, percept contact cost = recomputed cost).
+- The reading ran on 2026-12-11 13:58, not on 2026-12-09 ~19:45: the session's hourly check did not fire in between. Nothing else ran in that gap.
+
+**Status: VALID** (validation; thresholds and wood weight PROVISIONAL). One training seed per cycle.
+
+| cycle | arm | fruit/h | marketable | harvest | guard G /100 picks | F / W / B per 100 picks | tool m per pick |
+|---|---|---|---|---|---|---|---|
+| [basket] | **C1 selector** | 143.0 | 122.8 | 65.3% | 41.5 | 36.6 / 12.9 / 61.6 | 2.06 |
+| [basket] | shortest | 142.7 | 118.9 | 69.4% | 47.1 | 40.8 / 20.6 / 74.4 | 2.27 |
+| [basket] | random | 137.6 | 119.2 | 67.9% | 38.6 | 30.9 / 20.2 / 63.1 | 2.40 |
+| [basket] | FK-trained selector | 140.3 | 121.4 | 66.5% | 39.0 | 32.5 / 18.0 / 61.0 | 2.23 |
+| [basket] | [oracle] | 147.2 | 127.6 | 67.6% | 36.2 | 31.5 / 15.9 / 75.9 | 2.10 |
+| [direct] | **C1 selector** | 163.4 | 150.8 | 65.9% | 20.8 | 16.4 / 13.3 / 45.6 | 1.56 |
+| [direct] | shortest | 163.2 | 150.6 | 68.8% | 20.8 | 14.8 / 18.2 / 38.6 | 1.66 |
+| [direct] | random | 154.3 | 139.2 | 70.6% | 26.9 | 19.4 / 21.5 / 51.7 | 1.85 |
+| [direct] | FK-trained selector | 155.6 | 138.8 | 68.2% | 28.2 | 22.6 / 19.7 / 60.3 | 1.87 |
+| [direct] | [oracle] | 171.2 | 159.8 | 69.1% | 16.0 | 13.1 / 12.7 / 46.4 | 1.47 |
+
+| cycle | C1 selector − best heuristic (DECIDES) | marketable (95%) | fruit/h | harvest pts | G | criteria 1 / 2 / 3 / 4 | verdict |
+|---|---|---|---|---|---|---|---|
+| [basket] | − random (best by marketable) | +3.5 (−4.9 to +11.8) | +5.4 | −2.6 | +2.9 | **F** / T / T / T | **does NOT win** |
+| [direct] | − shortest | +0.2 (−11.0 to +10.9) | +0.3 | −2.9 | +0.0 | **F** / T / T / T | **does NOT win** |
+
+Descriptive (95% paired CIs):
+- [basket]:
+  - vs shortest: marketable +3.9 (−5.6 to +13.3), G −5.5 (−16.2 to +5.0), harvest −4.1 pts;
+  - vs FK-trained selector: +1.4 (−8.0 to +10.4).
+- [direct]:
+  - **vs random +11.7 (+0.3 to +22.1)**, harvest −4.7 (−8.9 to −0.6) pts;
+  - **vs FK-trained selector +12.0 (+1.3 to +22.5)**, G −7.4 (−15.5 to +0.3);
+  - vs [oracle] −9.0 (−22.8 to +3.7).
+
+**Reading.**
+- **Pre-set consequence: the pose level is SHORTEST in both cycles** for the camera order-learner work (POST-CHAIN QUEUE). By Q10, the order learner's forecast is decided by the calibration run in both cycles: (a′) = the C1 selector's Q at shortest's pose; fallback (a), then (b).
+- **Both fail on criterion 1 only** (marketable gain not shown); the guard rails (throughput, harvest, contacts) all hold on the point estimates.
+- **[direct]: training with the contact cost closed the learned selector's gap.** The FK-trained selector was ≈ 12 marketable fruit/h below shortest (R148); the C1 selector equals shortest (+0.2). It is ≈ 12 above both random and the FK-trained selector, with intervals excluding 0. It does not beat shortest: a learned pose selector matches, not exceeds, a one-line rule.
+- **[basket]:** the C1 selector is level with every heuristic. It makes fewer wood events (12.9 vs 20.6 per 100 picks for shortest) and brushes (61.6 vs 74.4), and moves less (2.06 vs 2.27 m per pick). But it harvests ≈ 4 points less than shortest, and no marketable difference is shown.
+- **Harvest is lower than every heuristic in both cycles (−2.6 to −4.7 pts):** the selector skips more attempts. It stays within the −5-point guard rail.
+- **[oracle] headroom** stays unmeasurable (−4.8 basket, −9.0 fruit to fruit, intervals include 0).
+- Caveats: one seed; 60 trees (MDE ≈ 10 basket, ≈ 15–17 fruit to fruit, marketable); the basket's best heuristic was random by point estimate (118.9 vs 119.2 for shortest).
+
 ## R148. [basket] [direct] [camera] [C1] The pose arms under the contact-aware objective: shortest is the best non-oracle pose rule in fruit to fruit (random and the full-knowledge-trained selector lose ≈ 11 marketable fruit/h); in the basket no arm differs from shortest; the [oracle] ceiling is not measurable in either cycle (2026-12-08)
 
 **Setting.**
