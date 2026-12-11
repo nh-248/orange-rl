@@ -96,10 +96,17 @@ def calibration(att, v, bins=5):
     return rows
 
 
-def selector_rho(meta):
+def selector_rho(meta, curves_path=None):
+    """The pose selector's learned rho from its meta. META['low_level'] holds the file NAME only (the evaluator writes
+    os.path.basename), so it is also looked up in the revision folder of the curves file (<rev>/eval_*/x.json)."""
     ll = (meta or {}).get("low_level")
-    for cand in ([ll + "_meta.json", ll[:-4] + "_meta.json"] if ll else []):
-        if cand and os.path.exists(cand):
+    if not ll:
+        return None, None
+    stems = [ll[:-4] if ll.endswith(".zip") else ll]
+    if curves_path and not os.path.isabs(stems[0]):
+        stems.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(curves_path))), stems[0]))
+    for cand in (st + "_meta.json" for st in stems):
+        if os.path.exists(cand):
             m = json.load(open(cand))
             if m.get("rho_fruit_per_h") is not None:
                 return float(m["rho_fruit_per_h"]), cand
@@ -115,7 +122,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     D = json.load(open(a.curves))
     meta = D.get("meta") or {}
-    rho, src = (a.rho, "--rho") if a.rho is not None else selector_rho(meta)
+    rho, src = (a.rho, "--rho") if a.rho is not None else selector_rho(meta, a.curves)
     if rho is None:
         raise SystemExit("no rho: give --rho (fruit per hour) or run with a pose selector whose meta has rho_fruit_per_h")
     print(f"== forecast check: {a.curves}\n   env {meta.get('env_revision')}, objective "

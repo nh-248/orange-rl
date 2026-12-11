@@ -7,14 +7,14 @@ forecast switch and the forecast log (agri-ws-17, 2026-12-11; POST-CHAIN QUEUE s
 FORECAST_MODE (what the order learner reads in slot feature 13, R53):
   best  the pose selector's best Q over its legal actions / PICK_REWARD (= R53's value; computed from the SAME sweep
         as the log, so one IK sweep per decision state and the logged value is exactly the value fed to the learner);
-  rule  (a') the pose selector's Q for the pose the EXECUTING rule will use / PICK_REWARD (user 2026-12-09). Only the
-        rule 'shortest' is supported: its pose is read from the selector's own joint-travel inputs (the 12 values
-        goal_distance / pi, capped at TRAVEL_CAP = 3, the exact quantity the rule ranks by), argmin over the legal
-        poses, ties -> the lowest index; no legal pose -> skip, as the rule. This makes no extra IK call and uses
-        the same IK answers as the observation. It can differ from the rule only when two legal poses both need
-        more than 3 pi rad of summed joint travel; the forecast log records, per attempt, whether the derived pose
-        equals the first pose actually executed (a built-in agreement check). With no executing rule (the selector
-        chooses), 'rule' = 'best'.
+  rule  (a') the pose selector's Q for the pose the EXECUTING rule will use / PICK_REWARD (user 2026-12-09), computed
+        EXACTLY as execution does it (_fc_exec_rule): target = the fruit, a fresh IK feasibility sweep, the live pose
+        masks, the selector's observation built from them, the executing rule's own choice on it, Q of that
+        observation at that pose. (First version, 2026-12-11: the pose read from the census-based travel inputs
+        matched the executed pose in only 78% of a smoke's attempts: census vs live IK masks, and capped travel.)
+        Only 'shortest' as the executing rule. Costs one IK sweep + the rule's distances per shown fruit per
+        decision state (cached). The forecast log records, per attempt, whether the pose (a') was read at equals
+        the first pose actually executed. With no executing rule (the selector chooses), 'rule' = 'best'.
   off   no forecast (feature 0) = the E11 ablation.
 
 FORECAST LOG (passive; never read by the env): percept["forecast_log"], one entry per fruit decision:
@@ -69,6 +69,32 @@ class ForecastModeMixin:
         self._fc_rows_key, self._fc_rows_cache = key, {i: list(v) for i, v in out.items()}
         return out
 
+    def _fc_exec_rule(self, i):
+        """(pose, selector observation, pose mask) for fruit i EXACTLY as execution would produce them at this state
+        (ClusterFullTreeHierEnv.step: target = i, a fresh IK feasibility sweep, the live pose masks, the selector's
+        observation, the executing rule). Everything it touches is restored: the target, the IK-mask cache and fruit
+        i's failed-pose memory (which _pose_masks may reset)."""
+        o = self.oranges[i]
+        saved = (self.target_idx, self.orange_position, getattr(self, "_cached_ik_mask", None),
+                 getattr(self, "_mask_config", None))
+        mem = {k: (set(o[k]) if k == "failed_poses" and o.get(k) is not None else o.get(k))
+               for k in ("failed_poses", "failed_cfg") if k in o}
+        try:
+            self.target_idx, self.orange_position = i, np.asarray(o["pos"], dtype=np.float32)
+            if self.use_ik_mask:
+                self._cached_ik_mask = self._compute_ik_feasibility_mask()
+            obs = np.asarray(self._ll_obs_now(), dtype=np.float32)
+            m = np.asarray(self._pose_masks(), dtype=bool)
+            a = int(self._pose_rule(obs, m))
+        finally:
+            (self.target_idx, self.orange_position, self._cached_ik_mask, self._mask_config) = saved
+            for k in ("failed_poses", "failed_cfg"):
+                if k in mem:
+                    o[k] = mem[k]
+                else:
+                    o.pop(k, None)
+        return a, obs, m
+
     def _fc_rows_compute(self, idxs):
         rule = self._pose_rule_name
         if rule not in (None, "shortest"):
@@ -83,6 +109,15 @@ class ForecastModeMixin:
         with torch.no_grad():
             q = self._ll_model.q_net(torch.as_tensor(obs, dtype=torch.float32,
                                                      device=self._ll_model.device)).cpu().numpy()
+        exe = {}
+        if rule is not None:                                       # (a') as execution: one batched forward pass
+            if getattr(self, "_pose_rule", None) is None:
+                raise ValueError("FORECAST_MODE 'rule' needs the executing rule (env._pose_rule)")
+            rows_e = [self._fc_exec_rule(i) for i in idxs]
+            with torch.no_grad():
+                qe = self._ll_model.q_net(torch.as_tensor(np.stack([x[1] for x in rows_e]), dtype=torch.float32,
+                                                          device=self._ll_model.device)).cpu().numpy()
+            exe = {i: (a, qe[r], m) for r, (i, (a, _o, m)) in enumerate(zip(idxs, rows_e))}
         out = {}
         for r, (i, m) in enumerate(zip(idxs, masks)):
             m = np.asarray(m, dtype=bool)
@@ -92,11 +127,10 @@ class ForecastModeMixin:
             trav = obs[r, 28:28 + n] if self.LL_TRAVEL_INPUT else np.full(n, np.nan)
             if rule is None:
                 a = int(np.argmax(qq))
-            elif not len(legal):
-                a = n                                             # no legal pose -> skip, as the rule
+                rq = float(q[r, a]) if m[a] else np.nan
             else:
-                a = int(legal[int(np.argmin(trav[legal]))])        # argmin -> the lowest index on ties
-            rq = float(q[r, a]) if m[a] else np.nan
+                a, qa, me = exe[i]
+                rq = float(qa[a]) if me[a] else np.nan
             short = float(np.min(trav[legal]) * np.pi) if len(legal) and self.LL_TRAVEL_INPUT else np.nan
             out[i] = [best / self.PICK_REWARD, rq / self.PICK_REWARD, int(len(legal)), short, a]
         return out

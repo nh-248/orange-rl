@@ -80,15 +80,34 @@ class StubQ:
 
 
 def stub(mode, rule, masks, travel, qtab):
+    """Census path: _ll_pose_mask_for / _ll_obs_for (first obs value = fruit id). EXECUTION path (what step() does):
+    a fresh IK sweep, _pose_masks (exec_masks, and it RESETS the target's failed-pose memory, as the real one may),
+    _ll_obs_now (first obs value = 100 + fruit id: other Q rows), and the executing rule (argmin of live_dist)."""
     e = object.__new__(C)
     e.FORECAST_MODE, e._pose_rule_name = mode, rule
     e.N_POSES, e.PICK_REWARD, e.LL_TRAVEL_INPUT, e.LL_FORECAST, e.LL_FREE_SKIP = 12, 10.0, True, True, True
-    e.LL_HIDDEN_INPUT = True
+    e.LL_HIDDEN_INPUT, e.use_ik_mask = True, True
     e._ll_model = StubQ(qtab)
     e._scene_version, e._joint_positions = 0, np.zeros(6)
     e.oranges = [dict(pos=np.array([i, 0, 0.0])) for i in range(len(masks))]
+    e.target_idx, e.orange_position, e._cached_ik_mask, e._mask_config = None, None, 'CACHE0', 'CONFIG0'
     e._ll_pose_mask_for = lambda i: masks[i]
     e._ll_obs_for = lambda i, m: np.r_[float(i), np.zeros(27), travel[i], np.zeros(12)].astype(np.float32)
+    def sweep():
+        e._mask_config = 'SWEPT'
+        return 'SWEEP'
+    def pmask(apply_failed=True):
+        o = e.oranges[e.target_idx]
+        o['failed_poses'], o['failed_cfg'] = set(), None                 # the real reset, a side effect
+        return exec_masks[e.target_idx]
+    e._compute_ik_feasibility_mask = sweep
+    e._pose_masks = pmask
+    e._ll_obs_now = lambda: np.r_[100.0 + e.target_idx, np.zeros(51)].astype(np.float32)
+    def act(obs, m):
+        legal = np.flatnonzero(np.asarray(m)[:12])
+        i = int(round(float(obs[0]))) - 100
+        return 12 if not len(legal) else int(legal[np.argmin(live_dist[i][legal])])
+    e._pose_rule = act if rule is not None else None
     return e
 
 
@@ -109,13 +128,21 @@ t5 = np.full(12, 3.0, np.float32); m5 = np.zeros(13, bool); m5[[2, 7]] = True; m
 t5[[2, 7]] = 1.0                                                     # fruit 5: a travel tie -> lowest index (2)
 masks.append(m5); travel.append(t5); qtab[5] = rng.normal(size=13) * 5
 idxs = list(range(6))
+# the EXECUTION view differs from the census view (as in the 2026-12-11 smoke): other legal poses (fruit 0: none at
+# all -> skip; fruit 3: a different set) and live distances that differ from the capped travel inputs
+exec_masks = [m.copy() for m in masks]
+exec_masks[0][:12] = False
+exec_masks[3][:12] = False; exec_masks[3][[1, 5, 9]] = True
+live_dist = {i: rng.uniform(0.1, 12.0, 12) for i in idxs}
+for i in idxs:
+    qtab[100 + i] = rng.normal(size=13) * 5
 
 
 def expect_rule(i):
-    m = masks[i]
+    m = exec_masks[i]
     legal = np.flatnonzero(m[:12])
-    a = 12 if not len(legal) else int(legal[np.argmin(travel[i][legal])])
-    return qtab[i][a] / 10.0, a
+    a = 12 if not len(legal) else int(legal[np.argmin(live_dist[i][legal])])
+    return qtab[100 + i][a] / 10.0, a
 
 
 e = stub('best', 'shortest', masks, travel, qtab)
@@ -132,11 +159,18 @@ show(f"'best': ONE selector sweep per decision state shared by the observation a
      f"observations built for {len(idxs)} fruit)", calls[0] == len(idxs))
 show("'off' returns {}", stub('off', 'shortest', masks, travel, qtab)._ll_forecasts(idxs) == {})
 er = stub('rule', 'shortest', masks, travel, qtab)
+CFG2 = np.full(6, 0.5)
+er.oranges[2]['failed_poses'], er.oranges[2]['failed_cfg'] = {4, 7}, CFG2
 fr = er._ll_forecasts(idxs)
 ok = all(np.isclose(fr[i], expect_rule(i)[0], atol=1e-6) for i in idxs)
 rows = er._fc_rows(idxs)
-show("'rule' + shortest = Q at argmin(travel) over legal poses / 10 (6 fruit; incl. no legal pose -> skip, a tie -> "
-     "lowest index)", ok and rows[4][4] == 12 and rows[5][4] == 2)
+show("'rule' + shortest = Q of the EXECUTION observation at the pose the executing rule picks on the EXECUTION mask "
+     "(6 fruit; incl. no live legal pose -> skip, a legal set that differs from the census one)",
+     ok and all(rows[i][4] == expect_rule(i)[1] for i in idxs) and rows[0][4] == 12)
+show("'rule': the target, the IK-mask cache and the fruit's failed-pose memory are restored after each query",
+     er.target_idx is None and er.orange_position is None and er._cached_ik_mask == 'CACHE0'
+     and er._mask_config == 'CONFIG0' and er.oranges[2]['failed_poses'] == {4, 7}
+     and er.oranges[2]['failed_cfg'] is CFG2 and 'failed_poses' not in er.oranges[1])
 show("rows: best = max legal Q / 10, n_legal and shortest travel (rad) as built",
      all(np.isclose(rows[i][0], np.max(np.where(masks[i], qtab[i], -np.inf)) / 10, atol=1e-6)
          and rows[i][2] == int(masks[i][:12].sum()) for i in idxs)
@@ -377,6 +411,16 @@ s1 = FCF.signature(SU())
 SU._joint_positions = SU._joint_positions + 0.01
 show('8b. the state signature changes with the arm joints and ignores unknown fruit',
      s1 != FCF.signature(SU()) and len(s1[1]) == 1)
+
+# 10. the scorer finds the selector's rho when META low_level is a bare file name (as the evaluator writes it)
+with tempfile.TemporaryDirectory() as td:
+    os.makedirs(os.path.join(td, 'eval_x'))
+    json.dump(dict(rho_fruit_per_h=123.4), open(os.path.join(td, 'sel_final_meta.json'), 'w'))
+    cp = os.path.join(td, 'eval_x', 'eval_curves.json')
+    r, src = FC.selector_rho(dict(low_level='sel_final'), cp)
+    r2, _ = FC.selector_rho(dict(low_level='sel_final'))
+show(f"10. selector rho from a bare META low_level name, looked up in the curves file's revision folder: {r} "
+     f"(without the curves path: {r2})", r == 123.4 and r2 is None)
 
 print('ALL PASS' if not FAILS else f'{len(FAILS)} FAILED')
 sys.exit(1 if FAILS else 0)
