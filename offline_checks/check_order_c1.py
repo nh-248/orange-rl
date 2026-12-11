@@ -311,5 +311,40 @@ with tempfile.TemporaryDirectory() as td:
          f"{ev.get('meta')}", ev.get('cls') == 'ClusterFullTreeOrderC1Env' and ev.get('tag', '').endswith('_order_fcrule_contact')
          and ev.get('obj') == 'C1' and (ev.get('meta') or {}).get('forecast_mode') == 'rule')
 
+# 8. F-CF scoring (run_fcf_eval.score) on synthetic trees with known answers
+from orange_rl import run_fcf_eval as FCF                             # noqa: E402
+def fcf_tree(seed, gains, fc, nearest, rep1=None, bad=None):
+    att = [dict(fruit=f, rep=0, same_state=(f != bad), legal=True, picked=1, contact_cost=0.0, dt=1.0 - g)
+           for f, g in gains.items()]
+    if rep1:
+        att += [dict(fruit=f, rep=1, same_state=True, legal=True, picked=1, contact_cost=0.0, dt=1.0 - g)
+                for f, g in rep1.items()]
+    return dict(seed=seed, candidates=list(gains), nearest=nearest,
+                rows={str(f): [fc[f], fc[f], 3, 1.0, 0] for f in gains}, attempts=att)
+trees = [fcf_tree(s, {0: 0.1, 1: 0.5, 2: 0.9}, {0: 0.0, 1: 0.4, 2: 0.8}, nearest=0, rep1={0: 0.1, 1: 0.5, 2: 0.9})
+         for s in range(6)]
+trees.append(fcf_tree(99, {0: 0.1, 1: 0.5, 9: 0.95}, {0: 0.0, 1: 0.4, 9: 5.0}, nearest=1, bad=9))   # 9: other state
+with tempfile.TemporaryDirectory() as td:
+    pth = os.path.join(td, 'fcf.json')
+    json.dump(dict(meta=dict(rho_fruit_per_h=3600.0), trees=trees), open(pth, 'w'))
+    import contextlib, io
+    with contextlib.redirect_stdout(io.StringIO()):
+        sc = FCF.score(pth, n_boot=200)
+show(f"8. F-CF score: ranking {100 * sc['a_rule'][0]:.0f}% (100), top-1 {100 * sc['a_rule'][1]:.0f}% (100), regret "
+     f"{sc['a_rule'][3]:.2f} (0); nearest top-1 {100 * sc['nearest'][1]:.0f}% (1/7: right only on the tree whose "
+     f"best attempt came from another state), regret {sc['nearest'][3]:.3f} (6 x 0.8 / 7 = {6 * 0.8 / 7:.3f}); repeat ceiling {100 * sc['repeat'][0]:.0f}% (100); "
+     f"an attempt from another state left out",
+     np.isclose(sc['a_rule'][0], 1) and np.isclose(sc['a_rule'][1], 1) and np.isclose(sc['a_rule'][3], 0)
+     and np.isclose(sc['nearest'][1], 1 / 7) and np.isclose(sc['nearest'][3], 6 * 0.8 / 7)
+     and np.isclose(sc['repeat'][0], 1))
+class SU:
+    _joint_positions = np.zeros(6) + 0.1234
+    _scene_version = 3
+    oranges = [dict(pos=np.array([0.1, 0.2, 0.3]), picked=False), dict(pos=np.array([1.0, 0, 0]), unknown=True)]
+s1 = FCF.signature(SU())
+SU._joint_positions = SU._joint_positions + 0.01
+show('8b. the state signature changes with the arm joints and ignores unknown fruit',
+     s1 != FCF.signature(SU()) and len(s1[1]) == 1)
+
 print('ALL PASS' if not FAILS else f'{len(FAILS)} FAILED')
 sys.exit(1 if FAILS else 0)
