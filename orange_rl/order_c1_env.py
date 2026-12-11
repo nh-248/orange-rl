@@ -135,6 +135,22 @@ class ForecastModeMixin:
         return obs, reward, terminated, truncated, info
 
 
-class ClusterFullTreeOrderC1Env(ForecastModeMixin, ContactAwareMixin, ClusterFullTreePerceptionEnv):
+class DiscountedC1Mixin:
+    """The γ learner's reward under C1 (Q5, user 2026-12-09): 10 * (picks - contact cost) * gamma^(dt / T0), LEAVE 0.
+    The parent pays 10 * picks * gamma^(dt/T0) under the discounted objective and the contact mixin subtracts
+    10 * cost undiscounted; this discounts the cost by the same factor. A no-op under the average-reward objective
+    (the main learner's reward is the contact class's, unchanged). Put it AFTER ForecastModeMixin and BEFORE the
+    contact mixin."""
+
+    def step(self, action):
+        obs, reward, terminated, truncated, info = super().step(action)
+        if not self._average_reward() and "contact_cost" in info:
+            disc = float(info.get("discount", 1.0))
+            reward = float(reward) + float(self.PICK_REWARD) * float(info["contact_cost"]) * (1.0 - disc)
+        return obs, reward, terminated, truncated, info
+
+
+class ClusterFullTreeOrderC1Env(ForecastModeMixin, DiscountedC1Mixin, ContactAwareMixin, ClusterFullTreePerceptionEnv):
     """[camera] order level under C1 with the forecast switch + log. ENV_REVISION and OBJECTIVE_REVISION as the
-    contact class (the world and the reward are the contact class's; only the forecast input may differ)."""
+    contact class (the world and the reward are the contact class's; only the forecast input may differ; under the
+    discounted objective the contact cost is discounted with the pick)."""

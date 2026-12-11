@@ -48,7 +48,8 @@ def git(*a):
 base = git('log', '--format=%H', '--grep', '^Merge branch wrist-contact', '-n', '1').strip()
 changed = [l.split('\t') for l in git('diff', '--name-status', base, 'HEAD').splitlines() if l]
 changed += [['M', p] for p in git('diff', '--name-only').split()]          # uncommitted edits too
-existing = sorted({p for s, p in changed if s != 'A' and not p.startswith('docs/')})
+existing = sorted({p for s, p in changed if s != 'A' and not p.startswith('docs/')
+                   and subprocess.run(['git', '-C', HERE, 'cat-file', '-e', f'{base}:{p}']).returncode == 0})
 new = sorted({p for s, p in changed if s == 'A'} | set(git('ls-files', '--others', '--exclude-standard').split()))
 show(f'existing files changed since the merge ({base[:7]}): only set_policy.py and check_legacy.py ({existing})',
      set(existing) <= {'orange_rl/set_policy.py', 'offline_checks/check_legacy.py'})
@@ -57,9 +58,9 @@ print(f'      new files: {new}')
 # 2. the class
 C = OC.ClusterFullTreeOrderC1Env
 mro = C.__mro__
-show('MRO: ForecastModeMixin, ContactAwareMixin, the camera env (then the order-level env)',
-     mro[1] is OC.ForecastModeMixin and mro[2] is ContactAwareMixin and mro[3] is ClusterFullTreePerceptionEnv
-     and ClusterFullTreeHierEnv in mro)
+show('MRO: ForecastModeMixin, DiscountedC1Mixin, ContactAwareMixin, the camera env (then the order-level env)',
+     mro[1] is OC.ForecastModeMixin and mro[2] is OC.DiscountedC1Mixin and mro[3] is ContactAwareMixin
+     and mro[4] is ClusterFullTreePerceptionEnv and ClusterFullTreeHierEnv in mro)
 show('ENV_REVISION = the camera env\'s; OBJECTIVE_REVISION C1; FORECAST_MODE default best',
      C.ENV_REVISION == ClusterFullTreePerceptionEnv.ENV_REVISION and C.OBJECTIVE_REVISION == OBJECTIVE_REVISION == 'C1'
      and C.FORECAST_MODE == 'best')
@@ -223,6 +224,92 @@ with tempfile.TemporaryDirectory() as td:
     show(f"scorer pays accuracy {100 * pay['pays']:.0f}% (75), base rate {100 * pay['base_rate']:.0f}% (25), "
          f"balanced {100 * pay['balanced']:.1f}% (83.3); realized gain uses rho",
          np.isclose(pay['pays'], 0.75) and np.isclose(pay['base_rate'], 0.25) and np.isclose(pay['balanced'], 5 / 6))
+
+
+
+# 6. the γ learner's cost discount (DiscountedC1Mixin) on a stubbed parent
+class P2:
+    avg = True
+
+    def _average_reward(self):
+        return self.avg
+
+    def step(self, a):
+        return 'O', 7.0, False, False, dict(contact_cost=0.4, discount=0.8)
+
+
+class D(OC.DiscountedC1Mixin, P2):
+    PICK_REWARD = 10.0
+
+
+d = D()
+r_avg = d.step(0)[1]
+d.avg = False
+r_disc = d.step(0)[1]
+show(f'6. DiscountedC1Mixin: average reward unchanged ({r_avg}); discounted: + 10 * cost * (1 - disc) = '
+     f'{r_disc:.2f} (7.0 + 0.8; the cost discounted with the pick)', r_avg == 7.0 and np.isclose(r_disc, 7.8))
+
+# 7. the wrappers, in their own processes, results redirected to a temporary folder (ORANGE_RL_RESULTS)
+PROBE_TR = r"""
+import sys, json, os
+sys.path.insert(0, sys.argv[1]); sys.argv = ['x'] + sys.argv[2:]
+import orange_rl.train_order_contact as T
+RH = T.install()
+import orange_rl.cluster_full_tree_perception_env as PM, orange_rl.imitation as IM, orange_rl.option_logger as OL
+from orange_rl.set_policy import SetDQNPolicyCount
+m = json.load(open(os.path.join(RH.OUT_DIR, RH.MODEL_PREFIX + '_c1_meta.json')))
+print(json.dumps(dict(cls=PM.ClusterFullTreePerceptionEnv.__name__, mode=PM.ClusterFullTreePerceptionEnv.FORECAST_MODE,
+    count=RH.SetDQNPolicy is SetDQNPolicyCount, rho=RH.RHO_FRUIT_PER_H, cap=RH.TIME_CAP_S, leave=RH.DEMO_LEAVE_RULE,
+    prefix=RH.MODEL_PREFIX, demo=os.path.basename(RH.DEMO_FILE), collect=IM.collect_demos.__qualname__,
+    cond=OL.condition_name('direct', True, touch=True), meta_mode=m['forecast_mode'], meta_gamma=m['gamma_per_10s'],
+    budget=getattr(RH, 'TIME_BUDGET_S', None), fixed_gamma=RH.FIXED_GAMMA)))
+"""
+PROBE_EV = r"""
+import sys, json
+sys.path.insert(0, sys.argv[1]); sys.argv = ['x'] + sys.argv[2:]
+import orange_rl.run_order_contact_eval as E
+EV = E.install()
+import orange_rl.cluster_full_tree_perception_env as PM
+print(json.dumps(dict(cls=PM.ClusterFullTreePerceptionEnv.__name__, tag=EV._TAG, run=EV.RUN_DIR,
+    meta=EV.META.get('order_c1'), obj=(EV.META.get('objective') or {}).get('objective_revision'))))
+"""
+with tempfile.TemporaryDirectory() as td:
+    envv = dict(os.environ, ORANGE_RL_RESULTS=td, ORANGE_RL_OPTION_LOG='0')
+    def probe(code, *args):
+        o = subprocess.run([sys.executable, '-c', code, HERE, *args], capture_output=True, text=True, env=envv)
+        try:
+            return json.loads(o.stdout.strip().splitlines()[-1])
+        except Exception:
+            print(o.stdout[-600:], o.stderr[-1500:])
+            return {}
+    t = probe(PROBE_TR, '--perception', '--direct', '--low-level', '/nonexistent/sel', '--forecast', 'rule',
+              '--imitation', '--free-finetune')
+    show(f"7a. trainer (fruit to fruit, rule): class {t.get('cls')}, mode {t.get('mode')}, count network "
+         f"{t.get('count')}, rho {t.get('rho')}, cap {t.get('cap')}, leave {t.get('leave')}",
+         t.get('cls') == 'ClusterFullTreeOrderC1Env' and t.get('mode') == 'rule' and t.get('count') is True
+         and t.get('rho') == 156.6 and t.get('cap') == 218 and t.get('leave') == 'never')
+    show(f"7b. trainer names: models {t.get('prefix')}, demos {t.get('demo')}, option logs {t.get('cond')}; "
+         f"C1 demo collector; meta sidecar written",
+         t.get('prefix', '').endswith('_cnt_fcrule_contact') and t.get('demo') == 'demos_nearest_v9dpt_shortest_fcrule_contact.npz'
+         and t.get('cond', '').endswith('_contact') and 'collect_demos' in t.get('collect', '') and '_collect_c1' in t.get('collect', '')
+         and t.get('meta_mode') == 'rule' and t.get('meta_gamma') is None)
+    tb = probe(PROBE_TR, '--perception', '--low-level', '/nonexistent/sel', '--forecast', 'best')
+    show(f"7c. trainer (basket, best): rho {tb.get('rho')}, cap {tb.get('cap')}, prefix {tb.get('prefix')}",
+         tb.get('rho') == 124.8 and tb.get('cap') == 363 and tb.get('prefix', '').endswith('_cnt_fcbest_contact'))
+    tg = probe(PROBE_TR, '--perception', '--direct', '--low-level', '/nonexistent/sel', '--forecast', 'rule',
+               '--discounted', '--gamma', '0.8')
+    show(f"7d. trainer γ learner: prefix {tg.get('prefix')}, time limit {tg.get('budget')} s (= the cap), "
+         f"fallback gamma {tg.get('fixed_gamma')}, meta gamma {tg.get('meta_gamma')}",
+         tg.get('prefix', '').endswith('_cnt_fcrule_g0.8_contact') and tg.get('budget') == 218
+         and tg.get('fixed_gamma') == 0.8 and tg.get('meta_gamma') == 0.8)
+    o = subprocess.run([sys.executable, '-c', PROBE_TR, HERE, '--perception', '--low-level', 'x', '--forecast', 'rule',
+                        '--gamma', '0.8'], capture_output=True, text=True, env=envv)
+    show('7e. trainer refuses --gamma without --discounted', o.returncode != 0 and 'go together' in o.stderr + o.stdout)
+    ev = probe(PROBE_EV, '--perception', '--direct', '--pose-rule', 'shortest', '--forecast', 'rule',
+               '--trees', '60', '--arms', 'nearest')
+    show(f"7f. evaluator: class {ev.get('cls')}, tag {ev.get('tag')}, objective {ev.get('obj')}, META order_c1 "
+         f"{ev.get('meta')}", ev.get('cls') == 'ClusterFullTreeOrderC1Env' and ev.get('tag', '').endswith('_order_fcrule_contact')
+         and ev.get('obj') == 'C1' and (ev.get('meta') or {}).get('forecast_mode') == 'rule')
 
 print('ALL PASS' if not FAILS else f'{len(FAILS)} FAILED')
 sys.exit(1 if FAILS else 0)

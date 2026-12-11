@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+"""run_order_contact_eval.py -- evaluate the camera ORDER LEVEL under C1 with the forecast switch and the forecast log
+(agri-ws-17, 2026-12-11; POST-CHAIN QUEUE). It IS run_contact_eval.install() (C1: folders *_contact, META objective,
+the camera census) with the env class pointed at order_c1_env.ClusterFullTreeOrderC1Env for THIS process only, so
+every decision is logged with the forecasts of every shown fruit (percept forecast_log; forecast_check.py scores it).
+  --forecast best | rule | off (required): what a LEARNED arm reads in slot 13 (rule arms ignore the forecast; their
+                                 logs hold both versions either way). Results folder eval_v6<tag>_order_fc<mode>_contact/.
+  --pose-rule shortest           as run_hier_eval_only.py; the env is told the rule's name, so (a') reads its pose.
+  --low-level <C1 selector>      supplies the forecast (and, without --pose-rule, executes the poses).
+  --models <prefix>              the learned order models (e.g. hier_v9ifdpt_cnt_fcrule_contact), as run_hier_eval_only.
+Same census as the [camera] / C1 runs: reachable sets match R146-R149 on the same trees.
+Usage: run_order_contact_eval.py --perception [--direct] --pose-rule shortest --low-level <C1 END> --forecast rule
+       --trees 60 --arms nearest,lam1.0 [...]"""
+import json
+import os
+import sys
+
+if '--forecast' not in sys.argv:
+    raise SystemExit('--forecast best | rule | off is required')
+FORECAST = sys.argv[sys.argv.index('--forecast') + 1]
+
+
+def install():
+    from orange_rl import order_c1_env as OC
+    from orange_rl import run_contact_eval as RC
+    import orange_rl.pose_rules as PR
+    if FORECAST not in OC.FORECAST_MODES:
+        raise SystemExit(f'--forecast {FORECAST!r}: choose from {OC.FORECAST_MODES}')
+    RC.install_class()                                           # the contact class + *_contact option logs ...
+    import orange_rl.cluster_full_tree_perception_env as PM
+    PM.ClusterFullTreePerceptionEnv = OC.ClusterFullTreeOrderC1Env   # ... then this class on top of it
+    OC.ClusterFullTreeOrderC1Env.FORECAST_MODE = FORECAST
+    _mk = PR.make_pose_rule
+
+    def make_pose_rule(name, env, *a, **k):
+        act, info = _mk(name, env, *a, **k)
+        getattr(env, 'unwrapped', env)._pose_rule_name = name     # (a') needs the executing rule's name
+        return act, info
+    PR.make_pose_rule = make_pose_rule
+    EV = RC.install()                                            # C1 tags, META objective (idempotent class swap)
+    PM.ClusterFullTreePerceptionEnv = OC.ClusterFullTreeOrderC1Env
+    tag = f'_order_fc{FORECAST}_contact'
+    if not EV._TAG.endswith(tag):
+        EV._TAG = EV._TAG[:-len('_contact')] + tag
+        EV.RUN_DIR = os.path.join(EV.OUT_DIR, f"eval{EV._V}{EV._TAG}")
+        EV.PARTIAL = os.path.join(EV.RUN_DIR, f"eval_baselines_partial{EV._V}{EV._TAG}.json")
+        EV.POSE_CSV = os.path.join(EV.RUN_DIR, f"pose_usage{EV._V}{EV._TAG}.csv")
+        EV.META['order_c1'] = dict(forecast_mode=FORECAST, forecast_log_version=OC.FORECAST_LOG_VERSION,
+                                   env_class='ClusterFullTreeOrderC1Env')
+        EV.META = json.loads(json.dumps(EV.META))
+        print(f'[order C1] forecast {FORECAST}; forecast log on; results -> {EV.RUN_DIR}', flush=True)
+    return EV
+
+
+if __name__ == '__main__':
+    from orange_rl.run_contact_eval import _check_installed_package
+    _check_installed_package()
+    install().main()
