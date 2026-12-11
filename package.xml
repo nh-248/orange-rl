@@ -4,7 +4,7 @@
   <name>orange_rl</name>
   <version>0.0.0</version>
   <description>TODO: Package description</description>
-  <maintainer email="abdallah.ibn.hesham98@gmail.com">eue</maintainer>
+  <maintainer email="nh-248@users.noreply.github.com">nh-248</maintainer>
   <license>TODO: License declaration</license>
 
   <depend>rclpy</depend>
