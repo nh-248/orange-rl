@@ -223,6 +223,23 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
   - Existing full-knowledge results stay as the record / reference.
 - **Reporting rule (user):** "I need to report BOTH throughput AND contact frequency and severity. I need to report any metric that is essential to real orchard deployment… I'd rather not start a new run without considering all aspects." So NO new run starts until the deployment-metric list is agreed (agri-ws-17 + agri-ws-e1 draft; the user decides).
 
+**PRIORITY, USER DECISION 2026-12-11 (in agri-ws-54's session; relayed; to be confirmed in agri-ws-17's session before any launch):** "postpone basket runs to the very end (but dont drop them), they will only serve for comparison purposes, fruit-to-fruit under heavy occlusion global camera (and then wrist camera integrated) environments are my priority".
+- Every order-learner step (o1_cal, Q10, demos, training, select, val, Rule A, F-CF) runs FRUIT TO FRUIT first.
+- All basket counterparts move to the very end of the queue, kept for comparison only.
+- Priority beyond the order learner: fruit to fruit under heavy occlusion with the global camera, then with the wrist camera integrated.
+
+**ORDER-LEARNER REVIEW, 2026-12-11 (user: "confer with the other session about the mathematics and logic of this"; chain_o1 on HOLD):** agri-ws-54's verdicts A–F; agri-ws-17 agrees except one quoted number (fruit to fruit's best rule is lam1.0, +6.0 marketable, not lam0.5 +8.8).
+- Proposed before any data (the user decides):
+  - (1) Q10: the primary statistic is concordance over CONSECUTIVE attempts (decisions k, k+1, nearly the same state); all-pairs is descriptive. Ranking on r_HL (option gain incl. escape / stow, ρ_HL); calibration on r_sel (Σ ll_dt, ρ_sel). The selector's greedy pose is added to the forecast log (v2). "Passing ≠ useful" is said in the text.
+  - (2) Rule A on 120 trees (9000–9059 + 9400–9459).
+  - (3) Sequential seeds: a seed-0 WIN must replicate with seed 1 (same sign + pooled CI excluding 0); a tie / loss is reported with the MDE and "one training seed".
+  - (4) Offline check of whether the trained learner USES the forecast (permute feature 13 across slots).
+  - (5) F-CF also at decision 4, if the determinism smoke passes.
+- Open with the user:
+  - F-CF before training;
+  - Rule A's harvest criterion 3. agri-ws-54 suggests the headline without it, with harvest reported and an abandonment-cost sensitivity.
+- Prior for a measurable Rule A win: low (judgement: < 20% fruit to fruit). The run's main value is a well-powered bound, "a learned order adds no more than ≈ X marketable fruit/h" (X ≈ 11–12 fruit to fruit on 120 trees).
+
 **POST-CHAIN QUEUE, GO GIVEN 2026-12-09 (user, agri-ws-17's session: "you have the permission for all this"):** after chain_c1_ll stops, in this order.
 
 | # | step | output |
