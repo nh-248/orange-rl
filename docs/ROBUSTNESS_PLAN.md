@@ -256,6 +256,18 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
     - D: score (a) primarily.
 - Prior for a measurable Rule A win: low (judgement: < 20% fruit to fruit). The run's main value is a well-powered bound, "a learned order adds no more than ≈ X marketable fruit/h" (X ≈ 11–12 fruit to fruit on 120 trees).
 
+**POSE LEVEL FOR THE ORDER LEARNER = THE LEARNED C1 SELECTOR (DECIDED 2026-12-11, ledger R150; user: "yes go ahead but its crucial to the thesis that we log why we did this, we can keep shortest pose as an ablation study").**
+- The reasons, conditions and wording are in R150. The re-freeze includes:
+  - the selector executing;
+  - the forecast = its max Q on a live replay, with K by the pre-set reliability rule from the IK-draw diagnostic;
+  - ρ / cap re-derived from o1_cal under the selector's poses by a frozen script;
+  - the distributional Q10 sanity check;
+  - all gates asserting the selector.
+- **AGREED TRIAL: the SHORTEST-POSE ABLATION.**
+  - (i) Evaluation-only, planned after Rule A: the trained order learner, fruit to fruit, 120 trees, with shortest executing the poses (o1_valshort_d / _d_x).
+  - (ii) An order learner TRAINED with shortest poses, on the user's go.
+  - Descriptive unless a rule is frozen first.
+
 **POST-CHAIN QUEUE, GO GIVEN 2026-12-09 (user, agri-ws-17's session: "you have the permission for all this"):** after chain_c1_ll stops, in this order.
 
 | # | step | output |
