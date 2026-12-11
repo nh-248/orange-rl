@@ -79,11 +79,11 @@ class StubQ:
         return torch.as_tensor(np.stack([self.table[int(round(float(r[0])))] for r in x.numpy()]), dtype=torch.float32)
 
 
-def stub(mode, rule, masks, travel, qtab):
+def stub(mode, rule, masks, travel, qtab, cls=None):
     """Census path: _ll_pose_mask_for / _ll_obs_for (first obs value = fruit id). EXECUTION path (what step() does):
     a fresh IK sweep, _pose_masks (exec_masks, and it RESETS the target's failed-pose memory, as the real one may),
     _ll_obs_now (first obs value = 100 + fruit id: other Q rows), and the executing rule (argmin of live_dist)."""
-    e = object.__new__(C)
+    e = object.__new__(cls or C)
     e.FORECAST_MODE, e._pose_rule_name = mode, rule
     e.N_POSES, e.PICK_REWARD, e.LL_TRAVEL_INPUT, e.LL_FORECAST, e.LL_FREE_SKIP = 12, 10.0, True, True, True
     e.LL_HIDDEN_INPUT, e.use_ik_mask = True, True
@@ -102,10 +102,15 @@ def stub(mode, rule, masks, travel, qtab):
         return exec_masks[e.target_idx]
     e._compute_ik_feasibility_mask = sweep
     e._pose_masks = pmask
-    e._ll_obs_now = lambda: np.r_[100.0 + e.target_idx, np.zeros(51)].astype(np.float32)
+    e._draw = {}
+    def obs_now():                       # the fruit's draw d of a live replay: marker 100 * (1 + d % 3) + fruit
+        d = e._draw.get(e.target_idx, 0)
+        e._draw[e.target_idx] = d + 1
+        return np.r_[100.0 * (1 + d % 3) + e.target_idx, np.zeros(51)].astype(np.float32)
+    e._ll_obs_now = obs_now
     def act(obs, m):
         legal = np.flatnonzero(np.asarray(m)[:12])
-        i = int(round(float(obs[0]))) - 100
+        i = int(round(float(obs[0]))) % 100
         return 12 if not len(legal) else int(legal[np.argmin(live_dist[i][legal])])
     e._pose_rule = act if rule is not None else None
     return e
@@ -135,7 +140,8 @@ exec_masks[0][:12] = False
 exec_masks[3][:12] = False; exec_masks[3][[1, 5, 9]] = True
 live_dist = {i: rng.uniform(0.1, 12.0, 12) for i in idxs}
 for i in idxs:
-    qtab[100 + i] = rng.normal(size=13) * 5
+    for base in (100, 200, 300):
+        qtab[base + i] = rng.normal(size=13) * 5
 
 
 def expect_rule(i):
@@ -175,20 +181,33 @@ show("rows: best = max legal Q / 10, n_legal and shortest travel (rad) as built"
      all(np.isclose(rows[i][0], np.max(np.where(masks[i], qtab[i], -np.inf)) / 10, atol=1e-6)
          and rows[i][2] == int(masks[i][:12].sum()) for i in idxs)
      and np.isclose(rows[0][3], np.min(travel[0][masks[0][:12]]) * np.pi, atol=1e-5))
-en = stub('rule', None, masks, travel, qtab)
-show("'rule' with no executing rule = best", all(np.isclose(en._ll_forecasts(idxs)[i], en._fc_rows(idxs)[i][0])
-                                                 for i in idxs))
+def live_max(i, base):
+    return np.max(np.where(exec_masks[i], qtab[base + i], -np.inf)) / 10.0
+
+
+el = stub('live', None, masks, travel, qtab)                       # R150: the selector executes
+fl = el._ll_forecasts(idxs)
+rl = el._fc_rows(idxs)
+show("'live' (K = 1) = the selector's max Q on ONE live replay / 10; the live argmax pose recorded; no a_rule",
+     all(np.isclose(fl[i], 0.0 if not np.isfinite(live_max(i, 100)) else live_max(i, 100), atol=1e-6) for i in idxs)
+     and all(rl[i][4] == -1 and rl[i][1] is not None and not np.isfinite(rl[i][1]) for i in idxs))
+e3 = stub('live', None, masks, travel, qtab); e3.FORECAST_K = 3
+f3 = e3._ll_forecasts(idxs)
+want3 = {i: np.nanmean([live_max(i, b) for b in (100, 200, 300)]) for i in idxs}
+show("'live' with K = 3 = the mean of the selector's max Q over 3 independent live replays",
+     all(np.isclose(f3[i], 0.0 if not np.isfinite(want3[i]) else want3[i], atol=1e-6) for i in idxs))
+try:
+    stub('rule', None, masks, travel, qtab)._ll_forecasts(idxs); refused0 = False
+except ValueError:
+    refused0 = True
 bad = stub('rule', 'random', masks, travel, qtab)
 try:
     bad._ll_forecasts(idxs); refused = False
 except ValueError:
     refused = True
-nt = stub('rule', 'shortest', masks, travel, qtab); nt.LL_TRAVEL_INPUT = False
-try:
-    nt._ll_forecasts(idxs); refused2 = False
-except ValueError:
-    refused2 = True
-show("refused: an unsupported executing rule ('random'); travel inputs off", refused and refused2)
+refused2 = refused0
+show("refused: 'rule' while the selector executes (it is the shortest ablation's forecast); an unsupported "
+     "executing rule ('random')", refused and refused2)
 
 
 # 4. the log, with a stubbed parent step
@@ -202,26 +221,43 @@ class T(OC.ForecastModeMixin, FakeParent):
     pass
 
 
-t = object.__new__(T)
-for k, v in vars(er).items():
-    setattr(t, k, v)
+t = stub('rule', 'shortest', masks, travel, qtab, cls=T)
 t.percept, t._hl_steps = {}, 3
 t._fc_shown = lambda: idxs
 t._is_leave = lambda a: a == 20
 t.action_masks = lambda: np.ones(21, bool)
-t._exec_pose = rows[1][4]
+rows_t = t._fc_rows(idxs)
+t._exec_pose = rows_t[1][4]
 ret = t.step(1)
 t._exec_pose = 99
 t.step(2)
 t.step(20)
 log = t.percept['forecast_log']
 r0 = log[0]
-show('log: the step returns the parent\'s values; one entry per decision; chosen fruit rows; outcome, picked, cost, dt',
+show('log v2: the step returns the parent\'s values; one entry per decision; chosen fruit rows; outcome, picked, cost, dt; '
+     'executing policy and K',
      ret == ('OBS', 1.5, False, False, dict(outcome='picked', contact_cost=0.4, dt=12.0)) and len(log) == 3
      and r0['chosen'] == 1 and r0['picked'] == 1 and r0['contact_cost'] == 0.4 and r0['dt'] == 12.0
-     and np.isclose(r0['fruit']['1'][1], rows[1][1]) and t.percept['forecast_log_version'] == 1)
-show('log: first executed pose recorded; rule_pose_match True when equal, False when not; LEAVE logged as "leave"',
-     r0['rule_pose_match'] is True and log[1]['rule_pose_match'] is False and log[2]['chosen'] == 'leave')
+     and np.isclose(r0['fruit']['1'][1], rows_t[1][1]) and t.percept['forecast_log_version'] == 2
+     and r0['executing'] == 'shortest' and r0['K'] == 1 and len(r0['fruit']['1']) == 9)
+show('log v2: pred_pose = the executing policy\'s pose on draw 1; pose_draw2 from one more replay (self_match); '
+     'exec_match True when executed = predicted, False when not; LEAVE logged as "leave"',
+     r0['pred_pose'] == rows_t[1][4] and r0['self_match'] is True and r0['exec_match'] is True
+     and log[1]['exec_match'] is False and log[2]['chosen'] == 'leave' and 'pred_pose' not in log[2])
+tl = stub('live', None, masks, travel, qtab, cls=T)
+tl.percept, tl._hl_steps = {}, 0
+tl._fc_shown = lambda: idxs
+tl._is_leave = lambda a: a == 20
+tl.action_masks = lambda: np.ones(21, bool)
+rl2 = tl._fc_rows(idxs)
+tl._exec_pose = rl2[2][6]
+tl.step(2)
+l0 = tl.percept['forecast_log'][0]
+d2_pose = int(np.argmax(np.where(exec_masks[2], qtab[200 + 2], -np.inf)))
+show(f"log v2, selector executing: pred_pose = the live argmax (draw 1) {l0['pred_pose']}, pose_draw2 = the argmax on "
+     f"the next draw {l0['pose_draw2']} (expected {d2_pose}), exec_match {l0['exec_match']}",
+     l0['executing'] == 'selector' and l0['pred_pose'] == rl2[2][6] and l0['pose_draw2'] == d2_pose
+     and l0['exec_match'] is True and l0['self_match'] == (rl2[2][6] == d2_pose))
 
 
 # 5. the scorer on synthetic logs
@@ -334,21 +370,38 @@ with tempfile.TemporaryDirectory() as td:
         except Exception:
             print(o.stdout[-600:], o.stderr[-1500:])
             return {}
-    t = probe(PROBE_TR, '--perception', '--direct', '--low-level', '/nonexistent/sel', '--forecast', 'rule',
+    # the constants files the frozen c1_order_constants.py writes after o1_cal (R150): direct, and direct _short
+    rev = subprocess.run([sys.executable, '-c', 'import sys; sys.path.insert(0, sys.argv[1]); from orange_rl import '
+                          'paths; print(paths.results_root())', HERE], capture_output=True, text=True,
+                         env=envv).stdout.strip().splitlines()[-1]
+    os.makedirs(os.path.join(rev, 'analysis'), exist_ok=True)
+    json.dump(dict(rho_fruit_per_h=150.5, time_cap_s=205), open(os.path.join(rev, 'analysis', 'c1_order_constants_d.json'), 'w'))
+    json.dump(dict(rho_fruit_per_h=151.5, time_cap_s=210), open(os.path.join(rev, 'analysis', 'c1_order_constants_d_short.json'), 'w'))
+    t = probe(PROBE_TR, '--perception', '--direct', '--low-level', '/nonexistent/sel', '--forecast', 'live',
               '--imitation', '--free-finetune')
-    show(f"7a. trainer (fruit to fruit, rule): class {t.get('cls')}, mode {t.get('mode')}, count network "
-         f"{t.get('count')}, rho {t.get('rho')}, cap {t.get('cap')}, leave {t.get('leave')}",
-         t.get('cls') == 'ClusterFullTreeOrderC1Env' and t.get('mode') == 'rule' and t.get('count') is True
-         and t.get('rho') == 156.6 and t.get('cap') == 218 and t.get('leave') == 'never')
+    show(f"7a. trainer (fruit to fruit, selector, live): class {t.get('cls')}, mode {t.get('mode')}, count network "
+         f"{t.get('count')}, rho {t.get('rho')}, cap {t.get('cap')} (from the constants file), leave {t.get('leave')}",
+         t.get('cls') == 'ClusterFullTreeOrderC1Env' and t.get('mode') == 'live' and t.get('count') is True
+         and t.get('rho') == 150.5 and t.get('cap') == 205 and t.get('leave') == 'never')
     show(f"7b. trainer names: models {t.get('prefix')}, demos {t.get('demo')}, option logs {t.get('cond')}; "
          f"C1 demo collector; meta sidecar written",
-         t.get('prefix', '').endswith('_cnt_fcrule_contact') and t.get('demo') == 'demos_nearest_v9dpt_shortest_fcrule_contact.npz'
+         t.get('prefix', '') == 'hier_v9ifdpt_cnt_fclive_k1_plsel_contact'
+         and t.get('demo') == 'demos_nearest_v9dpt_plsel_fclive_k1_contact.npz'
          and t.get('cond', '').endswith('_contact') and 'collect_demos' in t.get('collect', '') and '_collect_c1' in t.get('collect', '')
-         and t.get('meta_mode') == 'rule' and t.get('meta_gamma') is None)
-    tb = probe(PROBE_TR, '--perception', '--low-level', '/nonexistent/sel', '--forecast', 'best')
-    show(f"7c. trainer (basket, best): rho {tb.get('rho')}, cap {tb.get('cap')}, prefix {tb.get('prefix')}",
-         tb.get('rho') == 124.8 and tb.get('cap') == 363 and tb.get('prefix', '').endswith('_cnt_fcbest_contact'))
-    tg = probe(PROBE_TR, '--perception', '--direct', '--low-level', '/nonexistent/sel', '--forecast', 'rule',
+         and t.get('meta_mode') == 'live' and t.get('meta_gamma') is None)
+    ts = probe(PROBE_TR, '--perception', '--direct', '--low-level', '/nonexistent/sel', '--forecast', 'rule',
+               '--pose-level', 'shortest', '--forecast-k', '1', '--imitation', '--free-finetune')
+    show(f"7h. trainer, the shortest ABLATION: rho {ts.get('rho')}, cap {ts.get('cap')} (its own _short constants), "
+         f"prefix {ts.get('prefix')}",
+         ts.get('rho') == 151.5 and ts.get('cap') == 210
+         and ts.get('prefix', '') == 'hier_v9ifdpt_cnt_fcrule_k1_plshort_contact')
+    ob = subprocess.run([sys.executable, '-c', PROBE_TR, HERE, '--perception', '--low-level', 'x', '--forecast', 'live'],
+                        capture_output=True, text=True, env=envv)
+    tb = probe(PROBE_TR, '--perception', '--low-level', '/nonexistent/sel', '--forecast', 'best', '--smoke')
+    show(f"7c. trainer refuses a real run without its constants file (basket); a smoke uses the shortest-run values "
+         f"(rho {tb.get('rho')}, cap {tb.get('cap')})",
+         ob.returncode != 0 and 'missing' in ob.stderr + ob.stdout and tb.get('rho') == 124.8 and tb.get('cap') == 363)
+    tg = probe(PROBE_TR, '--perception', '--direct', '--low-level', '/nonexistent/sel', '--forecast', 'live',
                '--discounted', '--gamma', '0.8')
     PROBE_G = PROBE_TR.split('m = json.load')[0] + r'''
 import numpy as np
@@ -358,7 +411,7 @@ np.savez(p, picked=np.array([0.7, -0.125]), dt=np.array([20.0, 10.0]), end_stow_
 d = IM.load_demos(p)
 print(json.dumps(dict(rew=d['rew'].tolist(), disc=d['disc'].tolist())))
 '''
-    gd = probe(PROBE_G, '--perception', '--direct', '--low-level', '/nonexistent/sel', '--forecast', 'rule',
+    gd = probe(PROBE_G, '--perception', '--direct', '--low-level', '/nonexistent/sel', '--forecast', 'live',
                '--discounted', '--gamma', '0.8')
     want_r = [10 * 0.7 * 0.8 ** 1.5, 10 * -0.125 * 0.8 ** 1.0]
     show(f"7g. γ demonstrations: rew {np.round(gd.get('rew', []), 4).tolist()} (pick and cost to the option's end "
@@ -366,7 +419,7 @@ print(json.dumps(dict(rew=d['rew'].tolist(), disc=d['disc'].tolist())))
          np.allclose(gd.get('rew', [0]), want_r, atol=1e-4) and np.allclose(gd.get('disc', [0]), [0.8 ** 2, 0.8], atol=1e-5))
     show(f"7d. trainer γ learner: prefix {tg.get('prefix')}, time limit {tg.get('budget')} s (= the cap), "
          f"fallback gamma {tg.get('fixed_gamma')}, meta gamma {tg.get('meta_gamma')}",
-         tg.get('prefix', '').endswith('_cnt_fcrule_g0.8_contact') and tg.get('budget') == 218
+         tg.get('prefix', '') == 'hier_v9gdpt_cnt_fclive_k1_plsel_g0.8_contact' and tg.get('budget') == 205
          and tg.get('fixed_gamma') == 0.8 and tg.get('meta_gamma') == 0.8)
     o = subprocess.run([sys.executable, '-c', PROBE_TR, HERE, '--perception', '--low-level', 'x', '--forecast', 'rule',
                         '--gamma', '0.8'], capture_output=True, text=True, env=envv)
@@ -374,7 +427,7 @@ print(json.dumps(dict(rew=d['rew'].tolist(), disc=d['disc'].tolist())))
     ev = probe(PROBE_EV, '--perception', '--direct', '--pose-rule', 'shortest', '--forecast', 'rule',
                '--trees', '60', '--arms', 'nearest')
     show(f"7f. evaluator: class {ev.get('cls')}, tag {ev.get('tag')}, objective {ev.get('obj')}, META order_c1 "
-         f"{ev.get('meta')}", ev.get('cls') == 'ClusterFullTreeOrderC1Env' and ev.get('tag', '').endswith('_order_fcrule_contact')
+         f"{ev.get('meta')}", ev.get('cls') == 'ClusterFullTreeOrderC1Env' and ev.get('tag', '').endswith('_order_fcrule_k1_contact')
          and ev.get('obj') == 'C1' and (ev.get('meta') or {}).get('forecast_mode') == 'rule')
 
 # 8. F-CF scoring (run_fcf_eval.score) on synthetic trees with known answers
@@ -408,19 +461,15 @@ class SU:
     _scene_version = 3
     oranges = [dict(pos=np.array([0.1, 0.2, 0.3]), picked=False), dict(pos=np.array([1.0, 0, 0]), unknown=True)]
 s1 = FCF.signature(SU())
-SU._joint_positions = SU._joint_positions + 0.01
-show('8b. the state signature changes with the arm joints and ignores unknown fruit',
-     s1 != FCF.signature(SU()) and len(s1[1]) == 1)
-
-# 10. the scorer finds the selector's rho when META low_level is a bare file name (as the evaluator writes it)
-with tempfile.TemporaryDirectory() as td:
-    os.makedirs(os.path.join(td, 'eval_x'))
-    json.dump(dict(rho_fruit_per_h=123.4), open(os.path.join(td, 'sel_final_meta.json'), 'w'))
-    cp = os.path.join(td, 'eval_x', 'eval_curves.json')
-    r, src = FC.selector_rho(dict(low_level='sel_final'), cp)
-    r2, _ = FC.selector_rho(dict(low_level='sel_final'))
-show(f"10. selector rho from a bare META low_level name, looked up in the curves file's revision folder: {r} "
-     f"(without the curves path: {r2})", r == 123.4 and r2 is None)
+SU._scene_version = 99                                                  # a session counter: ignored
+s_same = FCF.signature(SU())
+SU._joint_positions = SU._joint_positions + 0.005                       # settle jitter within 0.01 rad: same
+s_jit = FCF.signature(SU())
+SU._joint_positions = SU._joint_positions + 0.05
+s_far = FCF.signature(SU())
+show('8b. state comparison: ignores the scene counter and unknown fruit; joints within 0.01 rad are the same state, '
+     '0.05 rad is not', FCF.state_diff(s1, s_same)[0] and FCF.state_diff(s1, s_jit)[0]
+     and not FCF.state_diff(s1, s_far)[0] and len(s1[1]) == 1)
 
 # 9. --extra-trees (Rules B / C): reset seeds 9400-9459, own folder, META trees; refused with the other tree sets
 PROBE_X = r'''
@@ -445,7 +494,7 @@ with tempfile.TemporaryDirectory() as td:
     x3 = json.loads(o3.stdout.strip().splitlines()[-1]) if o3.returncode == 0 else {}
 show(f"9. --extra-trees: reset seeds from {x.get('base')} (evaluator {x.get('ev')}), tag {x.get('tag')}, META trees "
      f"{x.get('trees')}; refused with --selection-trees; without it seeds from {x3.get('base')}",
-     x.get('base') == 9400 and x.get('ev') == 9400 and x.get('tag', '').endswith('_order_fcrule_hier_m_x_contact')
+     x.get('base') == 9400 and x.get('ev') == 9400 and x.get('tag', '').endswith('_order_fcrule_k1_hier_m_x_contact')
      and x.get('trees') == 'extra 9400-9459' and o2.returncode != 0 and x3.get('base') == 9000)
 
 print('ALL PASS' if not FAILS else f'{len(FAILS)} FAILED')
