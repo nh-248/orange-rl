@@ -595,6 +595,59 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 **Every entry here is measured in 6-R137** = 6-R124 + the step away from a mapped fruit, camera environment only (R137). Folder `~/agri_ws/experiment_results/env6-R137/`. The full-knowledge definition is identical to 6-R124 (`FULL_KNOWLEDGE_SAME_AS = ("6-R124",)`, proved by check_step_away_bump), so full-knowledge results are quoted as 6-R124. **6-R137 camera rows are never pooled with 6-R124 camera rows.** Newest first.
 
+## R150. [direct] (first; [basket] at the end) [camera] [C1] DECISION: for the camera order learner the pose level is the LEARNED contact-aware selector, not shortest. This is a design choice for consistency of the hierarchy, made after R149's tie; shortest is kept as an ablation (2026-12-11)
+
+**Setting.** A method decision; no new measurement except the smoke finding below.
+- Revision 6-R137, objective C1, [camera].
+- It applies to every order-learner run from now on: fruit to fruit first, basket at the very end (user priority, 2026-12-11).
+- Decided by the user in agri-ws-17's session ("yes go ahead but its crucial to the thesis that we log why we did this, we can keep shortest pose as an ablation study"), after a joint review by agri-ws-17 and agri-ws-54.
+
+**Status: DECISION** (in force). R149's verdict is unchanged: the contact-aware selector does NOT win (frozen fc73335f). This decision does not claim it is better.
+
+**What was decided.**
+- The order learner's pose level = the contact-aware camera pose selector, END models:
+  - `lowlevel_v4dpt_contact_lambda0.0_seed0_final` (fruit to fruit, sha256 718dcd28…);
+  - `lowlevel_v4pt_contact_lambda0.0_seed0_final` (basket, 596847fa…).
+- It executes the poses, and its own value supplies the order learner's forecast (R53's feedback loop).
+- R149's pre-set consequence ("shortest unless the selector wins") is overridden for the order-learner programme.
+- Shortest remains the pose level of every result logged so far (R142–R149), and it is kept as an ABLATION of the order learner (below).
+
+**Why: the reasons, in order.**
+1. **A finding (smokes, 2026-12-11): IK is stochastic, so shortest's executed pose is not a function of the decision state.**
+   - The IK feasibility sweep and the IK goal configurations differ between calls at the same state.
+   - Example: tree 9000, first decision, right after reset (an identical state). A replay found pose 9 where execution found no reachable pose (skip) in one run, and the reverse in the other.
+   - So a forecast computed at decision time for "the pose shortest will execute", (a′), matched the executed pose in only 14/18 (census version) and 12/18 and 10/16 (execution replay) of smoke attempts.
+   - With shortest executing, the forecast is the selector's value of a pose chosen by a rule the selector does not model, under IK randomness both share. It could only be patched by averaging replays of the rule.
+2. **Consistency of the hierarchy.** With the selector executing, the forecast is the actor's own value: max_a Q(o, a) for the action it takes, a = argmax_a Q(o, a), from the same network on the same kind of observation (a live replay). The feedback loop from the lower to the upper level (R53, Rule C) is then the real one: the network that acts reports upward.
+3. **At no measured cost.** R149, marketable fruit/h, selector − shortest:
+   - fruit to fruit +0.2 (−11.0 to +10.9);
+   - basket +3.9 (−5.6 to +13.3);
+   - fewer wood events and brushes;
+   - harvest −2.9 / −4.1 points.
+   Under the user's harvest principle (Rule A reads harvest as reported, not as a guard), this costs nothing measurable.
+4. **The rig.** The system tested on the real UR5e (`experiment_results/RIG_CANDIDATES.md`) is then the system studied in simulation, not a side variant.
+
+**What it is NOT.**
+- Not a claim that the learned selector beats shortest (R149: it does not).
+- Not a choice made on a favourable result: the result was a tie.
+- The thesis line for the pose level stays: "a learned pose selector matches, and does not beat, a one-line rule". The pose level is learned for consistency, not for performance.
+
+**Conditions (part of the re-freeze, before any order-learner data).**
+1. **ρ and the time cap are re-derived under the selector's poses** from the fresh calibration run, by a frozen script, not from shortest's runs (156.6 / 218 s):
+   - ρ := o1_cal lam1.0 marketable fruit/h (120 trees);
+   - cap := 2 × nearest-first's longest episode, trees 9000–9029.
+2. **The forecast is the selector's max Q on a LIVE execution replay** (fresh IK sweep, live masks), not the census path.
+   - The number of independent replays averaged, K, is set by a pre-set reliability rule from the IK-draw diagnostic: K = 1 if var_between / (var_between + var_within) ≥ 0.9, else K = 3.
+   - The Q10 sanity check becomes distributional: the replay matches execution as often as two replays match each other (within ±5 points, or the CI of the difference contains 0); otherwise STOP.
+3. **Every gate and runner that asserted shortest now asserts the selector:** pose_rule absent, low level = the cycle's C1 END model.
+4. **Risk noted: distribution shift.** The selector was trained under nearest-first's states, and the learned order may lead it elsewhere (shortest is distribution-free). Checked descriptively: the selector's per-attempt outcomes under the learned order vs under nearest-first.
+5. **Two levels can now drop fruit:** the selector's free skip and the order learner's LEAVE. Each level's rate is reported per arm, so a harvest change is attributed to the right level.
+
+**The shortest ABLATION (agreed by the user: "we can keep shortest pose as an ablation study").**
+- (i) Evaluation-only, planned: the trained order learner evaluated with shortest executing the poses (same trees, same forecast input). This is the pose level's effect under the learned order.
+- (ii) Training variant, on the user's go: an order learner trained with shortest poses (the (a′) forecast as designed 2026-12-09).
+- Both are read descriptively unless a rule is frozen for them first.
+
 ## R149. [basket] [direct] [camera] [C1] The contact-aware pose selector does NOT win in either cycle (frozen win rule fc73335f); the pose level stays SHORTEST in both. In fruit to fruit it closes the learned selector's gap to shortest (+0.2) and beats random and the full-knowledge-trained selector by ≈ 12 marketable fruit/h (2026-12-11)
 
 **Setting.**
