@@ -256,6 +256,18 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
     - D: score (a) primarily.
 - Prior for a measurable Rule A win: low (judgement: < 20% fruit to fruit). The run's main value is a well-powered bound, "a learned order adds no more than ≈ X marketable fruit/h" (X ≈ 11–12 fruit to fruit on 120 trees).
 
+**chain_o2 (fruit to fruit order learner), LAUNCHED 2026-12-12 on the user's go ("Launch, continue overnight"):**
+- F-CF d1 (decision 1 only: the determinism smoke reproduced the state after reset exactly, joints ≤ 0.0002 rad and the same fruit, but NOT after decisions 1–3: 0.07–3.8 rad of joint difference, and once a different known set; IK randomness);
+- o1_cal_d + _x (120 trees) → constants → Q10;
+- training (demos 150, 5,000 decisions) → selection → validation (120 trees) → Rule A → STOP.
+- **ONE-TIME EXCEPTION to log-before-next-run (user 2026-12-12):** training continues after the frozen Q10 gate without waiting for its ledger entry; agri-ws-17 logs R151 the next morning.
+- Smoke cost: the K = 3 live forecast adds 0.94 s per decision (≈ 0.3 h calibration, 1.3 h training).
+- **AGREED TRIAL (user 2026-12-12): F-CF at decision 4 WITH AVERAGING over the arm-posture draws**, run after Rule A.
+  - Candidates are compared from replays with the same FRUIT history (picked / known sets), with the arm posture free.
+  - Each attempt's forecast is computed at its own state; candidates are compared by their mean outcome over the draws.
+  - 30 trees, ≈ 8–10 h, descriptive.
+  - It needs a small code change, made once no chain runs.
+
 **READING SCRIPTS v2, FROZEN 2026-12-12 (agri-ws-17; reviewed by agri-ws-54, "freeze from my side"), before any data; they replace Q10 v1 18563ae5, Rule A v1 5bc040dd and B/C v1 983509c7, which were frozen for the shortest pose level:**
 - `c1_order_constants.py` **ee4a64a5356062ed**…: ρ = lam1.0 marketable on 120 trees under the pose level; cap = 2 × the longest nearest-first episode on 9000–9029.
 - `c1_q10_gate.py` v2 **c2c3a6483d3a0277**…:
