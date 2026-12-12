@@ -194,6 +194,7 @@ show("'live' (K = 1) = the selector's max Q on ONE live replay / 10; the live ar
 e3 = stub('live', None, masks, travel, qtab); e3.FORECAST_K = 3
 f3 = e3._ll_forecasts(idxs)
 want3 = {i: np.nanmean([live_max(i, b) for b in (100, 200, 300)]) for i in idxs}
+show(f"'live' K = 3: every draw logged (row[9] = {len(e3._fc_rows(idxs)[0][9])} values)", len(e3._fc_rows(idxs)[0][9]) == 3)
 show("'live' with K = 3 = the mean of the selector's max Q over 3 independent live replays",
      all(np.isclose(f3[i], 0.0 if not np.isfinite(want3[i]) else want3[i], atol=1e-6) for i in idxs))
 try:
@@ -239,7 +240,8 @@ show('log v2: the step returns the parent\'s values; one entry per decision; cho
      ret == ('OBS', 1.5, False, False, dict(outcome='picked', contact_cost=0.4, dt=12.0)) and len(log) == 3
      and r0['chosen'] == 1 and r0['picked'] == 1 and r0['contact_cost'] == 0.4 and r0['dt'] == 12.0
      and np.isclose(r0['fruit']['1'][1], rows_t[1][1]) and t.percept['forecast_log_version'] == 2
-     and r0['executing'] == 'shortest' and r0['K'] == 1 and len(r0['fruit']['1']) == 9)
+     and r0['executing'] == 'shortest' and r0['K'] == 1 and len(r0['fruit']['1']) == 10
+     and len(r0['fruit']['1'][9]) == 1 and t.percept.get('forecast_computes', 0) >= 1)
 show('log v2: pred_pose = the executing policy\'s pose on draw 1; pose_draw2 from one more replay (self_match); '
      'exec_match True when executed = predicted, False when not; LEAVE logged as "leave"',
      r0['pred_pose'] == rows_t[1][4] and r0['self_match'] is True and r0['exec_match'] is True
@@ -395,6 +397,13 @@ with tempfile.TemporaryDirectory() as td:
          f"prefix {ts.get('prefix')}",
          ts.get('rho') == 151.5 and ts.get('cap') == 210
          and ts.get('prefix', '') == 'hier_v9ifdpt_cnt_fcrule_k1_plshort_contact')
+    om = subprocess.run([sys.executable, '-c', PROBE_TR, HERE, '--perception', '--direct', '--low-level', 'x',
+                         '--forecast', 'live', '--pose-level', 'shortest'], capture_output=True, text=True, env=envv)
+    om2 = subprocess.run([sys.executable, '-c', PROBE_TR, HERE, '--perception', '--direct', '--low-level', 'x',
+                          '--forecast', 'rule'], capture_output=True, text=True, env=envv)
+    show('7i. trainer refuses a forecast that describes another actor: shortest + live, selector + rule (R150)',
+         om.returncode != 0 and 'another actor' in om.stderr + om.stdout
+         and om2.returncode != 0 and 'another actor' in om2.stderr + om2.stdout)
     ob = subprocess.run([sys.executable, '-c', PROBE_TR, HERE, '--perception', '--low-level', 'x', '--forecast', 'live'],
                         capture_output=True, text=True, env=envv)
     tb = probe(PROBE_TR, '--perception', '--low-level', '/nonexistent/sel', '--forecast', 'best', '--smoke')
@@ -421,7 +430,7 @@ print(json.dumps(dict(rew=d['rew'].tolist(), disc=d['disc'].tolist())))
          f"fallback gamma {tg.get('fixed_gamma')}, meta gamma {tg.get('meta_gamma')}",
          tg.get('prefix', '') == 'hier_v9gdpt_cnt_fclive_k1_plsel_g0.8_contact' and tg.get('budget') == 205
          and tg.get('fixed_gamma') == 0.8 and tg.get('meta_gamma') == 0.8)
-    o = subprocess.run([sys.executable, '-c', PROBE_TR, HERE, '--perception', '--low-level', 'x', '--forecast', 'rule',
+    o = subprocess.run([sys.executable, '-c', PROBE_TR, HERE, '--perception', '--low-level', 'x', '--forecast', 'live',
                         '--gamma', '0.8'], capture_output=True, text=True, env=envv)
     show('7e. trainer refuses --gamma without --discounted', o.returncode != 0 and 'go together' in o.stderr + o.stdout)
     ev = probe(PROBE_EV, '--perception', '--direct', '--pose-rule', 'shortest', '--forecast', 'rule',

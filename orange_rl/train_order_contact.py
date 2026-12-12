@@ -37,6 +37,12 @@ K = int(sys.argv[sys.argv.index('--forecast-k') + 1]) if '--forecast-k' in sys.a
 POSE_LEVEL = sys.argv[sys.argv.index('--pose-level') + 1] if '--pose-level' in sys.argv else 'selector'
 if POSE_LEVEL not in ('selector', 'shortest'):
     raise SystemExit('--pose-level selector | shortest (R150: the selector; shortest = the ablation)')
+# R150's logic (agri-ws-54 review): the forecast describes the actor that executes. Selector -> live / best / off;
+# shortest -> rule / off. A mismatched pair only with --allow-mismatched-forecast (an explicit ablation choice).
+_ok = dict(selector=('live', 'best', 'off'), shortest=('rule', 'off'))[POSE_LEVEL]
+if FORECAST not in _ok and '--allow-mismatched-forecast' not in sys.argv:
+    raise SystemExit(f'--pose-level {POSE_LEVEL} with --forecast {FORECAST}: the forecast would describe another actor '
+                     f'than the one executing (R150); allowed: {_ok} (or --allow-mismatched-forecast)')
 GAMMA = float(sys.argv[sys.argv.index('--gamma') + 1]) if '--gamma' in sys.argv else None
 if (GAMMA is None) != ('--discounted' not in sys.argv):
     raise SystemExit('--discounted and --gamma G go together (the γ learner, Rule B)')

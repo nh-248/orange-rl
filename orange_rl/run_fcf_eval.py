@@ -137,14 +137,19 @@ def run():
             reps = 2 if (k % rep_every == 0) else 1
             for rep in range(reps):
                 for c in cands:
-                    p2 = to_decision()                    # the same prefix; IK may change its outcome
-                    same = p2 == prefix and state_diff(signature(u), sig0)[0]
+                    tries = 0
+                    while True:                           # the prefix is itself stochastic (IK): rejection sampling,
+                        tries += 1                        # up to 3 tries until the state matches (agri-ws-54)
+                        p2 = to_decision()
+                        same = p2 == prefix and state_diff(signature(u), sig0)[0]
+                        if same or tries >= (3 if at > 1 else 1):
+                            break
                     if not np.asarray(u.action_masks(), bool)[c]:
-                        rec['attempts'].append(dict(fruit=c, rep=rep, same_state=same, legal=False))
+                        rec['attempts'].append(dict(fruit=c, rep=rep, same_state=same, legal=False, tries=tries))
                         continue
                     _o, _r, _t, _tr, info = env.step(c)
                     prims = getattr(u, '_option_primitives', None) or []
-                    rec['attempts'].append(dict(fruit=c, rep=rep, same_state=same, legal=True,
+                    rec['attempts'].append(dict(fruit=c, rep=rep, same_state=same, legal=True, tries=tries,
                                                 outcome=info.get('outcome'), picked=int(info.get('outcome') == 'picked'),
                                                 contact_cost=float(info.get('contact_cost', 0.0)),
                                                 dt=float(info.get('dt', 0.0)),

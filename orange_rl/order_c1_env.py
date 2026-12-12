@@ -23,7 +23,9 @@ FORECAST_MODE (what the order learner reads in slot feature 13, R53):
 FORECAST LOG v2 (passive; never read by the env): percept["forecast_log"], one entry per decision:
   k, chosen fruit ("leave" for LEAVE), mode, K, the executing policy ("selector" / "shortest"), and per shown fruit
   [census best, a_rule (draw 1; None unless shortest executes), n_legal, shortest travel (rad), shortest pose (draw 1;
-   -1 unless shortest executes), live best (mean of K), live argmax pose (draw 1), census argmax pose, live best draw 1];
+   -1 unless shortest executes), live best (mean of K), live argmax pose (draw 1), census argmax pose, live best draw 1,
+   [all K live draws' max Q / 10]] (agri-ws-54: so reliability is re-estimable from the real logs);
+  percept forecast_compute_s / forecast_computes: the forecast's wall time (cost report);
   for a fruit decision also: pred_pose (the executing policy's pose on draw 1), pose_draw2 (the same on one MORE
   independent replay of the chosen fruit: the self-agreement R_self), and after the option: outcome, picked,
   contact_cost, dt (the option's), ll_dt (the primitives' own seconds), escape_dt, end_stow_s, first_pose (executed),
@@ -37,7 +39,7 @@ from orange_rl.cluster_full_tree_perception_env import ClusterFullTreePerception
 
 FORECAST_MODES = ("live", "best", "rule", "off")
 FORECAST_LOG_VERSION = 2
-ROW = dict(best=0, rule=1, n_legal=2, short=3, rule_pose=4, live=5, live_pose=6, census_pose=7, live_d1=8)
+ROW = dict(best=0, rule=1, n_legal=2, short=3, rule_pose=4, live=5, live_pose=6, census_pose=7, live_d1=8, live_draws=9)
 
 
 class ForecastModeMixin:
@@ -118,6 +120,8 @@ class ForecastModeMixin:
             raise ValueError(f"the executing pose rule must be the selector (None) or 'shortest', not {rule!r}")
         if rule == "shortest" and getattr(self, "_pose_rule", None) is None:
             raise ValueError("_pose_rule_name is 'shortest' but no executing rule is set (env._pose_rule)")
+        import time as _time
+        t0 = _time.time()
         n, K = self.N_POSES, max(1, int(self.FORECAST_K))
         # census path (R53's 'best', the (b) candidates)
         masks = [np.asarray(self._ll_pose_mask_for(i), dtype=bool) for i in idxs]
@@ -148,7 +152,12 @@ class ForecastModeMixin:
                 rp, rq = -1, np.nan
             lmean = float(np.nanmean(lv)) if np.isfinite(lv).any() else np.nan
             out[i] = [best / self.PICK_REWARD, rq / self.PICK_REWARD, int(len(legal)), short, rp,
-                      lmean / self.PICK_REWARD, live_pose, int(np.argmax(qq)), lv[0] / self.PICK_REWARD]
+                      lmean / self.PICK_REWARD, live_pose, int(np.argmax(qq)), lv[0] / self.PICK_REWARD,
+                      [None if not np.isfinite(x) else x / self.PICK_REWARD for x in lv]]
+        pc = getattr(self, "percept", None)
+        if pc is not None:                                        # wall time of the forecast (cost report)
+            pc["forecast_compute_s"] = float(pc.get("forecast_compute_s", 0.0)) + (_time.time() - t0)
+            pc["forecast_computes"] = int(pc.get("forecast_computes", 0)) + 1
         return out
 
     def _ll_forecasts(self, idxs):
@@ -177,7 +186,7 @@ class ForecastModeMixin:
                            mode=self.FORECAST_MODE, K=int(self.FORECAST_K),
                            executing=("shortest" if self._pose_rule_name == "shortest" else "selector"),
                            fruit={str(i): [None if (isinstance(x, float) and not np.isfinite(x)) else x for x in v]
-                                  for i, v in rows.items()})
+                                  for i, v in rows.items()})        # row[9] = the K live draws' max Q / 10
                 row = rows.get(idx) if not leave else None
                 if row is not None:                               # one MORE independent replay: R_self
                     o2, m2 = self._fc_live(idx)
