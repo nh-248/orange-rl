@@ -256,6 +256,20 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
     - D: score (a) primarily.
 - Prior for a measurable Rule A win: low (judgement: < 20% fruit to fruit). The run's main value is a well-powered bound, "a learned order adds no more than ≈ X marketable fruit/h" (X ≈ 11–12 fruit to fruit on 120 trees).
 
+**READING SCRIPTS v2, FROZEN 2026-12-12 (agri-ws-17; reviewed by agri-ws-54, "freeze from my side"), before any data; they replace Q10 v1 18563ae5, Rule A v1 5bc040dd and B/C v1 983509c7, which were frozen for the shortest pose level:**
+- `c1_order_constants.py` **ee4a64a5356062ed**…: ρ = lam1.0 marketable on 120 trees under the pose level; cap = 2 × the longest nearest-first episode on 9000–9029.
+- `c1_q10_gate.py` v2 **c2c3a6483d3a0277**…:
+  - consecutive-pair ranking on r_HL; calibration on r_sel;
+  - the distributional sanity check (exec vs self match: CI ∋ 0 or |d| ≤ 5 pts; N = 0 STOPs);
+  - live → best → STOP; K = 3 by the pre-set rule (`c1_ik_K_<c>.json`).
+- `c1_order_rule_a.py` v2 **d52958aed15ad283**…:
+  - 120 trees; headline criteria 1 / 2 / 4, criterion 3 secondary; harvest with CI;
+  - the abandonment sensitivity, with c* and its direction;
+  - sequential seeds (a replicated win also needs fruit/h ≥ −10 and G ≤ +5 pooled);
+  - drop / LEAVE rates per level; the distribution-shift line; the model = training gate.
+- `c1_order_rule_bc.py` v2 **f25135013c9f69b3**…: the same gates; main = Rule A's runs; harvest CI + c* with direction.
+- The list is in `env6-R137/supervise/frozen_v2.sha256`. chain_o2.sh verifies it before every reading.
+
 **POSE LEVEL FOR THE ORDER LEARNER = THE LEARNED C1 SELECTOR (DECIDED 2026-12-11, ledger R150; user: "yes go ahead but its crucial to the thesis that we log why we did this, we can keep shortest pose as an ablation study").**
 - The reasons, conditions and wording are in R150. The re-freeze includes:
   - the selector executing;
