@@ -4,8 +4,9 @@ section in our code to score the percentage of times this was correct"; agri-ws-
 
 Reads an evaluation's curves file (run with order_c1_env.ClusterFullTreeOrderC1Env, percept["forecast_log"]) and
 scores, per arm, every forecast version on the SAME attempts:
-  a_best   (a)  the pose selector's best Q / 10                (R53)
-  a_rule   (a') its Q for the pose the executing rule used / 10 (user 2026-12-09)
+  a_live   the selector's max Q on live replays / 10 (the actor's own value; R150, log v2)
+  a_best   (a)  the pose selector's best Q on the census observation / 10 (R53)
+  a_rule   (a') its Q for shortest's pose / 10 (the shortest ablation only)
   b_legal  (b)  candidate: the number of legal poses           (more = easier)
   b_short  (b)  candidate: minus the shortest joint travel (rad) (shorter = easier)
 Realized gain of an attempt (fruit): r = picked - contact cost - rho * dt, rho = the pose selector's own learned
@@ -25,7 +26,7 @@ import os
 
 import numpy as np
 
-VERSIONS = ("a_best", "a_rule", "b_legal", "b_short")
+VERSIONS = ("a_live", "a_best", "a_rule", "b_legal", "b_short")
 
 
 def attempts(curves, rho_s):
@@ -40,9 +41,11 @@ def attempts(curves, rho_s):
                 continue
             best, rule, n_legal, short = row[:4]
             f = dict(a_best=best, a_rule=rule, b_legal=float(n_legal),
-                     b_short=(None if short is None else -float(short)))
+                     b_short=(None if short is None else -float(short)),
+                     a_live=(row[5] if len(row) > 5 else None))           # log v2 (selector executes, R150)
             r = float(rec["picked"]) - float(rec.get("contact_cost", 0.0)) - rho_s * float(rec["dt"])
-            out.append((int(e["seed"]), f, r, rec.get("rule_pose_match")))
+            out.append((int(e["seed"]), f, r, (rec.get("exec_match", rec.get("rule_pose_match")),
+                                               rec.get("self_match"))))
     return out
 
 
@@ -137,15 +140,17 @@ def main(argv=None):
             continue
         trees = sorted({e["seed"] for e in curves})
         idx = np.random.default_rng(0).integers(0, len(trees), (a.boot, len(trees)))
-        match = [m for *_, m in att if m is not None]
-        print(f"  {arm}: {len(att)} attempts on {len(trees)} trees; rule-pose match "
-              f"{(100.0 * np.mean(match)) if match else float('nan'):.1f}% of {len(match)}")
+        match = [m[0] for *_, m in att if m[0] is not None]
+        selfm = [m[1] for *_, m in att if m[1] is not None]
+        print(f"  {arm}: {len(att)} attempts on {len(trees)} trees; replay-vs-execution pose match "
+              f"{(100.0 * np.mean(match)) if match else float('nan'):.1f}% of {len(match)}; replay-vs-replay "
+              f"{(100.0 * np.mean(selfm)) if selfm else float('nan'):.1f}% of {len(selfm)} (IK noise: these two should agree)")
         results[arm] = {}
         for v in VERSIONS:
             pt, lo, hi = summarise(per_tree_counts(att, v), trees, idx)
             line = (f"    {v:8s} ranking accuracy {100 * pt[0]:5.1f}% ({100 * lo[0]:.1f} to {100 * hi[0]:.1f}; "
                     f"{int(pt[4])} pairs)")
-            if v.startswith("a_"):
+            if v.startswith("a_") and pt[5]:
                 line += (f" | pays accuracy {100 * pt[1]:5.1f}% ({100 * lo[1]:.1f} to {100 * hi[1]:.1f}), base rate "
                          f"{100 * pt[2]:.1f}%, balanced {100 * pt[3]:.1f}%")
             print(line)

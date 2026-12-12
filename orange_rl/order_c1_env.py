@@ -1,27 +1,35 @@
 """order_c1_env.py -- the camera ORDER LEARNER's environment under the contact-aware objective C1, with the
-forecast switch and the forecast log (agri-ws-17, 2026-12-11; POST-CHAIN QUEUE step 4, user 2026-12-09).
+forecast switch and the forecast log (agri-ws-17, 2026-12-11; POST-CHAIN QUEUE, user 2026-12-09; v2 after R150).
 
 "Inherit then change in our own class": the camera env, the order-level env and the contact class are unchanged.
-    class ClusterFullTreeOrderC1Env(ForecastModeMixin, ContactAwareMixin, ClusterFullTreePerceptionEnv)
+    class ClusterFullTreeOrderC1Env(ForecastModeMixin, DiscountedC1Mixin, ContactAwareMixin, ClusterFullTreePerceptionEnv)
+
+POSE LEVEL (R150, user 2026-12-11): the C1 selector EXECUTES the poses (argmax Q on the live mask, deterministic given
+its observation); shortest is the ABLATION (env._pose_rule = shortest, env._pose_rule_name = 'shortest').
+
+IK IS STOCHASTIC (finding 2026-12-11): the IK feasibility sweep and the IK goals differ between calls at the same state,
+so the observation the selector acts on, and the pose it (or shortest) takes, are a draw. Every forecast below that
+depends on the live state is therefore computed on LIVE EXECUTION REPLAYS (_fc_live: target = the fruit, a fresh IK
+sweep, the live pose masks, the selector's observation from them; everything restored), FORECAST_K independent replays
+per shown fruit and decision state (K by the pre-set reliability rule, R150), and averaged.
 
 FORECAST_MODE (what the order learner reads in slot feature 13, R53):
-  best  the pose selector's best Q over its legal actions / PICK_REWARD (= R53's value; computed from the SAME sweep
-        as the log, so one IK sweep per decision state and the logged value is exactly the value fed to the learner);
-  rule  (a') the pose selector's Q for the pose the EXECUTING rule will use / PICK_REWARD (user 2026-12-09), computed
-        EXACTLY as execution does it (_fc_exec_rule): target = the fruit, a fresh IK feasibility sweep, the live pose
-        masks, the selector's observation built from them, the executing rule's own choice on it, Q of that
-        observation at that pose. (First version, 2026-12-11: the pose read from the census-based travel inputs
-        matched the executed pose in only 78% of a smoke's attempts: census vs live IK masks, and capped travel.)
-        Only 'shortest' as the executing rule. Costs one IK sweep + the rule's distances per shown fruit per
-        decision state (cached). The forecast log records, per attempt, whether the pose (a') was read at equals
-        the first pose actually executed. With no executing rule (the selector chooses), 'rule' = 'best'.
+  live  the selector's OWN value: max_a Q(o_live, a) / PICK_REWARD, the mean over K live replays (R150: the forecast is
+        the actor's value). The default for the selector-executed order learner.
+  best  R53's census value: max Q on the census observation / PICK_REWARD (kept: the Q10 fallback).
+  rule  (a') the shortest ablation only: Q(o_live, shortest's pose on it) / PICK_REWARD, one live replay (draw 1).
   off   no forecast (feature 0) = the E11 ablation.
 
-FORECAST LOG (passive; never read by the env): percept["forecast_log"], one entry per fruit decision:
-  k, chosen fruit, mode, and per shown fruit [best, rule, n_legal, shortest travel (rad), rule pose]; after the
-  option: outcome, picked (0/1), contact_cost (fruit, C1), dt (s; the option's, incl. a failure's escape and the end
-  stow), ll_dt (the primitives' own seconds, as the selector's reward saw them), escape_dt, end_stow_s, the first
-  executed pose and whether it equals the derived rule pose. LEAVE decisions are logged with chosen = "leave". forecast_check.py scores it.
+FORECAST LOG v2 (passive; never read by the env): percept["forecast_log"], one entry per decision:
+  k, chosen fruit ("leave" for LEAVE), mode, K, the executing policy ("selector" / "shortest"), and per shown fruit
+  [census best, a_rule (draw 1; None unless shortest executes), n_legal, shortest travel (rad), shortest pose (draw 1;
+   -1 unless shortest executes), live best (mean of K), live argmax pose (draw 1), census argmax pose, live best draw 1,
+   [all K live draws' max Q / 10]] (agri-ws-54: so reliability is re-estimable from the real logs);
+  percept forecast_compute_s / forecast_computes: the forecast's wall time (cost report);
+  for a fruit decision also: pred_pose (the executing policy's pose on draw 1), pose_draw2 (the same on one MORE
+  independent replay of the chosen fruit: the self-agreement R_self), and after the option: outcome, picked,
+  contact_cost, dt (the option's), ll_dt (the primitives' own seconds), escape_dt, end_stow_s, first_pose (executed),
+  exec_match (pred_pose == first_pose) and self_match (pred_pose == pose_draw2). forecast_check.py scores it.
 """
 import numpy as np
 import torch
@@ -29,17 +37,19 @@ import torch
 from orange_rl.contact_aware import ContactAwareMixin
 from orange_rl.cluster_full_tree_perception_env import ClusterFullTreePerceptionEnv
 
-FORECAST_MODES = ("best", "rule", "off")
-FORECAST_LOG_VERSION = 1
+FORECAST_MODES = ("live", "best", "rule", "off")
+FORECAST_LOG_VERSION = 2
+ROW = dict(best=0, rule=1, n_legal=2, short=3, rule_pose=4, live=5, live_pose=6, census_pose=7, live_d1=8, live_draws=9)
 
 
 class ForecastModeMixin:
     """See the module docstring. Put it FIRST in the bases."""
     FORECAST_MODE = "best"
+    FORECAST_K = 1
     FORECAST_LOG = True
-    _pose_rule_name = None            # set by the runner with _pose_rule ('shortest'); None = the selector executes
+    _pose_rule_name = None            # 'shortest' with _pose_rule = the ablation; None = the selector executes
 
-    # ── the forecast ──
+    # ── the decision state ──
     def _fc_shown(self):
         """The fruit the observation shows (the same list as ClusterFullTreeHierEnv._get_observation)."""
         acc = self._access()
@@ -48,7 +58,7 @@ class ForecastModeMixin:
 
     def _fc_state_key(self, idxs):
         """The decision state the rows depend on (as the parent's forecast cache)."""
-        return (self._scene_version, bool(getattr(self, "LL_FREE_SKIP", False)), tuple(idxs),
+        return (self._scene_version, bool(getattr(self, "LL_FREE_SKIP", False)), tuple(idxs), int(self.FORECAST_K),
                 np.asarray(self._joint_positions, np.float32).tobytes(),
                 tuple((tuple(sorted(self.oranges[i].get("failed_poses") or ())),
                        None if self.oranges[i].get("failed_cfg") is None else
@@ -58,8 +68,7 @@ class ForecastModeMixin:
                        np.asarray(self.oranges[i]["ik_mask"], bool).tobytes()) for i in idxs))
 
     def _fc_rows(self, idxs):
-        """{fruit: [best, rule, n_legal, shortest travel rad, rule pose]} from one batched forward pass (cached per
-        decision state, shared by the 'rule' forecast and the log)."""
+        """{fruit: row (see ROW)}, cached per decision state; shared by the forecast and the log."""
         if getattr(self, "_ll_model", None) is None or not idxs:
             return {}
         key = self._fc_state_key(idxs)
@@ -69,10 +78,10 @@ class ForecastModeMixin:
         self._fc_rows_key, self._fc_rows_cache = key, {i: list(v) for i, v in out.items()}
         return out
 
-    def _fc_exec_rule(self, i):
-        """(pose, selector observation, pose mask) for fruit i EXACTLY as execution would produce them at this state
-        (ClusterFullTreeHierEnv.step: target = i, a fresh IK feasibility sweep, the live pose masks, the selector's
-        observation, the executing rule). Everything it touches is restored: the target, the IK-mask cache and fruit
+    # ── one live execution replay ──
+    def _fc_live(self, i):
+        """(selector observation, pose mask) for fruit i exactly as ClusterFullTreeHierEnv.step would build them now:
+        target = i, a fresh IK feasibility sweep, the live pose masks. Restores the target, the IK-mask cache and fruit
         i's failed-pose memory (which _pose_masks may reset)."""
         o = self.oranges[i]
         saved = (self.target_idx, self.orange_position, getattr(self, "_cached_ik_mask", None),
@@ -85,7 +94,6 @@ class ForecastModeMixin:
                 self._cached_ik_mask = self._compute_ik_feasibility_mask()
             obs = np.asarray(self._ll_obs_now(), dtype=np.float32)
             m = np.asarray(self._pose_masks(), dtype=bool)
-            a = int(self._pose_rule(obs, m))
         finally:
             (self.target_idx, self.orange_position, self._cached_ik_mask, self._mask_config) = saved
             for k in ("failed_poses", "failed_cfg"):
@@ -93,56 +101,75 @@ class ForecastModeMixin:
                     o[k] = mem[k]
                 else:
                     o.pop(k, None)
-        return a, obs, m
+        return obs, m
+
+    def _fc_q(self, obs):
+        with torch.no_grad():
+            return self._ll_model.q_net(torch.as_tensor(np.asarray(obs), dtype=torch.float32,
+                                                        device=self._ll_model.device)).cpu().numpy()
+
+    def _fc_exec_pose(self, obs, m, q):
+        """The executing policy's pose on one observation: shortest's (ablation) or the selector's argmax."""
+        if self._pose_rule_name == "shortest":
+            return int(self._pose_rule(obs, m))
+        return int(np.argmax(np.where(m, q, -np.inf)))
 
     def _fc_rows_compute(self, idxs):
         rule = self._pose_rule_name
         if rule not in (None, "shortest"):
-            raise ValueError(f"FORECAST_MODE 'rule' supports the executing rule 'shortest' only, not {rule!r}")
-        if rule == "shortest" and not self.LL_TRAVEL_INPUT:
-            raise ValueError("the 'rule' forecast reads the selector's joint-travel inputs: LL_TRAVEL_INPUT is off")
-        n = self.N_POSES
-        masks = [self._ll_pose_mask_for(i) for i in idxs]
+            raise ValueError(f"the executing pose rule must be the selector (None) or 'shortest', not {rule!r}")
+        if rule == "shortest" and getattr(self, "_pose_rule", None) is None:
+            raise ValueError("_pose_rule_name is 'shortest' but no executing rule is set (env._pose_rule)")
+        import time as _time
+        t0 = _time.time()
+        n, K = self.N_POSES, max(1, int(self.FORECAST_K))
+        # census path (R53's 'best', the (b) candidates)
+        masks = [np.asarray(self._ll_pose_mask_for(i), dtype=bool) for i in idxs]
         obs = np.stack([self._ll_obs_for(i, m) for i, m in zip(idxs, masks)])
         want = 28 + (n if self.LL_TRAVEL_INPUT else 0) + (n if getattr(self, "LL_HIDDEN_INPUT", False) else 0)
         assert obs.shape[1] == want, f"selector observation {obs.shape[1]} != 28 + travel + hidden = {want}"
-        with torch.no_grad():
-            q = self._ll_model.q_net(torch.as_tensor(obs, dtype=torch.float32,
-                                                     device=self._ll_model.device)).cpu().numpy()
-        exe = {}
-        if rule is not None:                                       # (a') as execution: one batched forward pass
-            if getattr(self, "_pose_rule", None) is None:
-                raise ValueError("FORECAST_MODE 'rule' needs the executing rule (env._pose_rule)")
-            rows_e = [self._fc_exec_rule(i) for i in idxs]
-            with torch.no_grad():
-                qe = self._ll_model.q_net(torch.as_tensor(np.stack([x[1] for x in rows_e]), dtype=torch.float32,
-                                                          device=self._ll_model.device)).cpu().numpy()
-            exe = {i: (a, qe[r], m) for r, (i, (a, _o, m)) in enumerate(zip(idxs, rows_e))}
+        q = self._fc_q(obs)
+        # live path: K independent execution replays per fruit, one batched forward pass
+        live = [[self._fc_live(i) for _ in range(K)] for i in idxs]
+        ql = self._fc_q(np.stack([o_ for draws in live for o_, _m in draws])).reshape(len(idxs), K, -1)
         out = {}
         for r, (i, m) in enumerate(zip(idxs, masks)):
-            m = np.asarray(m, dtype=bool)
             qq = np.where(m, q[r], -np.inf)
             best = float(qq.max()) if np.isfinite(qq.max()) else np.nan
             legal = np.flatnonzero(m[:n])
             trav = obs[r, 28:28 + n] if self.LL_TRAVEL_INPUT else np.full(n, np.nan)
-            if rule is None:
-                a = int(np.argmax(qq))
-                rq = float(q[r, a]) if m[a] else np.nan
-            else:
-                a, qa, me = exe[i]
-                rq = float(qa[a]) if me[a] else np.nan
             short = float(np.min(trav[legal]) * np.pi) if len(legal) and self.LL_TRAVEL_INPUT else np.nan
-            out[i] = [best / self.PICK_REWARD, rq / self.PICK_REWARD, int(len(legal)), short, a]
+            lv = []
+            for k, (o_, ml) in enumerate(live[r]):
+                qm = np.where(ml, ql[r, k], -np.inf)
+                lv.append(float(qm.max()) if np.isfinite(qm.max()) else np.nan)
+            o1, m1 = live[r][0]
+            live_pose = int(np.argmax(np.where(m1, ql[r, 0], -np.inf)))
+            if rule == "shortest":
+                rp = int(self._pose_rule(o1, m1))
+                rq = float(ql[r, 0, rp]) if m1[rp] else np.nan
+            else:
+                rp, rq = -1, np.nan
+            lmean = float(np.nanmean(lv)) if np.isfinite(lv).any() else np.nan
+            out[i] = [best / self.PICK_REWARD, rq / self.PICK_REWARD, int(len(legal)), short, rp,
+                      lmean / self.PICK_REWARD, live_pose, int(np.argmax(qq)), lv[0] / self.PICK_REWARD,
+                      [None if not np.isfinite(x) else x / self.PICK_REWARD for x in lv]]
+        pc = getattr(self, "percept", None)
+        if pc is not None:                                        # wall time of the forecast (cost report)
+            pc["forecast_compute_s"] = float(pc.get("forecast_compute_s", 0.0)) + (_time.time() - t0)
+            pc["forecast_computes"] = int(pc.get("forecast_computes", 0)) + 1
         return out
 
     def _ll_forecasts(self, idxs):
         mode = self.FORECAST_MODE
         if mode not in FORECAST_MODES:
             raise ValueError(f"FORECAST_MODE {mode!r}: choose from {FORECAST_MODES}")
+        if mode == "rule" and self._pose_rule_name != "shortest":
+            raise ValueError("FORECAST_MODE 'rule' is the shortest ablation's forecast: shortest must execute")
         if mode == "off" or not self.LL_FORECAST or getattr(self, "_ll_model", None) is None or not idxs:
             return {}
-        rows = self._fc_rows(idxs)                                # ONE sweep per decision state, shared with the log
-        col = 0 if mode == "best" else 1                          # best = R53's value: masked max Q / PICK_REWARD
+        rows = self._fc_rows(idxs)                                # ONE set of sweeps per decision state
+        col = ROW[mode]
         return {i: (0.0 if not np.isfinite(v[col]) else float(v[col])) for i, v in rows.items()}
 
     # ── the forecast log ──
@@ -156,20 +183,28 @@ class ForecastModeMixin:
                 shown = self._fc_shown()
                 rows = self._fc_rows(shown) if getattr(self, "_ll_model", None) is not None else {}
                 rec = dict(k=int(getattr(self, "_hl_steps", 0)), chosen=("leave" if leave else idx),
-                           mode=self.FORECAST_MODE, rule=self._pose_rule_name,
-                           fruit={str(i): [None if not np.isfinite(x) else float(x) for x in v[:4]] + [int(v[4])]
-                                  for i, v in rows.items()})
+                           mode=self.FORECAST_MODE, K=int(self.FORECAST_K),
+                           executing=("shortest" if self._pose_rule_name == "shortest" else "selector"),
+                           fruit={str(i): [None if (isinstance(x, float) and not np.isfinite(x)) else x for x in v]
+                                  for i, v in rows.items()})        # row[9] = the K live draws' max Q / 10
+                row = rows.get(idx) if not leave else None
+                if row is not None:                               # one MORE independent replay: R_self
+                    o2, m2 = self._fc_live(idx)
+                    rec["pred_pose"] = int(row[ROW["rule_pose"]] if rec["executing"] == "shortest"
+                                           else row[ROW["live_pose"]])
+                    rec["pose_draw2"] = self._fc_exec_pose(o2, m2, self._fc_q(o2[None])[0])
         obs, reward, terminated, truncated, info = super().step(action)
         if rec is not None:
             prims = getattr(self, "_option_primitives", None) or []
             first = int(prims[0]["ll_action"]) if prims else None
-            row = rec["fruit"].get(str(rec["chosen"])) if rec["chosen"] != "leave" else None
             rec.update(outcome=info.get("outcome"), picked=int(info.get("outcome") == "picked"),
                        contact_cost=float(info.get("contact_cost", 0.0)), dt=float(info.get("dt", 0.0)),
-                       ll_dt=float(sum(float(p.get("ll_dt", 0.0)) for p in prims)),       # the attempt as the
-                       escape_dt=float(getattr(self, "_option_escape_dt", 0.0) or 0.0),  # selector saw it;
-                       end_stow_s=float(info.get("end_stow_s", 0.0)),                   # option-level extras
-                       first_pose=first, rule_pose_match=(None if row is None or first is None else bool(row[4] == first)))
+                       ll_dt=float(sum(float(p.get("ll_dt", 0.0)) for p in prims)),
+                       escape_dt=float(getattr(self, "_option_escape_dt", 0.0) or 0.0),
+                       end_stow_s=float(info.get("end_stow_s", 0.0)), first_pose=first,
+                       exec_match=(None if first is None or "pred_pose" not in rec else bool(rec["pred_pose"] == first)),
+                       self_match=(None if "pred_pose" not in rec else bool(rec["pred_pose"] == rec["pose_draw2"])))
+            rec["rule_pose_match"] = rec["exec_match"]                # v1 name, kept for forecast_check
             pc.setdefault("forecast_log", []).append(rec)
             pc["forecast_log_version"] = FORECAST_LOG_VERSION
         return obs, reward, terminated, truncated, info
