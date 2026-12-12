@@ -627,6 +627,12 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
    Under the user's harvest principle (Rule A reads harvest as reported, not as a guard), this costs nothing measurable.
 4. **The rig.** The system tested on the real UR5e (`experiment_results/RIG_CANDIDATES.md`) is then the system studied in simulation, not a side variant.
 
+**Note added 2026-12-12, after the IK-draw diagnostic** (`diag_ik_draws.py`, 3 trees per cycle, indicative only):
+- R150 rests on the LOGIC (the forecast = the actor's own value), not on a measured consistency gain.
+- The selector's own pose agreed with itself across two replays more often than shortest's in fruit to fruit (85.7% vs 44.4%) but less often in the basket (60% vs 77.8%). On 3 trees that is not established either way; the o1_cal logs (120 trees) measure it properly.
+- The diagnostic is consistent with pure IK noise in every pass: replay-vs-execution match ≈ replay-vs-replay match, all CIs contain 0.
+- The pre-set reliability rule gives K = 3 for both cycles. The selector's max-Q reliability with one replay is 0.857 (fruit to fruit) and 0.889 (basket), below 0.9; 0.947 / 0.960 with K = 3. Recorded in `env6-R137/analysis/c1_ik_K_<c>.json`.
+
 **What it is NOT.**
 - Not a claim that the learned selector beats shortest (R149: it does not).
 - Not a choice made on a favourable result: the result was a tie.
