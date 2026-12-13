@@ -256,6 +256,20 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
     - D: score (a) primarily.
 - Prior for a measurable Rule A win: low (judgement: < 20% fruit to fruit). The run's main value is a well-powered bound, "a learned order adds no more than ≈ X marketable fruit/h" (X ≈ 11–12 fruit to fruit on 120 trees).
 
+**DECIDED 2026-12-13 (user, agri-ws-17's session, after F-CF d1: "yes go ahead"):**
+- **AGREED TRIAL: the FORECAST-GREEDY arm (`fgreedy`).**
+  - An evaluation-only order rule: at each decision, the fruit with the highest live forecast (the C1 selector's max Q on K = 3 live replays). The selector executes the poses, as in every arm.
+  - Fruit to fruit, 120 trees (9000–9059 + 9400–9459), the same constants, read DESCRIPTIVELY beside Rule A.
+  - nearest-first vs fgreedy: is the estimate valuable on its own? Order learner vs fgreedy: does learning to order add anything beyond reading the estimate?
+  - It needs an evaluator arm (code at a pause in chain_o2, reviewed); runs after Rule A; ≈ 6 h.
+- **PINNED FOR DISCUSSION (user):** scepticism that the estimate is useful WITHOUT a learned sequencer in an occluded canopy, and more so with the wrist camera.
+  - Picking a fruit can reveal hidden ones (information gain). A greedy rule cannot value that; a learned sequencer can learn to "open up" the canopy.
+  - fgreedy is therefore a myopic baseline: a learner win over it is evidence of foresight.
+- **PROPOSALS (the user chooses later):** making the pose selector act on its estimates where they are reliable. F-CF d1: the estimates rank FRUIT well (62.5% vs a 59% repeat ceiling), but the selector's pose choices only equal shortest (R149). Likely reason: the poses of one fruit differ little relative to IK / contact noise, and argmax over near-ties carries maximisation bias.
+  - (a) Confidence-gated poses: shortest by default, the selector's pose only when its Q beats shortest's by a clear margin.
+  - (b) Value-gated skipping: shortest's poses, but skip a fruit whose estimate is negative.
+  - First a within-fruit pose-ranking test (replay-style, a run) to see whether the estimate ranks poses at all.
+
 **chain_o2 (fruit to fruit order learner), LAUNCHED 2026-12-12 on the user's go ("Launch, continue overnight"):**
 - F-CF d1 (decision 1 only: the determinism smoke reproduced the state after reset exactly, joints ≤ 0.0002 rad and the same fruit, but NOT after decisions 1–3: 0.07–3.8 rad of joint difference, and once a different known set; IK randomness);
 - o1_cal_d + _x (120 trees) → constants → Q10;
