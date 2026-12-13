@@ -262,12 +262,21 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
   - Fruit to fruit, 120 trees (9000–9059 + 9400–9459), the same constants, read DESCRIPTIVELY beside Rule A.
   - nearest-first vs fgreedy: is the estimate valuable on its own? Order learner vs fgreedy: does learning to order add anything beyond reading the estimate?
   - It needs an evaluator arm (code at a pause in chain_o2, reviewed); runs after Rule A; ≈ 6 h.
+  - **Arm spec, matched to nearest-first (agri-ws-54 review 2026-12-13):**
+    - the same leaving rule and LEAVE handling, and the same env caps as the nearest-first arm;
+    - ties broken by nearest distance; the same K = 3 live forecast; the selector's poses;
+    - when every forecast is negative it carries on under nearest's leaving rule. Skipping / leaving on a negative forecast is proposal (b), not fgreedy.
+  - **The reading is FROZEN before Rule A is read** (sha256 with the v2 scripts): the same paired percentile bootstrap over the 120 trees (20,000, seed 0) for fgreedy − nearest and learner − fgreedy, on marketable fruit/h, fruit/h and G; descriptive, no win claims.
+  - **Expected result, stated in advance:** the F-CF d1 hint is ≈ +5 marketable fruit/h (first decision only), well below the 120-tree MDE (≈ 11–12). So fgreedy ≈ nearest is the LIKELY outcome. Such a tie is NOT evidence that the estimate is useless; it is evidence that its effect is below the detectable size.
+  - For the ledger (offline, no simulator), from the F-CF d1 records:
+    - per-tree PAIRED differences a_live − b_legal (ranking) and regret(a_live) − regret(nearest), with bootstrap CIs (overlapping intervals are not a test);
+    - live vs the repeat ceiling on the SAME ≈ 29 repeated trees.
 - **PINNED FOR DISCUSSION (user):** scepticism that the estimate is useful WITHOUT a learned sequencer in an occluded canopy, and more so with the wrist camera.
   - Picking a fruit can reveal hidden ones (information gain). A greedy rule cannot value that; a learned sequencer can learn to "open up" the canopy.
   - fgreedy is therefore a myopic baseline: a learner win over it is evidence of foresight.
 - **PROPOSALS (the user chooses later):** making the pose selector act on its estimates where they are reliable. F-CF d1: the estimates rank FRUIT well (62.5% vs a 59% repeat ceiling), but the selector's pose choices only equal shortest (R149). Likely reason: the poses of one fruit differ little relative to IK / contact noise, and argmax over near-ties carries maximisation bias.
   - (a) Confidence-gated poses: shortest by default, the selector's pose only when its Q beats shortest's by a clear margin.
-  - (b) Value-gated skipping: shortest's poses, but skip a fruit whose estimate is negative.
+  - (b) Value-gated skipping: shortest's poses, but skip a fruit whose estimate is negative. This is a HAND-SET abandonment threshold, so it would be a HEURISTIC BASELINE only; the user wants the learner to decide abandonment itself.
   - First a within-fruit pose-ranking test (replay-style, a run) to see whether the estimate ranks poses at all.
 
 **chain_o2 (fruit to fruit order learner), LAUNCHED 2026-12-12 on the user's go ("Launch, continue overnight"):**
