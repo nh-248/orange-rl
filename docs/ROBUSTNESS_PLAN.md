@@ -256,6 +256,11 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
     - D: score (a) primarily.
 - Prior for a measurable Rule A win: low (judgement: < 20% fruit to fruit). The run's main value is a well-powered bound, "a learned order adds no more than ≈ X marketable fruit/h" (X ≈ 11–12 fruit to fruit on 120 trees).
 
+**PINNED 2026-12-14 (user): MULTI-SEED RETRAINING, only once the environment is final.** "we need to put a pin in this and remember to retrain on several seeds but only when we're sure we will be making no new changes to the environment".
+- Every learned component so far rests on ONE training seed: the C1 selectors (seed 0), the camera-trained selectors (N5), and the order learner (o1_train_d). The seed spread of the full-knowledge order learners was large (R110, R113).
+- Retrain each learned component on several seeds (≥ 3, the count to be fixed then) ONLY after the environment is frozen: no further revision bumps, and the wrist camera (W2 / W3) settled.
+- Until then, seed claims read "one training seed". The F-CF repeatability item (ii) below (a second selector seed) moves into this block; item (i) (new trees, no training) can run before.
+
 **AGREED TRIAL 2026-12-14 (user: "we need to log this and remember to test this again with different seeds for repeatibility"): F-CF REPEATABILITY.** R151's finding (the selector's forecast ranks fruit at one moment better than geometry, and its top pick beats nearest-first's at the first decision) rests on ONE trained selector (seed 0) and 58 trees.
 - (i) New TREES: F-CF d1 on 9400–9459 with the same selector, fruit to fruit (≈ 5 h). Read with the same scorer and the paired comparisons (c1_fcf_d1_paired.py).
 - (ii) A second TRAINING SEED of the C1 selector: train seed 1 (fruit to fruit, ≈ 17 h, the same recipe), then F-CF d1 with it on 9000–9059. The finding counts as repeatable if live − (number of legal poses) and regret(nearest) − regret(live) keep their sign with intervals above 0.
