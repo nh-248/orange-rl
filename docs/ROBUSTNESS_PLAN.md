@@ -256,6 +256,19 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
     - D: score (a) primarily.
 - Prior for a measurable Rule A win: low (judgement: < 20% fruit to fruit). The run's main value is a well-powered bound, "a learned order adds no more than ≈ X marketable fruit/h" (X ≈ 11–12 fruit to fruit on 120 trees).
 
+**THE LOWER LEVEL, PROVISIONAL CONCLUSION + FINAL-DECISION CRITERION (recorded 2026-12-14, user: "yes").**
+- **Provisional (global camera, C1):** as an ACTOR, the learned pose selector matches and does not beat the one-line shortest rule.
+  - About 7 comparisons: R67, R77, R101 (full knowledge), R140, R142, R148, R149 (camera, incl. contact-aware training). The best result is a tie. One training seed.
+  - As an ESTIMATOR, its value estimate carries same-moment information geometry does not (R151, one seed, the first decision).
+  - The pose level stays the learned selector for consistency (R150); shortest is the ablation.
+- **Not final, because:**
+  - (1) the wrist camera (W2 / W3) makes the pose decide what is seen and whether a contact can be avoided, which is where a learned pose choice could matter;
+  - (2) one training seed (the pinned multi-seed block);
+  - (3) the shortest-pose ablation of the order learner has not run;
+  - (4) no within-fruit pose-ranking test yet;
+  - (5) the rig.
+- **Final-decision criterion, fixed now:** if, across ≥ 3 training seeds and BOTH camera set-ups (global; global + wrist), the learned selector never beats shortest under the frozen C1 win rule (fc73335f), the lower level's ACTIONS are declared heuristic-sufficient. A win in either set-up, replicated across seeds, makes the learned actor the conclusion for that set-up. The estimator's value is judged separately, by whether it converts into fruit/h (Rule A, Rule C / E11, fgreedy).
+
 **PINNED 2026-12-14 (user): MULTI-SEED RETRAINING, only once the environment is final.** "we need to put a pin in this and remember to retrain on several seeds but only when we're sure we will be making no new changes to the environment".
 - Every learned component so far rests on ONE training seed: the C1 selectors (seed 0), the camera-trained selectors (N5), and the order learner (o1_train_d). The seed spread of the full-knowledge order learners was large (R110, R113).
 - Retrain each learned component on several seeds (≥ 3, the count to be fixed then) ONLY after the environment is frozen: no further revision bumps, and the wrist camera (W2 / W3) settled.
