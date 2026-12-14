@@ -256,6 +256,11 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
     - D: score (a) primarily.
 - Prior for a measurable Rule A win: low (judgement: < 20% fruit to fruit). The run's main value is a well-powered bound, "a learned order adds no more than ≈ X marketable fruit/h" (X ≈ 11–12 fruit to fruit on 120 trees).
 
+**AGREED TRIAL 2026-12-14 (user: "we need to log this and remember to test this again with different seeds for repeatibility"): F-CF REPEATABILITY.** R151's finding (the selector's forecast ranks fruit at one moment better than geometry, and its top pick beats nearest-first's at the first decision) rests on ONE trained selector (seed 0) and 58 trees.
+- (i) New TREES: F-CF d1 on 9400–9459 with the same selector, fruit to fruit (≈ 5 h). Read with the same scorer and the paired comparisons (c1_fcf_d1_paired.py).
+- (ii) A second TRAINING SEED of the C1 selector: train seed 1 (fruit to fruit, ≈ 17 h, the same recipe), then F-CF d1 with it on 9000–9059. The finding counts as repeatable if live − (number of legal poses) and regret(nearest) − regret(live) keep their sign with intervals above 0.
+- Pre-set before either runs; descriptive; scheduled after Rule A, on the user's go for the training in (ii).
+
 **PRE-REGISTERED 2026-12-14, BEFORE o1_val exists (agri-ws-54 review of R151; the user gave agri-ws-17 "full authority to see the chain through and log the results and flag any issues"). Frozen beside frozen_v2 (`env6-R137/supervise/frozen_v2.sha256`):**
 - **`c1_order_rule_a_wording.py` 6627838494b4a7f0…: the Rule A WORDING TABLE.** The frozen Rule A verdict is unchanged; this companion uses its functions and the same bootstrap.
   - WIN_X = criteria 1 / 2 / 4 vs X, for X ∈ {lam1.0, nearest}.
