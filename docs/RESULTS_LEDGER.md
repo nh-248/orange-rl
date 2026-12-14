@@ -595,6 +595,87 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 **Every entry here is measured in 6-R137** = 6-R124 + the step away from a mapped fruit, camera environment only (R137). Folder `~/agri_ws/experiment_results/env6-R137/`. The full-knowledge definition is identical to 6-R124 (`FULL_KNOWLEDGE_SAME_AS = ("6-R124",)`, proved by check_step_away_bump), so full-knowledge results are quoted as 6-R124. **6-R137 camera rows are never pooled with 6-R124 camera rows.** Newest first.
 
+## R151. [direct] [camera] [C1] Order-learner groundwork, the C1 selector executing (R150): the selector's forecast ranks fruit at one moment better than geometry (F-CF, first decision) and passes Q10 (live forecast chosen, the replay faithful); calibration on 120 trees shows lam1.0's lead over nearest-first does NOT replicate on new trees (2026-12-14)
+
+**Setting.**
+- Runs of `env6-R137/supervise/chain_o2.sh` (user go 2026-12-12, "Launch, continue overnight"):
+  - `o1_fcf_d1_d` (2026-12-12 11:17 → 16:21);
+  - `o1_cal_d` (16:23 → 19:04; held 19:04 → 2026-12-13 09:58 on a health-check setup slip, see OVERNIGHT_NOTES; no result affected);
+  - `o1_cal_d_x` (2026-12-13 10:00 → 12:42).
+  - Health limits PASS on both calibration runs: 0 settle failures, 0 fallbacks, 0 onsets, every contact stop reversed ok.
+- **Revision 6-R137**, **objective C1** (frozen weights; motion log v2), **[camera]**, **[direct]** (fruit to fruit).
+  - The pose level is the **C1 selector** (`lowlevel_v4dpt_contact_lambda0.0_seed0_final`, 718dcd28…, R150), executing the poses.
+  - The forecast is **live, K = 3** (its max Q on 3 live replays; K by the pre-set reliability rule, `analysis/c1_ik_K_d.json`).
+- Folders:
+  - `env6-R137/eval_v6_perception_touch_direct_llv4dpt_contact_final_order_fclive_k3_contact/` (F-CF, `fcf_d1.json`);
+  - `…_armsnearest-lam1.0_order_fclive_k3_contact/` (9000–9059) and `…_order_fclive_k3_x_contact/` (9400–9459).
+- Readings (frozen v2, ROBUSTNESS_PLAN 00b41fc): `c1_order_constants.py` (ee4a64a5…) and `c1_q10_gate.py` (c2c3a648…). Descriptive: `run_fcf_eval.py --score`, `c1_fcf_d1_paired.py`, `c1_cal_summary.py`. Outputs in `env6-R137/analysis/`.
+- **The training was started BEFORE this entry** under the user's one-time exception (2026-12-12): the Q10 gate is frozen and the chain holds on any failure. This entry was due 2026-12-13 and was written 2026-12-14, because the session's hourly check did not fire for ≈ 23 h.
+
+**Status: VALID** (descriptive groundwork; Q10's decision is pre-set). [direct] only (user priority); the basket comes at the very end.
+
+**1. F-CF at the first decision (same state, every candidate attempted from it; 58 trees with ≥ 2 same-state candidates; repeats on every 2nd tree).**
+
+| forecast | ranking accuracy (pairs) | top-1 (chance 31.2%) | regret vs the best candidate (fruit) |
+|---|---|---|---|
+| live (the selector's value, K = 3) | 62.5% (57.1–68.3) | 43.1% | 0.137 (0.079–0.205) |
+| census (R53's max Q) | 61.6% (56.3–67.6) | 46.6% | 0.152 |
+| (b) number of legal poses | 54.4% (47.9–61.1) | 43.1% | 0.218 |
+| (b) minus the shortest travel | 49.9% (43.5–56.7) | 27.6% | 0.281 |
+| nearest-first's pick | — | 34.5% | 0.323 (0.228–0.424) |
+| repeat ceiling (two tries of the same candidates) | 59.2% (51.4–68.8) | — | — |
+
+PAIRED (bootstrap over trees, 20,000, seed 0):
+- live − (number of legal poses), ranking: **+8.1 points (+1.1 to +14.9)**;
+- live − census: +0.9 (−4.4 to +6.0);
+- regret(nearest) − regret(live) = **+0.186 fruit per first decision (+0.099 to +0.279)**;
+- on the same 28 repeated trees, live vs the repeat ceiling: −3.4 points (−14.1 to +8.8): indistinguishable from the ceiling.
+
+**2. The determinism smoke (`smoke3_fcfdet_d`, tolerant state comparison).**
+- A reset reproduces the state exactly: joints ≤ 0.0002 rad, the same fruit, on every tree.
+- After 1–3 attempts the states diverge: 0.07–3.8 rad of joint difference, once a different known-fruit set. IK randomness makes the same attempt end in different postures.
+- So, by the pre-set rule, F-CF ran at decision 1 only. The agreed decision-4 version with averaging over posture draws runs after Rule A.
+
+**3. Calibration: nearest-first and lam1.0, 120 trees, the selector executing.**
+
+| arm | trees | fruit/h | marketable | harvest | F / W / B per 100 picks | ended by contact /100 | m / rad / s per pick |
+|---|---|---|---|---|---|---|---|
+| nearest | 120 | 163.5 | **152.0** | 0.692 | 13.7 / 14.3 / 43.8 | 4.1 | 1.60 / 14.0 / 5.06 |
+| nearest | 9000–9059 | 158.3 | 146.1 | 0.665 | 16.2 / 14.0 / 42.5 | 6.1 | 1.71 / 14.9 / 5.37 |
+| nearest | 9400–9459 | 168.9 | 158.2 | 0.721 | 11.2 / 14.6 / 45.1 | 2.1 | 1.48 / 13.0 / 4.76 |
+| lam1.0 | 120 | 160.2 | **149.4** | 0.662 | 12.9 / 14.1 / 43.5 | 3.4 | 1.62 / 14.0 / 5.07 |
+| lam1.0 | 9000–9059 | 165.1 | 154.4 | 0.673 | 13.4 / 12.1 / 39.4 | 2.6 | 1.56 / 13.4 / 4.87 |
+| lam1.0 | 9400–9459 | 155.1 | 144.4 | 0.650 | 12.4 / 16.2 / 48.1 | 4.3 | 1.68 / 14.6 / 5.29 |
+
+lam1.0 − nearest, marketable fruit/h (paired):
+- 9000–9059: +8.2 (−3.6 to +19.5) (R147 with shortest poses: +6.0, −6.1 to +17.8);
+- **9400–9459: −13.9 (−24.0 to −3.8)**;
+- **all 120: −2.6 (−10.8 to +5.3)**.
+
+**4. Constants (frozen `c1_order_constants.py`):**
+- ρ = **149.4** marketable fruit/h (lam1.0, 120 trees, under the selector's poses; a training parameter, not a claim);
+- time cap = **312 s** (2 × nearest-first's longest episode on 9000–9029, 156.2 s).
+
+**5. Q10 (frozen v2), o1_cal nearest, 582 attempts on 120 trees.**
+- **Faithfulness:** replay-vs-execution pose match 75.8%, replay-vs-replay 75.4% (N = 582), difference **+0.3 points (−3.2 to +4.0): FAITHFUL**. The mismatch is IK noise only.
+- **Consecutive-pair ranking on r_HL** (456 pairs):
+  - **live 64.3% (59.4–69.1)**;
+  - census 63.6% (59.1–68.1);
+  - number of legal poses 53.5% (49.3–57.8);
+  - minus the shortest travel 62.5% (58.0–67.0).
+- **Calibration on r_sel** (descriptive): live pays accuracy 80.4% against a base rate of 74.6%. The forecast is about right at low values but OVER-estimates at the top: a mean forecast of +0.64 → realized +0.50.
+- **DECISION: forecast_mode = live.** Passing = some signal, not usefulness (Rule C).
+
+**Reading.**
+- **The selector's value estimate carries same-moment information that geometry does not.** At one decision state it ranks fruit better than the number of legal poses (+8.1 points), and its top pick loses 0.19 fruit less than nearest-first's at the first decision. Its ranking is indistinguishable from the repeat-noise ceiling, so a single attempt is about as noisy as the forecast's error.
+  - Learning pays here as an ESTIMATOR, passed upward, while the selector's ACTIONS only equal shortest (R149, R150).
+  - Whether the order learner (or the agreed forecast-greedy rule) turns this into fruit/h is Rule A's / fgreedy's question. The first-decision hint is ≈ +5 marketable fruit/h, below the 120-tree MDE (≈ 11–12).
+- **Across consecutive attempts, minus-shortest-travel ranks as well as the forecast** (62.5%), although at ONE state (F-CF) it is at chance. Across states the move length tracks time, which the gain prices; at a single state it does not separate the fruit. The forecast is the only signal that ranks well in both views.
+- **lam1.0's lead over nearest-first does NOT replicate on new trees.** Chosen as the best rule on 9000–9059 (R147; +8.2 here), it is significantly WORSE on the 60 never-used trees 9400–9459 (−13.9) and level overall (−2.6). This is the selection optimism flagged in advance (Rule A note C4; agri-ws-54).
+  - **Consequence for Rule A (frozen):** its comparator lam1.0 is now slightly below nearest-first on the 120 trees (149.4 vs 152.0 marketable), so the frozen bar is LOWER than nearest-first's. The Rule A entry must quote the learner − nearest difference (printed descriptively) beside the frozen verdict.
+  - The thesis's best-vs-best design (the best rule chosen in advance, confirmed on new trees) is the right protection; this is a worked example of why.
+- The 9400–9459 trees are easier for nearest-first (168.9 vs 158.3 fruit/h). Every comparison is paired by tree, so this does not bias a difference.
+
 ## R150. [direct] (first; [basket] at the end) [camera] [C1] DECISION: for the camera order learner the pose level is the LEARNED contact-aware selector, not shortest. This is a design choice for consistency of the hierarchy, made after R149's tie; shortest is kept as an ablation (2026-12-11)
 
 **Setting.** A method decision; no new measurement except the smoke finding below.
