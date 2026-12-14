@@ -256,6 +256,20 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
     - D: score (a) primarily.
 - Prior for a measurable Rule A win: low (judgement: < 20% fruit to fruit). The run's main value is a well-powered bound, "a learned order adds no more than ≈ X marketable fruit/h" (X ≈ 11–12 fruit to fruit on 120 trees).
 
+**PRE-REGISTERED 2026-12-14, BEFORE o1_val exists (agri-ws-54 review of R151; the user gave agri-ws-17 "full authority to see the chain through and log the results and flag any issues"). Frozen beside frozen_v2 (`env6-R137/supervise/frozen_v2.sha256`):**
+- **`c1_order_rule_a_wording.py` 6627838494b4a7f0…: the Rule A WORDING TABLE.** The frozen Rule A verdict is unchanged; this companion uses its functions and the same bootstrap.
+  - WIN_X = criteria 1 / 2 / 4 vs X, for X ∈ {lam1.0, nearest}.
+  - (A) WIN vs both → "the learned order beats both the frozen comparator and the strongest heuristic on these trees". The ONLY case supporting "learned beats heuristics".
+  - (B) WIN vs lam1.0, not vs nearest (CI ∋ 0) → "beats the pre-registered comparator, but is not distinguishable from nearest-first; no claim of beating the heuristics".
+  - (C) WIN vs lam1.0, learner − nearest CI < 0 → "the frozen win reflects a weak comparator; nearest-first is better".
+  - (D) no frozen WIN → the bound against BOTH: "adds no more than X vs lam1.0 / Y vs nearest".
+  - Per block and pooled; **the pooled 120-tree interval is the verdict**; per-block sign disagreement → "not consistent across tree sets"; no block dropped or preferred afterwards (R151: the blocks already disagree for lam1.0 − nearest, z ≈ 2.8, winner's curse).
+  - The dry run on the calibration runs reproduces R151.
+- **`c1_fgreedy_read.py` bcdfef1d18c39dc5…: the forecast-greedy reading.** Descriptive, no win claims.
+  - fgreedy − nearest and learner − fgreedy, per block and pooled, on marketable, fruit/h and G, with the MDE.
+  - The expected tie is stated in the text.
+  - Runs o1_fgreedy_d + _d_x; the arm is merged only after chain_o2's STOP (o1_sel / o1_val use the current evaluator).
+
 **DECIDED 2026-12-13 (user, agri-ws-17's session, after F-CF d1: "yes go ahead"):**
 - **AGREED TRIAL: the FORECAST-GREEDY arm (`fgreedy`).**
   - An evaluation-only order rule: at each decision, the fruit with the highest live forecast (the C1 selector's max Q on K = 3 live replays). The selector executes the poses, as in every arm.
