@@ -675,6 +675,10 @@ lam1.0 − nearest, marketable fruit/h (paired):
   - **Consequence for Rule A (frozen):** its comparator lam1.0 is now slightly below nearest-first on the 120 trees (149.4 vs 152.0 marketable), so the frozen bar is LOWER than nearest-first's. The Rule A entry must quote the learner − nearest difference (printed descriptively) beside the frozen verdict.
   - The thesis's best-vs-best design (the best rule chosen in advance, confirmed on new trees) is the right protection; this is a worked example of why.
 - The 9400–9459 trees are easier for nearest-first (168.9 vs 158.3 fruit/h). Every comparison is paired by tree, so this does not bias a difference.
+- **Explanation, written BEFORE any learner data (agri-ws-54, 2026-12-14): the two tree blocks disagree beyond noise.**
+  - lam1.0 − nearest is +8.2 (SE ≈ 5.9) on 9000–9059 and −13.9 (SE ≈ 5.2) on 9400–9459: a difference of 22.1, SE ≈ 7.8, **z ≈ 2.8**.
+  - The likely reason is selection: lam1.0 became the comparator BECAUSE it scored best on 9000–9059 (R147). That block carries its selection luck (winner's curse / regression to the mean), and 9400–9459 is the first clean read of lam1.0.
+  - Pre-registered for every order-learner reading (ROBUSTNESS_PLAN): learner − lam1.0 and learner − nearest are reported per block and pooled. **The pooled 120-tree interval is the verdict**; if the per-block signs disagree, the reading adds "not consistent across tree sets"; no block is dropped or preferred afterwards.
 
 ## R150. [direct] (first; [basket] at the end) [camera] [C1] DECISION: for the camera order learner the pose level is the LEARNED contact-aware selector, not shortest. This is a design choice for consistency of the hierarchy, made after R149's tie; shortest is kept as an ablation (2026-12-11)
 
