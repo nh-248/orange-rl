@@ -256,6 +256,16 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
     - D: score (a) primarily.
 - Prior for a measurable Rule A win: low (judgement: < 20% fruit to fruit). The run's main value is a well-powered bound, "a learned order adds no more than ≈ X marketable fruit/h" (X ≈ 11–12 fruit to fruit on 120 trees).
 
+**REMINDER, CIRCLE BACK AFTER RULE C (user 2026-12-14): a possible MISSING LINK in how the lower level feeds its estimate upward.** The user: "i feel there is a link missing in our system, perhaps by how the lower level feeds this information back up, but i believe its something that needs further diagnosis from us, lets wait for rule C first".
+- Rule C (E11: the same order learner with the forecast OFF vs ON, 120 trees, frozen c1_order_rule_bc.py) is therefore WANTED. It is scheduled after chain_o2 (training ≈ 1.5 days + evaluation); the launch is confirmed with the user when due.
+- Hypotheses to diagnose then (agri-ws-17, written now so the diagnosis starts from them):
+  - (1) **Unused:** the demonstrations (nearest-first) ignore the forecast and the free fine-tuning is short, so the network may never learn to read it. The B1 permutation check (shuffle feature 13 across slots; do the choices change?) tests this offline.
+  - (2) **Myopic:** the forecast values ONE attempt. It misses a fruit's value in the sequence: what it unblocks or reveals, and the travel to the next one.
+  - (3) **One scalar:** the selector's per-pose knowledge (12 poses × feasibility / travel / hidden share) is compressed into a single number; the order learner cannot see WHY a fruit is good or risky.
+  - (4) **Calibration:** it over-estimates the best fruit (+0.64 → +0.50, R151), and it is in the selector's currency (ρ_sel, the attempt's own seconds), not the order level's (ρ_HL, the option's time incl. escape / stow).
+  - (5) **Coverage:** only seen fruit get a forecast; under occlusion the most valuable choice may be the one that reveals unseen fruit (the pinned scepticism).
+- Possible remedies to discuss then, NOT now: a richer upward message (per-pose summary, uncertainty), a sequence-aware value, or demonstrations from a forecast-aware teacher (e.g. fgreedy) so the learner starts from using it.
+
 **THE LOWER LEVEL, PROVISIONAL CONCLUSION + FINAL-DECISION CRITERION (recorded 2026-12-14, user: "yes").**
 - **Provisional (global camera, C1):** as an ACTOR, the learned pose selector matches and does not beat the one-line shortest rule.
   - About 7 comparisons: R67, R77, R101 (full knowledge), R140, R142, R148, R149 (camera, incl. contact-aware training). The best result is a tie. One training seed.
