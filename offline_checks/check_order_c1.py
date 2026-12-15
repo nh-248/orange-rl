@@ -506,5 +506,31 @@ show(f"9. --extra-trees: reset seeds from {x.get('base')} (evaluator {x.get('ev'
      x.get('base') == 9400 and x.get('ev') == 9400 and x.get('tag', '').endswith('_order_fcrule_k1_hier_m_x_contact')
      and x.get('trees') == 'extra 9400-9459' and o2.returncode != 0 and x3.get('base') == 9000)
 
+# 11. learned-only evaluation (o1_val_d held 2026-12-15): no rule arm -> no budget calibration crash; the learned arms'
+#     cap = the order learner's training cap from the constants file
+PROBE_L = r'''
+import sys, json
+sys.path.insert(0, sys.argv[1]); sys.argv = ['x'] + sys.argv[2:]
+import orange_rl.run_order_contact_eval as E
+EV = E.install()
+print(json.dumps(dict(cal=EV.calibrate_budget({}, 0.8), cap=EV.TIME_CAP_S, meta_cap=EV.META['order_c1'].get('time_cap_s'))))
+'''
+with tempfile.TemporaryDirectory() as td:
+    envv = dict(os.environ, ORANGE_RL_RESULTS=td, ORANGE_RL_OPTION_LOG='0')
+    rev = subprocess.run([sys.executable, '-c', 'import sys; sys.path.insert(0, sys.argv[1]); from orange_rl import '
+                          'paths; print(paths.results_root())', HERE], capture_output=True, text=True,
+                         env=envv).stdout.strip().splitlines()[-1]
+    os.makedirs(os.path.join(rev, 'analysis'), exist_ok=True)
+    json.dump(dict(rho_fruit_per_h=150.5, time_cap_s=312), open(os.path.join(rev, 'analysis', 'c1_order_constants_d.json'), 'w'))
+    o = subprocess.run([sys.executable, '-c', PROBE_L, HERE, '--perception', '--direct', '--forecast', 'live',
+                        '--forecast-k', '3', '--trees', '60', '--arms', 'learned', '--models', 'hier_m'],
+                       capture_output=True, text=True, env=envv)
+    lp = json.loads(o.stdout.strip().splitlines()[-1]) if o.returncode == 0 else {}
+    if o.returncode:
+        print(o.stderr[-800:])
+show(f"11. learned-only evaluation: budget calibration on no rule arm -> {lp.get('cal')} (no crash); learned cap "
+     f"{lp.get('cap')} s = the constants file's (META {lp.get('meta_cap')})",
+     o.returncode == 0 and lp.get('cal') is None and lp.get('cap') == 312 and lp.get('meta_cap') == 312)
+
 print('ALL PASS' if not FAILS else f'{len(FAILS)} FAILED')
 sys.exit(1 if FAILS else 0)

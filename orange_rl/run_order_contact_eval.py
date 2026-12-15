@@ -67,6 +67,19 @@ def install():
                                    models=models)        # ties the evaluated learned models to their training
         if extra:
             EV.META['trees'] = 'extra 9400-9459'
+        # (2026-12-15, o1_val_d held: `--arms learned` alone crashed the shared evaluator's time-budget calibration,
+        # which needs rule arms) a learned-only run has no rule arm to calibrate a budget on: the budget is reported
+        # as not calibrated (the shared code already handles None); the shared evaluator is unchanged
+        if EV.ARMS is not None and all(a == 'learned' for a in EV.ARMS):
+            _cb = EV.calibrate_budget
+            EV.calibrate_budget = lambda curves_by_arm, target: _cb(curves_by_arm, target) if curves_by_arm else None
+        # the learned arms' safety cap = the order learner's TRAINING cap (the frozen constants file), not the shared
+        # module's 6-R88 value it imported (232 s fruit to fruit; it never bound in o1_sel_d: longest episode 183 s)
+        cf = os.path.join(EV.OUT_DIR, 'analysis', f'c1_order_constants_{"d" if EV.DIRECT else "b"}'
+                          + ('_short' if EV.POSE_RULE == 'shortest' else '') + '.json')
+        if os.path.exists(cf):
+            EV.TIME_CAP_S = int(json.load(open(cf))['time_cap_s'])
+            EV.META['order_c1']['time_cap_s'] = EV.TIME_CAP_S
         EV.META = json.loads(json.dumps(EV.META))
         print(f'[order C1] forecast {FORECAST}; forecast log on; results -> {EV.RUN_DIR}', flush=True)
     return EV
