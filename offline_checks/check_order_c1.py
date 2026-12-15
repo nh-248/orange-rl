@@ -53,8 +53,15 @@ changed += [['M', p] for p in git('diff', '--name-only').split()]          # unc
 existing = sorted({p for s, p in changed if s != 'A' and not p.startswith('docs/')
                    and subprocess.run(['git', '-C', HERE, 'cat-file', '-e', f'{base}:{p}']).returncode == 0})
 new = sorted({p for s, p in changed if s == 'A'} | set(git('ls-files', '--others', '--exclude-standard').split()))
-show(f'existing files changed since the merge ({base[:7]}): only set_policy.py and check_legacy.py ({existing})',
-     set(existing) <= {'orange_rl/set_policy.py', 'offline_checks/check_legacy.py'})
+# run_hier_eval_only.py may carry ONLY additions (the opt-in fgreedy arm, 2026-12-15): no line removed or changed
+_num = git('diff', '--numstat', base, '--', 'orange_rl/run_hier_eval_only.py').split()
+_wt = subprocess.run(['git', '-C', HERE, 'diff', '--numstat', '--', 'orange_rl/run_hier_eval_only.py'],
+                     capture_output=True, text=True).stdout.split()
+_only_added = (not _num or _num[1] == '0') and (not _wt or _wt[1] == '0')
+show(f'existing files changed since the merge ({base[:7]}): only set_policy.py, check_legacy.py and run_hier_eval_only.py '
+     f'(additions only: {_only_added}) ({existing})',
+     set(existing) <= {'orange_rl/set_policy.py', 'offline_checks/check_legacy.py', 'orange_rl/run_hier_eval_only.py'}
+     and _only_added)
 print(f'      new files: {new}')
 
 # 2. the class
@@ -531,6 +538,67 @@ with tempfile.TemporaryDirectory() as td:
 show(f"11. learned-only evaluation: budget calibration on no rule arm -> {lp.get('cal')} (no crash); learned cap "
      f"{lp.get('cap')} s = the constants file's (META {lp.get('meta_cap')})",
      o.returncode == 0 and lp.get('cal') is None and lp.get('cap') == 312 and lp.get('meta_cap') == 312)
+
+# 12. the forecast-greedy rule (run_hier_eval_only._forecast_greedy; opt-in arm 'fgreedy', agreed 2026-12-13)
+PROBE_FG = r'''
+import sys, json, types
+import numpy as np
+sys.path.insert(0, sys.argv[1]); sys.argv = ['x', '--perception', '--direct', '--forecast', 'live', '--trees', '60',
+                                             '--arms', 'nearest,fgreedy']
+import orange_rl.run_order_contact_eval as E
+EV = E.install()
+N, F = 20, 16
+class U:
+    N_MAX_FRUIT, HL_FEATURES = N, F
+    oranges = [dict(pos=np.array([0.1 * i, 0.0, 0.0])) for i in range(N)]
+    def _get_tool0_position(self): return np.zeros(3)
+class Env:
+    unwrapped = U()
+obs = np.zeros(N * F + 9, np.float32); sl = obs[:N * F].reshape(N, F)
+for i, f in ((2, 0.3), (5, 0.7), (7, 0.7), (9, 0.9)):
+    sl[i, 13] = f
+mask = np.zeros(N + 1, bool); mask[[2, 5, 7]] = True                        # 9 (the highest) is NOT legal
+pick = EV._forecast_greedy(Env(), obs, mask)
+src = open(EV.__file__).read()
+print(json.dumps(dict(pick=pick, optin=("if ARMS is not None and 'fgreedy' in ARMS" in src))))
+'''
+with tempfile.TemporaryDirectory() as td:
+    envv = dict(os.environ, ORANGE_RL_RESULTS=td, ORANGE_RL_OPTION_LOG='0')
+    o = subprocess.run([sys.executable, '-c', PROBE_FG, HERE], capture_output=True, text=True, env=envv)
+    fg = json.loads(o.stdout.strip().splitlines()[-1]) if o.returncode == 0 else {}
+    if o.returncode:
+        print(o.stderr[-800:])
+show(f"12. forecast-greedy: among the LEGAL fruit the highest forecast (0.7 at fruit 5 and 7 -> the tie goes to the nearer, "
+     f"5; the illegal 0.9 ignored): picked {fg.get('pick')}; the arm is opt-in only ({fg.get('optin')})",
+     fg.get('pick') == 5 and fg.get('optin') is True)
+
+# 13. --snapshots-only (opt-in, 2026-12-15, the shortest ablation): the best and END loops stop at once, the --snapshots
+#     rows still run; without the flag nothing changes (the pre-flight smoke checks the arms of a real run: {s0@<step>})
+PROBE_SO = r'''
+import sys, json, re
+sys.path.insert(0, sys.argv[1]); flag = sys.argv[2] == '1'
+sys.argv = ['x', '--perception', '--direct', '--forecast', 'live', '--trees', '60', '--arms', 'learned', '--snapshots',
+            '--snapshot-steps', '4000'] + (['--snapshots-only'] if flag else [])
+import orange_rl.run_order_contact_eval as E
+EV = E.install()
+src = open(EV.__file__).read()
+best = re.search(r"for seed in SEEDS:\n(.*?)\n.*?_seed\{seed\}\.zip'\)", src, re.S)
+loops = re.findall(r"    for seed in SEEDS:\n        if SNAPSHOTS_ONLY: break\n.*?ckpt = os\.path\.join\(OUT_DIR, f'\{MODELS\}_(seed|final_seed)\{seed\}\.zip'\)", src, re.S)
+snap = re.search(r"    if SNAPSHOTS:\n        for seed in sorted\(done_seeds & set\(SEEDS\)\):\n            snaps = \[\]", src) is not None
+print(json.dumps(dict(flag=EV.SNAPSHOTS_ONLY, loops=sorted(loops), snap=snap, n=src.count('if SNAPSHOTS_ONLY: break'))))
+'''
+so = {}
+with tempfile.TemporaryDirectory() as td:
+    envv = dict(os.environ, ORANGE_RL_RESULTS=td, ORANGE_RL_OPTION_LOG='0')
+    for k in ('0', '1'):
+        o = subprocess.run([sys.executable, '-c', PROBE_SO, HERE, k], capture_output=True, text=True, env=envv)
+        so[k] = json.loads(o.stdout.strip().splitlines()[-1]) if o.returncode == 0 else {}
+        if o.returncode:
+            print(o.stderr[-800:])
+show(f"13. --snapshots-only: flag off by default ({so.get('0', {}).get('flag')}), on with the flag ({so.get('1', {}).get('flag')}); "
+     f"the best and END loops break first ({so.get('1', {}).get('loops')}, {so.get('1', {}).get('n')} breaks); the snapshot rows unguarded ({so.get('1', {}).get('snap')})",
+     so.get('0', {}).get('flag') is False and so.get('1', {}).get('flag') is True
+     and so.get('1', {}).get('loops') == ['final_seed', 'seed'] and so.get('1', {}).get('n') == 2 and so.get('1', {}).get('snap') is True)
 
 print('ALL PASS' if not FAILS else f'{len(FAILS)} FAILED')
 sys.exit(1 if FAILS else 0)

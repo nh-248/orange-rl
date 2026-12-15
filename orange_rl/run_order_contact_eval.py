@@ -77,6 +77,10 @@ def install():
         # module's 6-R88 value it imported (232 s fruit to fruit; it never bound in o1_sel_d: longest episode 183 s)
         cf = os.path.join(EV.OUT_DIR, 'analysis', f'c1_order_constants_{"d" if EV.DIRECT else "b"}'
                           + ('_short' if EV.POSE_RULE == 'shortest' else '') + '.json')
+        if not os.path.exists(cf) and EV.POSE_RULE == 'shortest':
+            # the shortest ablation, EVALUATION-only (2026-12-15): the order learner TRAINED with the selector (its
+            # cap) evaluated with shortest executing; no _short calibration exists, so the learner's own training cap
+            cf = os.path.join(EV.OUT_DIR, 'analysis', f'c1_order_constants_{"d" if EV.DIRECT else "b"}.json')
         if os.path.exists(cf):
             EV.TIME_CAP_S = int(json.load(open(cf))['time_cap_s'])
             EV.META['order_c1']['time_cap_s'] = EV.TIME_CAP_S
