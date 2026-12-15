@@ -189,6 +189,7 @@ MODELS = sys.argv[sys.argv.index('--models') + 1] if '--models' in sys.argv else
 # --also PREFIX[,PREFIX]: add the best and end-of-training models of other finished runs as
 #   rows (e.g. --prior --also hier_v5: v6r next to v5); their results are normally reused.
 SNAPSHOTS = '--snapshots' in sys.argv
+SNAPSHOTS_ONLY = '--snapshots-only' in sys.argv   # opt-in (2026-12-15, the shortest ablation): skip the best + END models, evaluate only the --snapshots rows
 SNAP_STEPS = (set(int(v) for v in sys.argv[sys.argv.index('--snapshot-steps') + 1].split(','))
               if '--snapshot-steps' in sys.argv else None)
 ALSO = (sys.argv[sys.argv.index('--also') + 1].split(',') if '--also' in sys.argv else [])
@@ -878,6 +879,7 @@ def main():
                'ppm': [], 't80': [], 'clearT': []}
     learned_curves = {}
     for seed in SEEDS:
+        if SNAPSHOTS_ONLY: break
         if seed not in done_seeds:
             print(f'[skip] seed {seed}: training not finished (no row in results_{MODELS}.csv)')
             continue
@@ -901,6 +903,7 @@ def main():
     # ---- end-of-training models (reported as extra rows; not in the learned mean) ----
     finals = {}
     for seed in SEEDS:
+        if SNAPSHOTS_ONLY: break
         if seed not in done_seeds:
             print(f'[skip] seed {seed}: training not finished (no row in results_{MODELS}.csv)')
             continue

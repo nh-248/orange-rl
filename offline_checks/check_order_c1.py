@@ -572,5 +572,33 @@ show(f"12. forecast-greedy: among the LEGAL fruit the highest forecast (0.7 at f
      f"5; the illegal 0.9 ignored): picked {fg.get('pick')}; the arm is opt-in only ({fg.get('optin')})",
      fg.get('pick') == 5 and fg.get('optin') is True)
 
+# 13. --snapshots-only (opt-in, 2026-12-15, the shortest ablation): the best and END loops stop at once, the --snapshots
+#     rows still run; without the flag nothing changes (the pre-flight smoke checks the arms of a real run: {s0@<step>})
+PROBE_SO = r'''
+import sys, json, re
+sys.path.insert(0, sys.argv[1]); flag = sys.argv[2] == '1'
+sys.argv = ['x', '--perception', '--direct', '--forecast', 'live', '--trees', '60', '--arms', 'learned', '--snapshots',
+            '--snapshot-steps', '4000'] + (['--snapshots-only'] if flag else [])
+import orange_rl.run_order_contact_eval as E
+EV = E.install()
+src = open(EV.__file__).read()
+best = re.search(r"for seed in SEEDS:\n(.*?)\n.*?_seed\{seed\}\.zip'\)", src, re.S)
+loops = re.findall(r"    for seed in SEEDS:\n        if SNAPSHOTS_ONLY: break\n.*?ckpt = os\.path\.join\(OUT_DIR, f'\{MODELS\}_(seed|final_seed)\{seed\}\.zip'\)", src, re.S)
+snap = re.search(r"    if SNAPSHOTS:\n        for seed in sorted\(done_seeds & set\(SEEDS\)\):\n            snaps = \[\]", src) is not None
+print(json.dumps(dict(flag=EV.SNAPSHOTS_ONLY, loops=sorted(loops), snap=snap, n=src.count('if SNAPSHOTS_ONLY: break'))))
+'''
+so = {}
+with tempfile.TemporaryDirectory() as td:
+    envv = dict(os.environ, ORANGE_RL_RESULTS=td, ORANGE_RL_OPTION_LOG='0')
+    for k in ('0', '1'):
+        o = subprocess.run([sys.executable, '-c', PROBE_SO, HERE, k], capture_output=True, text=True, env=envv)
+        so[k] = json.loads(o.stdout.strip().splitlines()[-1]) if o.returncode == 0 else {}
+        if o.returncode:
+            print(o.stderr[-800:])
+show(f"13. --snapshots-only: flag off by default ({so.get('0', {}).get('flag')}), on with the flag ({so.get('1', {}).get('flag')}); "
+     f"the best and END loops break first ({so.get('1', {}).get('loops')}, {so.get('1', {}).get('n')} breaks); the snapshot rows unguarded ({so.get('1', {}).get('snap')})",
+     so.get('0', {}).get('flag') is False and so.get('1', {}).get('flag') is True
+     and so.get('1', {}).get('loops') == ['final_seed', 'seed'] and so.get('1', {}).get('n') == 2 and so.get('1', {}).get('snap') is True)
+
 print('ALL PASS' if not FAILS else f'{len(FAILS)} FAILED')
 sys.exit(1 if FAILS else 0)
