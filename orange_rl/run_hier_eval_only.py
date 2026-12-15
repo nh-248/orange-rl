@@ -345,6 +345,19 @@ def _same_weights(a, b):
     return pa.keys() == pb.keys() and all(torch.equal(pa[k], pb[k]) for k in pa)
 
 
+def _forecast_greedy(env, obs, mask):
+    """FORECAST-GREEDY order rule (agreed trial 2026-12-13, ROBUSTNESS_PLAN; opt-in only, --arms fgreedy): the legal
+    fruit with the highest forecast in the observation (slot feature 13, ll_forecast: what the order learner reads;
+    the env's FORECAST_MODE decides which forecast, e.g. 'live' K = 3 for the C1 order learner, R150); ties -> the
+    nearest to the gripper. Like every rule it never chooses LEAVE (the same leaving as nearest-first)."""
+    u = env.unwrapped
+    n, f = int(u.N_MAX_FRUIT), int(u.HL_FEATURES)
+    slots = np.asarray(obs[:n * f], dtype=float).reshape(n, f)
+    legal = _rh_mod._legal_fruit(env, mask)
+    tool = u._get_tool0_position()
+    return int(max(legal, key=lambda i: (slots[i, 13], -float(np.linalg.norm(u.oranges[i]['pos'] - tool)))))
+
+
 def _model_key(ckpt):
     """Results of a learned model are reused only for exactly that file (name + mtime)."""
     return f'model:{os.path.basename(ckpt)}:{int(os.path.getmtime(ckpt))}'
@@ -806,6 +819,8 @@ def main():
              ('random', lambda e, o, m: _random_order(e, m, rng))]
     if DIRECT:   # routing baseline: only meaningful when the arm travels fruit to fruit
         arms += [('tsp', lambda e, o, m: _tsp_first(e, m))]
+    if ARMS is not None and 'fgreedy' in ARMS:   # opt-in only (agreed trial 2026-12-13): no existing run changes
+        arms += [('fgreedy', lambda e, o, m: _forecast_greedy(e, o, m))]
     if ARMS is not None:          # --arms: only the listed rules ('learned' = the sequencers below)
         unknown = [a for a in ARMS if a != 'learned' and a not in {n for n, _ in arms}]
         if unknown:
