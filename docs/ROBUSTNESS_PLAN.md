@@ -360,7 +360,7 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
 - Notes for the R-entries (agri-ws-54 review):
   1. o1_cal's nearest / lam1.0 ran under the imported 232 s cap, but their longest episodes were 156 s or less (9000s) and 123 s or less (9400s). So the cap never bound, and the comparison with fgreedy (cap 312) is effectively uncapped on both sides.
   2. A non-finite live forecast is stored as 0.0, so fgreedy ranks it above any negative-forecast fruit. Count how often fgreedy's pick had a non-finite live value, if the forecast log makes it cheap; otherwise note it.
-- Expected end ≈ 05:00 Wed if chain_o2 ends ≈ 13:45.
+- Expected end ≈ 08:30 Wed: chain_o2 ends ≈ 15:45 (each validation block evaluates 3 learned arms, best / END / s0@4000, ≈ 75 min each), and the shortest ablation also runs 3 arms per block (≈ 3.75 h). (c) fits only if R152 is written promptly (no idle in the hand-off); otherwise its guard skips it.
 
 **READING SCRIPTS v2, FROZEN 2026-12-12 (agri-ws-17; reviewed by agri-ws-54, "freeze from my side"), before any data; they replace Q10 v1 18563ae5, Rule A v1 5bc040dd and B/C v1 983509c7, which were frozen for the shortest pose level:**
 - `c1_order_constants.py` **ee4a64a5356062ed**…: ρ = lam1.0 marketable on 120 trees under the pose level; cap = 2 × the longest nearest-first episode on 9000–9029.
