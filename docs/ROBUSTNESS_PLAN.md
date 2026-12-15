@@ -353,6 +353,23 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
   - It still reads the selector's live forecast.
   - So it isolates "who executes the poses", NOT "trained with shortest" (agri-ws-54 note 3).
 - (c) **o1_fcf_d1x_d**: F-CF decision 1 on the new trees 9400–9459, repeat every 2nd tree → `--score`. This is F-CF repeatability (i).
+- (d) **THE 2×2 CELL, nearest-first order × SHORTEST poses** (user 2026-12-15, offered in agri-ws-54's session as "last in line, under the deadline guard" → "go ahead"; confirmed in agri-ws-17's session: "Yes, add (d) last"). Lowest priority, after (c), guarded.
+  - **o1_nearshort_d_x** (9400–9459, the missing block) FIRST, then **o1_nearshort_d** (9000–9059, rerun so all four cells share identical settings; R149's shortest run used the older llv4d_ft tag and no live forecast).
+  - Flags: o1_cal's, with the pose rule swapped: `--pose-rule shortest --low-level <C1 END> --forecast live --forecast-k 3 --trees 60 --arms nearest [--extra-trees]`.
+  - Smoke smoke_ns_d (+ --extra-trees --smoke): curves == {nearest}, META pose_rule shortest.
+  - Cap: falls back to 312 s (no _short constants file). nearest × selector in o1_cal ran under 232 s; the longest episode was 156 s, so neither cap bound.
+  - **2×2 READING, PRE-REGISTERED 2026-12-15 before any of its data exists. DESCRIPTIVE, no win claims.**
+    - Cells (120 trees, 9000–9059 + 9400–9459):
+      - nearest × selector = o1_cal;
+      - nearest × shortest = o1_nearshort;
+      - learner s0@4000 × selector = o1_val (the s0@4000 arm);
+      - learner s0@4000 × shortest = o1_valshort.
+    - Swap effect per order = (selector − shortest), for nearest and for s0@4000.
+    - Interaction = (learner_sel − learner_short) − (nearest_sel − nearest_short), per tree.
+    - Report per block and pooled, on marketable fruit/h, fruit/h and G. Use the same paired percentile bootstrap over trees (20,000 resamples, seed 0); fruit/h-type ratios are recomputed per resample, as in Rule A.
+    - Interpretation, fixed now: an interaction CI excluding 0 means "the learned order depends on the learned executor more than nearest-first does" (or less, by its sign). A CI containing 0 means no detectable dependence.
+    - The pooled interval is the reading; per-block sign disagreement → "not consistent across tree sets".
+    - The script may be written after the leave, but it must implement exactly this text and be frozen (sha256) before it is first run.
 - Deadline guard (agri-ws-54 note 4):
   - before each job: SKIPPED if now + 1.3 × its expected duration passes 10:55 Wed. The order a > b > c means c goes first.
   - every job runs under `timeout` to 10:55: then the job and the simulator are killed, and the partial files resume later.
@@ -360,7 +377,7 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
 - Notes for the R-entries (agri-ws-54 review):
   1. o1_cal's nearest / lam1.0 ran under the imported 232 s cap, but their longest episodes were 156 s or less (9000s) and 123 s or less (9400s). So the cap never bound, and the comparison with fgreedy (cap 312) is effectively uncapped on both sides.
   2. A non-finite live forecast is stored as 0.0, so fgreedy ranks it above any negative-forecast fruit. Count how often fgreedy's pick had a non-finite live value, if the forecast log makes it cheap; otherwise note it.
-- Expected end ≈ 03:30 Wed: chain_o2 ends ≈ 15:45 (each o1_val block runs 3 learned arms, best / END / s0@4000, ≈ 75 min each); then the merge and smokes ≈ 1 h, fgreedy ≈ 2.8 h, valshort ≈ 2.5 h (one arm per block), F-CF ≈ 5 h. About 7 h of slack before 10:55.
+- Expected end ≈ 03:30 Wed: chain_o2 ends ≈ 15:45 (each o1_val block runs 3 learned arms, best / END / s0@4000, ≈ 75 min each); then the merge and smokes ≈ 1 h, fgreedy ≈ 2.8 h, valshort ≈ 2.5 h (one arm per block), F-CF ≈ 5 h (≈ 03:30), then (d) ≈ 2 × 80 min (≈ 06:10). About 4.5 h of slack before 10:55.
 
 **READING SCRIPTS v2, FROZEN 2026-12-12 (agri-ws-17; reviewed by agri-ws-54, "freeze from my side"), before any data; they replace Q10 v1 18563ae5, Rule A v1 5bc040dd and B/C v1 983509c7, which were frozen for the shortest pose level:**
 - `c1_order_constants.py` **ee4a64a5356062ed**…: ρ = lam1.0 marketable on 120 trees under the pose level; cap = 2 × the longest nearest-first episode on 9000–9029.
