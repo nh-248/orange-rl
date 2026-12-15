@@ -338,6 +338,30 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
   - 30 trees, ≈ 8–10 h, descriptive.
   - It needs a small code change, made once no chain runs.
 
+**chain_o3 (the LAST runs before the user's ~3-week leave), LAUNCHED 2026-12-15 10:03 on the user's choice "a + b + c"; every run must END by 11:00 Wed 16 Dec:**
+- It waits for "chain_o2 done". Then it merges branch order-v3 (43093c9; agri-ws-54 APPROVED), which adds two things:
+  - the opt-in `--arms fgreedy`;
+  - the shortest ablation's cap falling back to the learner's training cap of 312 s.
+  The shared evaluator only gains lines.
+- Pre-flight smokes of every command, with its exact flags plus --smoke (3 trees, own folders):
+  - smoke_fg_d;
+  - smoke_vs_d (META checked: pose_rule shortest, cap 312);
+  - smoke_fcfx_d (seeds ≥ 9400).
+- Hand-off: waits for `o1_rulea_logged_d` (R152) until 18:00 Tue, then continues under the 2026-12-02 exception (fixed-setting evaluations).
+- (a) **o1_fgreedy_d + _d_x** (120 trees) → health → the frozen `c1_fgreedy_read.py d`.
+- (b) **o1_valshort_d + _d_x**: the selected order learner s0@4000 with `--pose-rule shortest` EXECUTING.
+  - It still reads the selector's live forecast.
+  - So it isolates "who executes the poses", NOT "trained with shortest" (agri-ws-54 note 3).
+- (c) **o1_fcf_d1x_d**: F-CF decision 1 on the new trees 9400–9459, repeat every 2nd tree → `--score`. This is F-CF repeatability (i).
+- Deadline guard (agri-ws-54 note 4):
+  - before each job: SKIPPED if now + 1.3 × its expected duration passes 10:55 Wed. The order a > b > c means c goes first.
+  - every job runs under `timeout` to 10:55: then the job and the simulator are killed, and the partial files resume later.
+  - watch.conf is emptied at any end (done / HOLD / STOP), so nothing relaunches during the leave.
+- Notes for the R-entries (agri-ws-54 review):
+  1. o1_cal's nearest / lam1.0 ran under the imported 232 s cap, but their longest episodes were 156 s or less (9000s) and 123 s or less (9400s). So the cap never bound, and the comparison with fgreedy (cap 312) is effectively uncapped on both sides.
+  2. A non-finite live forecast is stored as 0.0, so fgreedy ranks it above any negative-forecast fruit. Count how often fgreedy's pick had a non-finite live value, if the forecast log makes it cheap; otherwise note it.
+- Expected end ≈ 05:00 Wed if chain_o2 ends ≈ 13:45.
+
 **READING SCRIPTS v2, FROZEN 2026-12-12 (agri-ws-17; reviewed by agri-ws-54, "freeze from my side"), before any data; they replace Q10 v1 18563ae5, Rule A v1 5bc040dd and B/C v1 983509c7, which were frozen for the shortest pose level:**
 - `c1_order_constants.py` **ee4a64a5356062ed**…: ρ = lam1.0 marketable on 120 trees under the pose level; cap = 2 × the longest nearest-first episode on 9000–9029.
 - `c1_q10_gate.py` v2 **c2c3a6483d3a0277**…:
