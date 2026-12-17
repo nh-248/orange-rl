@@ -338,6 +338,15 @@ Agreed 2026-11-04 (user: "My end goal is a robust analysis so I don't leave an o
   - 30 trees, ≈ 8–10 h, descriptive.
   - It needs a small code change, made once no chain runs.
 
+**ARCHITECTURE REVIEW, AGREED 2026-12-17 (the user, after R152, in agri-ws-54's session): "this is definitely pushing me in the direction of wrist camera runs, i'm a little skeptical about even the higher level not doing better than rules but lets reevaluate our architecture when im back".**
+- Scheduled after R153–R156 are read and BEFORE any further order-learning effort: Rule C / E11, seed 1, the train-time shortest ablation, the feedback-link remedies.
+- The wrist camera (W3, stop-before-contact) moves up the queue.
+- The material for the review is in HANDOVER_2026-12-16.md §5.10.
+- **chain_o3 outcome (for this queue):**
+  - HELD on 2026-12-15 at 16:23 at smoke_vs_d, on a code bug: shortest + live forecast, rule pose computed outside the replay.
+  - Fixed on order-v4 and merged as f86a192 (user go 2026-12-17).
+  - R153–R156 did NOT run; they are rerun on the user's return, in a chain where a failed smoke skips only its own run.
+
 **chain_o3 (the LAST runs before the user's ~3-week leave), LAUNCHED 2026-12-15 10:03 on the user's choice "a + b + c"; every run must END by 11:00 Wed 16 Dec:**
 - It waits for "chain_o2 done". Then it merges branch order-v3 (43093c9; agri-ws-54 APPROVED), which adds two things:
   - the opt-in `--arms fgreedy`;
