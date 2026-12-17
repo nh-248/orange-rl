@@ -600,5 +600,51 @@ show(f"13. --snapshots-only: flag off by default ({so.get('0', {}).get('flag')})
      so.get('0', {}).get('flag') is False and so.get('1', {}).get('flag') is True
      and so.get('1', {}).get('loops') == ['final_seed', 'seed'] and so.get('1', {}).get('n') == 2 and so.get('1', {}).get('snap') is True)
 
+# 14. shortest's pose is computed INSIDE the replay (fix 2026-12-17; smoke_vs_d crashed on 15 Dec): a STRICT stub
+#     whose shortest rule, like the real one (goal_distance -> _get_candidate_pose), reads the env's target and refuses
+#     any other fruit. Both sites: the rows (rule_pose / rq) and the log's pose_draw2; at reset (target None) and
+#     mid-episode (the target = another fruit); modes 'live' (the shortest ablation) and 'rule'.
+def strict(mode, cls=None):
+    e = stub(mode, 'shortest', masks, travel, qtab, cls=cls)
+    seen = []
+    def act(obs, m):
+        i = int(round(float(obs[0]))) % 100
+        if e.target_idx != i or e.orange_position is None or not np.allclose(e.orange_position, e.oranges[i]['pos']):
+            raise TypeError(f'shortest read the target {e.target_idx} while replaying fruit {i}')
+        seen.append(i)
+        legal = np.flatnonzero(np.asarray(m)[:12])
+        return 12 if not len(legal) else int(legal[np.argmin(live_dist[i][legal])])
+    e._pose_rule = act
+    return e, seen
+res14 = {}
+for mode in ('live', 'rule'):
+    for when in ('reset', 'mid'):
+        e14, seen = strict(mode, cls=T)
+        if when == 'mid':
+            e14.target_idx, e14.orange_position = 3, np.asarray(e14.oranges[3]['pos'], np.float32)
+        e14.percept, e14._hl_steps = {}, 0
+        e14._fc_shown = lambda: idxs
+        e14._is_leave = lambda a: a == 20
+        e14.action_masks = lambda: np.ones(21, bool)
+        try:
+            r14 = e14._fc_rows(idxs)
+            e14._exec_pose = r14[2][4]
+            e14.step(2)
+            lg = e14.percept['forecast_log'][0]
+            ok = (all(r14[i][4] == expect_rule(i)[1] for i in idxs) and lg['pred_pose'] == r14[2][4]
+                  and lg['pose_draw2'] == expect_rule(2)[1] and lg['self_match'] is True
+                  and sorted(set(seen)) == idxs and seen.count(2) >= 2
+                  and (e14.target_idx, None if e14.orange_position is None else 'set') == ((None, None) if when == 'reset' else (3, 'set')))
+        except Exception as ex:
+            ok = f'{type(ex).__name__}: {ex}'
+        res14[f'{mode}/{when}'] = ok
+try:
+    stub('live', 'shortest', masks, travel, qtab)._fc_exec_pose(np.zeros(52), exec_masks[0], np.zeros(13)); guard = False
+except RuntimeError:
+    guard = True
+show(f"14. shortest's pose inside the replay (strict stub, target checked): rows' rule pose + the log's pose_draw2 "
+     f"= shortest on the EXECUTION mask; the target restored ({res14}); _fc_exec_pose refuses shortest ({guard})",
+     all(v is True for v in res14.values()) and guard)
+
 print('ALL PASS' if not FAILS else f'{len(FAILS)} FAILED')
 sys.exit(1 if FAILS else 0)

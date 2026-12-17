@@ -79,10 +79,14 @@ class ForecastModeMixin:
         return out
 
     # ── one live execution replay ──
-    def _fc_live(self, i):
+    def _fc_live(self, i, with_exec=False):
         """(selector observation, pose mask) for fruit i exactly as ClusterFullTreeHierEnv.step would build them now:
         target = i, a fresh IK feasibility sweep, the live pose masks. Restores the target, the IK-mask cache and fruit
-        i's failed-pose memory (which _pose_masks may reset)."""
+        i's failed-pose memory (which _pose_masks may reset).
+        with_exec=True: (obs, mask, exec_pose), where exec_pose = shortest's pose on this draw, computed INSIDE the
+        replay (target = i) when shortest executes, else None (the selector's pose needs Q: _fc_exec_pose). Fix
+        2026-12-17: shortest's pose used to be computed after the restore, i.e. against the env's CURRENT target (None at
+        reset -> TypeError in smoke_vs_d; the previous target mid-episode -> a wrong rule pose). Never ran in a result."""
         o = self.oranges[i]
         saved = (self.target_idx, self.orange_position, getattr(self, "_cached_ik_mask", None),
                  getattr(self, "_mask_config", None))
@@ -94,6 +98,7 @@ class ForecastModeMixin:
                 self._cached_ik_mask = self._compute_ik_feasibility_mask()
             obs = np.asarray(self._ll_obs_now(), dtype=np.float32)
             m = np.asarray(self._pose_masks(), dtype=bool)
+            ex = (int(self._pose_rule(obs, m)) if with_exec and self._pose_rule_name == "shortest" else None)
         finally:
             (self.target_idx, self.orange_position, self._cached_ik_mask, self._mask_config) = saved
             for k in ("failed_poses", "failed_cfg"):
@@ -101,7 +106,7 @@ class ForecastModeMixin:
                     o[k] = mem[k]
                 else:
                     o.pop(k, None)
-        return obs, m
+        return (obs, m, ex) if with_exec else (obs, m)
 
     def _fc_q(self, obs):
         with torch.no_grad():
@@ -109,9 +114,10 @@ class ForecastModeMixin:
                                                         device=self._ll_model.device)).cpu().numpy()
 
     def _fc_exec_pose(self, obs, m, q):
-        """The executing policy's pose on one observation: shortest's (ablation) or the selector's argmax."""
+        """The SELECTOR's pose on one observation (its masked argmax). Shortest's pose is computed inside _fc_live
+        (with_exec=True), where the target is the replayed fruit; calling it here would use the restored target."""
         if self._pose_rule_name == "shortest":
-            return int(self._pose_rule(obs, m))
+            raise RuntimeError("shortest's pose must come from _fc_live(i, with_exec=True) (inside the replay)")
         return int(np.argmax(np.where(m, q, -np.inf)))
 
     def _fc_rows_compute(self, idxs):
@@ -130,8 +136,8 @@ class ForecastModeMixin:
         assert obs.shape[1] == want, f"selector observation {obs.shape[1]} != 28 + travel + hidden = {want}"
         q = self._fc_q(obs)
         # live path: K independent execution replays per fruit, one batched forward pass
-        live = [[self._fc_live(i) for _ in range(K)] for i in idxs]
-        ql = self._fc_q(np.stack([o_ for draws in live for o_, _m in draws])).reshape(len(idxs), K, -1)
+        live = [[self._fc_live(i, with_exec=(k == 0)) for k in range(K)] for i in idxs]   # draw 1 also: the rule pose
+        ql = self._fc_q(np.stack([d[0] for draws in live for d in draws])).reshape(len(idxs), K, -1)
         out = {}
         for r, (i, m) in enumerate(zip(idxs, masks)):
             qq = np.where(m, q[r], -np.inf)
@@ -140,13 +146,14 @@ class ForecastModeMixin:
             trav = obs[r, 28:28 + n] if self.LL_TRAVEL_INPUT else np.full(n, np.nan)
             short = float(np.min(trav[legal]) * np.pi) if len(legal) and self.LL_TRAVEL_INPUT else np.nan
             lv = []
-            for k, (o_, ml) in enumerate(live[r]):
+            for k, d in enumerate(live[r]):
+                ml = d[1]
                 qm = np.where(ml, ql[r, k], -np.inf)
                 lv.append(float(qm.max()) if np.isfinite(qm.max()) else np.nan)
-            o1, m1 = live[r][0]
+            o1, m1, e1 = live[r][0]
             live_pose = int(np.argmax(np.where(m1, ql[r, 0], -np.inf)))
             if rule == "shortest":
-                rp = int(self._pose_rule(o1, m1))
+                rp = int(e1)                                      # computed inside the replay (fix 2026-12-17)
                 rq = float(ql[r, 0, rp]) if m1[rp] else np.nan
             else:
                 rp, rq = -1, np.nan
@@ -189,10 +196,11 @@ class ForecastModeMixin:
                                   for i, v in rows.items()})        # row[9] = the K live draws' max Q / 10
                 row = rows.get(idx) if not leave else None
                 if row is not None:                               # one MORE independent replay: R_self
-                    o2, m2 = self._fc_live(idx)
+                    o2, m2, e2 = self._fc_live(idx, with_exec=True)
                     rec["pred_pose"] = int(row[ROW["rule_pose"]] if rec["executing"] == "shortest"
                                            else row[ROW["live_pose"]])
-                    rec["pose_draw2"] = self._fc_exec_pose(o2, m2, self._fc_q(o2[None])[0])
+                    rec["pose_draw2"] = (int(e2) if rec["executing"] == "shortest"
+                                         else self._fc_exec_pose(o2, m2, self._fc_q(o2[None])[0]))
         obs, reward, terminated, truncated, info = super().step(action)
         if rec is not None:
             prims = getattr(self, "_option_primitives", None) or []
