@@ -395,8 +395,8 @@ Camera block `chain_cam1_r124`, running since 2026-12-01 12:16: V4 (basket rules
 
 | item | state | where |
 |---|---|---|
-| **Retrain of the full-knowledge sequencers in 6-R124** (`hier_v10if` / `hier_v10ifd`, both cycles, 2 seeds, 6-R88 recipe, 6-R88 pose selectors frozen) | decided 2026-12-01 (R132); after the whole camera programme (gate 1, then the camera training and its evaluations); ≈ 5.5 days | ROBUSTNESS_PLAN "RETRAIN PLAN (R132)" |
-| **Camera block in 6-R124** | running | §6g |
+| ~~Retrain of the full-knowledge sequencers in 6-R124~~ (`hier_v10if` / `hier_v10ifd`) | **CANCELLED 2026-12-06** (user: no further full-knowledge retraining; existing full-knowledge results stay as the record) | ROBUSTNESS_PLAN "DECISIONS 2026-12-06" |
+| Camera block in 6-R124 | FINISHED (record; the camera work continued in 6-R137, §6h) | §6g |
 
 Older items:
 

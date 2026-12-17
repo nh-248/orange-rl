@@ -695,6 +695,7 @@ The learner does not send the selector into states where it performs worse. The 
   - the offline order headroom through travel is ≈ 3 fruit/h (R141);
   - the pre-set prior for a win was < 20%.
 - The learner's distinctive behaviour (LEAVE, a lower harvest) costs throughput rather than saving time. Its value forecast (R151) does not translate into a better order here. Whether the forecast is used at all is Rule C's question (E11, the forecast OFF), together with the user's circle-back on the upward feedback link (ROBUSTNESS_PLAN, 5 hypotheses).
+- **The attention arm stays OFF.** Its trigger (a) is now MET: the count-fixed learner fails criterion 1 (marketable). But gate (b) FAILED in R147 (TSP − nearest-first marketable −7.1, −18.7 to +3.4), so by the pre-set rule (ROBUSTNESS_PLAN "(2) ATTENTION ARM") there is no attention arm: "no route gain for a richer network to find".
 - **Limits:** one training seed; 5,000 decisions; [direct] only (the basket comes at the very end); the global camera only (the wrist camera next). The R151 note applies: lam1.0 is slightly below nearest-first on these 120 trees, so the frozen comparator is the weaker heuristic, and the learner − nearest line is the stricter test.
 
 **What ran afterwards (for the record; no result).**

@@ -1,5 +1,7 @@
 # Study summary: hierarchical RL for UR5e citrus harvesting (state on 2026-11-23)
 
+> **STALE since 23 Nov 2026 (kept as a record).** For the current state read `docs/STATUS_2026-12-17.md` (summary and map) and `docs/HANDOVER_2026-12-16.md` (how to resume). `RESULTS_LEDGER.md` stays the source of truth. Only the "Next free ID" line below is kept current.
+
 Handover summary for a new chat. Sources of truth: `docs/RESULTS_LEDGER.md` (every result, glossary G1–G4 at the top), `docs/THESIS_RESULTS.md` (quotable results), `docs/ROBUSTNESS_PLAN.md` (run queue, agreed trials, pre-set rules). All live in `~/agri_ws/src/orange_rl/`.
 
 ---
