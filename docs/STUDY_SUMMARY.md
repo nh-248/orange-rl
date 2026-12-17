@@ -245,7 +245,7 @@ Reward and learner stay unchanged; the full-knowledge selectors are untouched [R
 - tags [basket] / [direct], [full knowledge] / [camera], and **[oracle]** for oracle runs;
 - a row in the G4 run register.
 
-Next free ID: **R152**. Camera revision **6-R137** (R137, from 2026-12-04; full knowledge = 6-R124). Current revision **6-R124** (both conditions, R124; 6-R119 kept no result). In the ledger, 6-R124 entries are Part A0 (NEW) and 6-R88 entries Part A (OLD); in THESIS_RESULTS, 6-R124 rows are §6f (full knowledge) and §6g (camera), and §6d / §6e are the 6-R88 record.
+Next free ID: **R153** (R153–R156 are RESERVED for the chain_o3 results: fgreedy, the shortest execution ablation, F-CF on 9400–9459, the 2×2 cell; none ran yet, so the first NEW result takes R157). Camera revision **6-R137** (R137, from 2026-12-04; full knowledge = 6-R124). Current revision **6-R124** (both conditions, R124; 6-R119 kept no result). In the ledger, 6-R124 entries are Part A0 (NEW) and 6-R88 entries Part A (OLD); in THESIS_RESULTS, 6-R124 rows are §6f (full knowledge) and §6g (camera), and §6d / §6e are the 6-R88 record.
 
 **Plan.** Document every agreed trial in `ROBUSTNESS_PLAN.md` the same turn.
 

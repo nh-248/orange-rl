@@ -595,7 +595,115 @@ Added 2026-10-19 at the user's request, to keep obsolete results apart from curr
 
 **Every entry here is measured in 6-R137** = 6-R124 + the step away from a mapped fruit, camera environment only (R137). Folder `~/agri_ws/experiment_results/env6-R137/`. The full-knowledge definition is identical to 6-R124 (`FULL_KNOWLEDGE_SAME_AS = ("6-R124",)`, proved by check_step_away_bump), so full-knowledge results are quoted as 6-R124. **6-R137 camera rows are never pooled with 6-R124 camera rows.** Newest first.
 
-## R151. [direct] [camera] [C1] Order-learner groundwork, the C1 selector executing (R150): the selector's forecast ranks fruit at one moment better than geometry (F-CF, first decision) and passes Q10 (live forecast chosen, the replay faithful); calibration on 120 trees shows lam1.0's lead over nearest-first does NOT replicate on new trees (2026-12-14)
+## R152. [direct] [camera] [C1] RULE A: the camera order learner (seed 0, selected snapshot s0@4000) does NOT win against lam1.0, and is descriptively WORSE than nearest-first (−9.2 marketable fruit/h, −16.7 to −1.7). Wording case (D): a learned order adds no more than +1.5 vs lam1.0 and −1.7 vs nearest (upper 95% bounds) (2026-12-15, logged 2026-12-17)
+
+**Setting.**
+- Runs of `env6-R137/supervise/chain_o2.sh`:
+  - demos `o1_demos_d` (150 trees, nearest-first) → training `o1_train_d`: `--imitation --free-finetune --seeds 0 --steps 5000`, live forecast, K = 3, ρ 149.4, cap 312 s. Two GazeboLinkLost auto-resumes, at decisions ≈ 500 and ≈ 3,250; supervise.sh resumed from the checkpoint.
+  - selection `o1_sel_d` (trees 9200–9229, snapshots 1000–5000, frozen R111 rule: the highest marketable) → **s0@4000** (164.2 marketable vs nearest 163.4 on those trees);
+  - validation `o1_val_d` (9000–9059, 2026-12-15 08:01 → 11:53) + `o1_val_d_x` (9400–9459, 11:55 → 15:46).
+  - o1_val_d first crashed (2026-12-14 22:08): a learned-only run crashed the shared budget calibration. Fixed in 539d033 and smoke-tested. The learner's cap became 312 s; the imported 232 s never bound.
+  - Health limits PASS on both validation runs: 0 settle failures, 0 fallbacks, 0 onsets, every contact stop reversed ok; no supervise restarts.
+- **Revision 6-R137**, **objective C1**, **[camera]**, **[direct]** (fruit to fruit), **one training seed (0)**.
+  - The pose level is the C1 selector `lowlevel_v4dpt_contact_lambda0.0_seed0_final` (718dcd28…, R150), executing the poses.
+  - The forecast in slot 13 is **live, K = 3**.
+  - Model `hier_v9ifdpt_cnt_fclive_k3_plsel_contact` (SetQNetworkCount, average reward + LEAVE).
+- Comparators: o1_cal (R151), the same 120 trees and settings. lam1.0 is the frozen comparator; nearest-first is descriptive. nearest and lam1.0 ran under the imported 232 s cap, but their longest episodes were 156 s or less, so no cap bound on either side.
+- Folders:
+  - `env6-R137/eval_v6_perception_touch_direct_llv4dpt_contact_final_armslearned_order_fclive_k3_hier_v9ifdpt_cnt_fclive_k3_plsel_contact_contact/` (9000–9059);
+  - `…_plsel_contact_x_contact/` (9400–9459).
+- Readings, frozen v2 (`supervise/frozen_v2.sha256`, verified by the chain):
+  - `c1_order_rule_a.py read d` (d52958ae…) → `analysis/c1_order_rule_a_reading_d.txt`;
+  - `c1_order_rule_a_wording.py d` (66278384…, run by post_rule_a.sh 15:47) → `analysis/c1_order_rule_a_wording_d.txt`;
+  - selection `analysis/c1_order_selection_d.json`.
+  - Paired percentile bootstrap over trees, 20,000 resamples, seed 0.
+- Logged two days late, because the session's hourly check did not fire after 15 Dec 10:25. See the note at the end.
+
+**Status: VALID** (the frozen reading; one training seed).
+
+**The verdict, quoted.**
+- rule_a.py's own line: `VERDICT [direct] (seed 0): does NOT win (one training seed; MDE80 11.5)`. No "WIN ON SEED 0, PENDING" line was printed.
+- The wording table's WIN_lam1.0 = **False**: it AGREES (post_rule_a.sh: "agree").
+- **Wording case (D):** "adds no more than **+1.5** marketable fruit/h vs lam1.0 / **−1.7** vs nearest-first (upper 95% bounds; MDE80 10.8)".
+- Only case (A) would have supported "learned beats heuristics".
+- By the sequential-seed rule, **seed 1 is NOT opened** (no seed-0 headline win).
+
+**1. The arms, 120 trees.**
+
+| arm | fruit/h | marketable | harvest | G | selector drops /100 attempts | order LEAVEs /tree |
+|---|---|---|---|---|---|---|
+| learner s0@4000 | 154.7 | **142.9** | 62.8% | 20.6 | 9.0 | 0.20 |
+| END model (descriptive) | 158.6 | 148.8 | 61.1% | 16.0 | 10.1 | 0.24 |
+| lam1.0 (frozen comparator) | 160.2 | 149.4 | 66.2% | 17.7 | 13.6 | 0.00 |
+| nearest-first | 163.5 | **152.0** | 69.2% | 18.4 | 10.1 | 0.00 |
+
+**2. Learner minus the comparators, marketable fruit/h** (paired; the pooled 120 trees are the verdict).
+
+| | pooled 120 | 9000–9059 | 9400–9459 |
+|---|---|---|---|
+| learner − lam1.0 | **−6.6 (−14.6 to +1.5)**, MDE80 11.5 | −11.3 (−24.2 to +1.3) | −1.6 (−11.1 to +7.7) |
+| learner − nearest | **−9.2 (−16.7 to −1.7)**, MDE80 10.8 | −3.1 (−14.2 to +7.8) | −15.5 (−25.3 to −5.3) |
+
+- **The signs agree across the tree sets** (negative in both blocks, against both comparators), so there is no "not consistent across tree sets" flag.
+- Also learner − lam1.0: fruit/h −5.5 (−12.6 to +1.6); G +2.9 (−2.7 to +8.8).
+- **Headline criteria:**
+  - 1 (marketable CI lower bound > 0): **False**;
+  - 2 (fruit/h ≥ −10): True;
+  - 4 (G ≤ +5): True.
+- **Secondary (old) reading, with criterion 3 (harvest ≥ −5 points):** True. The learner would still not win.
+
+**3. Abandonment (the user's principle: the learner decides when to leave).**
+- Harvest vs lam1.0: **−3.5 points (−7.3 to +0.3)**; vs nearest −6.5 points. The learner LEAVEs 0.20 times per tree; the rules never do.
+- Abandonment-cost sensitivity, marketable_c difference vs lam1.0:
+
+| c | difference | 95% CI |
+|---|---|---|
+| 0.10 | −7.6 | −16.1 to +0.9 |
+| 0.25 | −9.1 | −18.6 to +0.1 |
+| 0.50 | −11.6 | −23.3 to −0.6 |
+| 1.00 | −16.7 | −33.6 to −1.1 |
+
+- **Break-even c*: none at c ≥ 0.** The learner leaves more fruit behind (+10.1 left per hour) AND is already behind. Pricing what it leaves only widens the gap: its abandonment does not buy throughput.
+
+**4. Distribution shift** (the selector's per-attempt rates, learned order vs nearest-first):
+
+| rate | learned order | nearest-first |
+|---|---|---|
+| picked | 79.8% | 79.2% |
+| plan_fail | 7.8% | 7.4% |
+| contact | 3.4% | 3.3% |
+| dropped | 9.0% | 10.1% |
+
+The learner does not send the selector into states where it performs worse. The loss is in the ORDER, not in the execution.
+
+**5. Selection optimism, again.**
+- The R111-selected snapshot s0@4000 scored best on the 30 selection trees, but on the validation trees it is behind the END model: −6.0 marketable (−14.2 to +2.3), descriptive. The health files give the fruit/h per block for the three saved models:
+
+| model | 9000–9059 | 9400–9459 |
+|---|---|---|
+| best | 163.4 | 154.9 |
+| END | 161.9 | 155.0 |
+| s0@4000 | 155.0 | 154.4 |
+
+- Like lam1.0's lead in R151, a choice made on few trees did not carry over. The frozen rule picked s0@4000 before any validation data, so the headline stays s0@4000. No other model is promoted afterwards.
+- On contacts, s0@4000 has more wood contacts and contact stops than the best and END models (wood 43 / 43 vs 37 / 31 and 31 / 32; stops 55 / 48 vs 41 / 39 and 41 / 37 on 9000–9059 / 9400–9459).
+
+**Reading.**
+- **Under the global camera, fruit to fruit, a learned order (one seed, the C1 selector executing, the live forecast as input) does not beat the heuristics; it is significantly behind nearest-first** (−9.2 marketable fruit/h pooled, the signs consistent across both tree sets). The bound is tight: whatever a learned order could add is at most +1.5 over lam1.0 and is negative against nearest-first, both upper 95% bounds.
+- This matches the earlier findings:
+  - no order rule beats nearest-first under the camera (R134, R135, R147);
+  - the offline order headroom through travel is ≈ 3 fruit/h (R141);
+  - the pre-set prior for a win was < 20%.
+- The learner's distinctive behaviour (LEAVE, a lower harvest) costs throughput rather than saving time. Its value forecast (R151) does not translate into a better order here. Whether the forecast is used at all is Rule C's question (E11, the forecast OFF), together with the user's circle-back on the upward feedback link (ROBUSTNESS_PLAN, 5 hypotheses).
+- **Limits:** one training seed; 5,000 decisions; [direct] only (the basket comes at the very end); the global camera only (the wrist camera next). The R151 note applies: lam1.0 is slightly below nearest-first on these 120 trees, so the frozen comparator is the weaker heuristic, and the learner − nearest line is the stricter test.
+
+**What ran afterwards (for the record; no result).**
+- chain_o3 merged order-v3 (efecca8, suite PASS) and passed smoke_fg_d (fgreedy).
+- It then **HELD at smoke_vs_d (2026-12-15 16:23)**, a code error in the shortest ablation with the live forecast: at reset, `order_c1_env._fc_rows_compute` calls shortest's pose rule before any target fruit is set (`orange_position` is None → TypeError in `_get_candidate_pose`). The same path would also break the 2×2 cell (nearest × shortest).
+- The hold stopped the whole chain as designed, so fgreedy (R153), the shortest ablation (R154), F-CF on new trees (R155) and the 2×2 cell (R156) **did NOT run** before the user's leave.
+- The session's hourly check did not fire for ≈ 45 h, so the hold was not seen on 15 Dec.
+
+ the selector's forecast ranks fruit at one moment better than geometry (F-CF, first decision) and passes Q10 (live forecast chosen, the replay faithful); calibration on 120 trees shows lam1.0's lead over nearest-first does NOT replicate on new trees (2026-12-14)
 
 **Setting.**
 - Runs of `env6-R137/supervise/chain_o2.sh` (user go 2026-12-12, "Launch, continue overnight"):
